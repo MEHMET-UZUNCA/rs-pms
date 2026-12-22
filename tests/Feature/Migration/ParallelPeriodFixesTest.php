@@ -409,4 +409,53 @@ class ParallelPeriodFixesTest extends DomainTestCase
         }
         $this->assertSame([700.0], DB::table('pms_postings')->where('reservation_id', $r->id)->pluck('amount')->map(fn ($a) => (float) $a)->all());
     }
+
+    /**
+     * Son kontrol A1: korunacak alanlar ve durum kararı yazma işleminin içinde, satır kilidiyle yeniden hesaplanır. Oracle okuması sürerken
+     * personelin değiştirdiği kişi sayısı ve yaptığı iptal ezilmez.
+     */
+    public function test_staff_changes_during_the_source_read_are_not_overwritten(): void
+    {
+        $this->source->live = array_merge($this->rows('8811', $this->d(2), $this->d(4), 0), $this->rows('8812', $this->d(3), $this->d(5), 0));
+        $this->sync();
+        $this->actingAs($this->user);
+        $this->res('8811')->update(['guest_comments' => 'Sessiz oda']);   // önceden elle not: korunan grup listesi boş değil
+        $this->res('8812')->update(['guest_comments' => 'Geç gelecek']);
+        // Fidelio: ikisinin de tarihi değişti (yeniden aktarılacak); okuma sürerken personel 8811'de kişi sayısını değiştirir, 8812'yi iptal eder
+        $this->source->live = array_merge($this->rows('8811', $this->d(2), $this->d(5), 0), $this->rows('8812', $this->d(3), $this->d(6), 0));
+        $this->source->onClosed = fn () => SyncContext::run('manual', function () {   // ekrandan (başka istek): eşitleme bağlamı dışında
+            $this->res('8811')->update(['adults' => 3]);
+            app(ReservationService::class)->cancel($this->res('8812'), $this->cancelReason(), $this->user->id);
+        });
+        $this->sync();
+        $this->assertNull($this->source->onClosed, 'okuma sırasında değişiklik yapıldı');
+        $a = $this->res('8811');
+        $this->assertSame([3, $this->d(5)], [(int) $a->adults, $a->departure_date->toDateString()], 'kişi sayısı korunur, tarih Fidelio\'yu izler');
+        $b = $this->res('8812');
+        $this->assertSame(['cancelled', $this->d(5)], [$b->status, $b->departure_date->toDateString()], 'iptal ezilmez');
+    }
+
+    /** Son kontrol A1: giriş / çıkış / iptal / no-show uygulaması da elle değişikliği yazma işleminin içinde, kilitle yeniden denetler. */
+    public function test_status_application_rechecks_manual_changes_under_lock(): void
+    {
+        $this->source->live = $this->rows('8821', $this->d(0), $this->d(3), 0, 'DBL3');
+        $this->sync();
+        $r = $this->res('8821');
+        $live = app(LiveSyncService::class);
+        $models = Reservation::query()->whereKey($r->id)->get()->keyBy('id');
+        (fn () => $this->preloadManual($models))->call($live);   // bayraklar okundu (elle değişiklik yok)
+        $this->actingAs($this->user);
+        app(ReservationService::class)->cancel($r->fresh(), $this->cancelReason(), $this->user->id);   // sonra personel iptal etti
+        $rec = ['id' => '8821', 'status' => 'in_house', 'room' => 'DBL3', 'arrival' => $this->d(0), 'departure' => $this->d(3), 'rooms' => 1];
+        $pid = $this->property;
+        $old = $models[$r->id];
+        (fn () => $this->apply($pid, $old, $rec, null, true))->call($live);   // eski model, eski bayrak
+        $this->assertSame('cancelled', $r->fresh()->status, 'Fidelio girişi elle iptali ezmez');
+        $this->assertContains('kept_manual', $this->results('8821', 'status'));
+    }
+
+    private function cancelReason(): int
+    {
+        return (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+    }
 }

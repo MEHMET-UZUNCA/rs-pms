@@ -4,7 +4,7 @@ Ekran: **Setup → Geçiş Merkezi** (`/settings/migration-center`, yetki `setup
 (`/mutabakat`, yetki `migration.reconcile`). Ayarlar tesis başınadır; birden çok otel aynı kurulumda ayrı ayrı taşınabilir.
 
 Merkez otele özgü değildir. Eski sistem bir **kaynak bağdaştırıcısıyla** okunur (`App\Domain\Migration\Center\PmsSourceAdapter`,
-kayıt `SourceRegistry::PMS`). Bugün tek bağdaştırıcı **Fidelio Suite8 (ODBC)**. Opera, Protel, Elektraweb gibi bir kaynak eklemek için
+kayıt `SourceRegistry::PMS`). Bugün tek bağdaştırıcı **Fidelio Suite8 (Oracle 19c, JDBC köprüsü; seçenek ODBC)**. Opera, Protel, Elektraweb gibi bir kaynak eklemek için
 arayüzü uygulayan bir sınıf yazılır ve kayda eklenir. Ekran, canlı eşitleme ve mutabakat yalnız bu sözleşmeyi kullanır.
 
 POS kaynağı Simphony arayüz kaydındaki seçimdir (IFC8 log klasörü / doğrudan bağlantı, docs/04 §4.7). Merkez bu seçimi gösterir ve
@@ -14,8 +14,8 @@ değiştirir; ayrı bir ayar tutmaz.
 
 1. **Tanımlar.** Oda tipleri, odalar, fiyat kodları, pazar / kaynak kodları, departman kodları. Fidelio'da: docs/06 §6.4–6.5.
    *Ön koşullar → Kod eşleşmesi* aktarım hatalarında görülen ama RS PMS'te olmayan kodları listeler.
-2. **Bağlantı.** Kaynağın ayar ekranında (Fidelio: Ayarlar → Fidelio aktarımı). *Ön koşullar → Şimdi denetle* ODBC sürücüsünü ve
-   bağlantıyı dener.
+2. **Bağlantı.** Kaynağın ayar ekranında (Fidelio: Ayarlar → Fidelio aktarımı → Bağlantı). *Ön koşullar → Şimdi denetle* isteği sıraya
+   girer; zamanlayıcı (CLI) Oracle bağlantı sürücüsünü (Java 17, ojdbc + orai18n, köprü) denetler ve bağlantıyı dener (docs/06 §6.6).
 3. **Kip: Veri aktarımı.** Profiller ve rezervasyonlar küçük partilerle, yeniden eskiye aktarılır (docs/06 §6.6); *Profil ve rezervasyon aktarımı* modülü açılır. Bu kipte personel
    eski PMS'te çalışır. RS PMS arayüzlere ve misafire bir şey göndermez.
 4. **Kip: Paralel dönem.** İçerideki ve gelecek rezervasyonlar aktarılınca açılır (eski kayıtların partileri sürebilir). Bu kipte:
@@ -140,8 +140,10 @@ değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı d
 
 Her biri ✓ / ✗ ve açıklamayla gösterilir:
 
-- ODBC sürücüsü.
-- Eski PMS bağlantısı (yalnız *Şimdi denetle* ile denenir).
+- Oracle bağlantı sürücüsü (CLI'nin son denetimi; ODBC seçiliyse pdo_odbc).
+- Eski PMS bağlantısı (son bağlantı denemesi ve saati; web isteği bağlanmaz).
+- *Kurulacak bileşenler* listesi: Java 17 (JDK), Oracle sürücüsü, bağlantı köprüsü, zamanlayıcı nabzı, Fidelio bağlantısı; her satırda
+  durum, sürüm ve eksikse sunucuda çalıştırılacak komut (kopyala düğmesi, root ya da pms). Panel kurmaz (docs/06 §6.6).
 - Kod eşleşmesi.
 - IFC8 klasörüne erişim.
 - Zamanlayıcının çalışması (son 3 dakikada kalp atışı).

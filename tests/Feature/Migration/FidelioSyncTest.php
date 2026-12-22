@@ -83,8 +83,24 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame('done', $this->cursor($entity)->status);
     }
 
+    /** Hazırlanan varlık (panelden başlatılamaz): aktarım mantığı testleri imleci doğrudan açar (ikinci yayında panel açar). */
+    private function startPreparing(string $entity): void
+    {
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update(['status' => 'active']);
+    }
+
+    /** Uyarlama davranışı testleri genel varsayılanlarla (100'den, üst sınır 2000, pencere 200); profilin otel varsayılanı ayrı test edilir. */
+    private function genericProfileCursor(): void
+    {
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['start_batch' => 100, 'batch_size' => 100, 'max_batch' => 2000, 'min_every_minutes' => 2, 'span' => 200]);
+    }
+
     public function test_profiles_highest_id_first_in_id_windows_exactly_n_per_batch(): void
     {
+        $this->genericProfileCursor();
         $this->batchSize('profiles', 2);
         $this->sync->control($this->property, 'profiles', 'start');
         $seen = [];
@@ -286,6 +302,7 @@ class FidelioSyncTest extends DomainTestCase
     {
         $this->source = new FakeFidelioSource(self::many(440));
         $this->app->instance(FidelioSource::class, $this->source);
+        $this->genericProfileCursor();
         $this->sync->configure($this->property, 'profiles', ['max_batch' => 120]);
         $c = $this->cursor('profiles');
         $this->assertSame([100, 100, 10, 20, 120, 20, 60, true], [(int) $c->batch_size, (int) $c->start_batch, (int) $c->step, (int) $c->min_batch, (int) $c->max_batch,
@@ -312,7 +329,7 @@ class FidelioSyncTest extends DomainTestCase
     public function test_adaptive_batch_shrinks_on_slow_batches_and_errors_never_below_min(): void
     {
         $this->source->sleepMs = 2;
-        $this->sync->cursors($this->property);
+        $this->genericProfileCursor();
         $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update($v);
         $set(['target_seconds' => 0]);   // hedef aşıldı: ×0,75
         $this->assertSame([75, 'down'], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, $c->trend]);
@@ -328,6 +345,7 @@ class FidelioSyncTest extends DomainTestCase
 
     public function test_no_growth_on_partial_batch_and_fixed_size_when_adaptive_is_off(): void
     {
+        $this->genericProfileCursor();
         $c = $this->sync->runBatch($this->property, 'profiles');   // 6 profil < 100: pencere bitti, büyümez
         $this->assertSame([6, 100, 'same'], [(int) $c->last_rows, (int) $c->batch_size, $c->trend]);
 
@@ -404,7 +422,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->reservationRows();
         $this->runUntilDone('profiles');
         $this->batchSize('reservations', 2);
-        $this->sync->control($this->property, 'reservations', 'start');
+        $this->startPreparing('reservations');
 
         $inHouse = $this->sync->runBatch($this->property, 'reservations');   // ilk parti: içerideki misafirler
         $this->assertSame(['id', 1, 1, null], [$inHouse->phase, (int) $inHouse->last_rows, (int) $inHouse->created, $inHouse->last_key]);
@@ -537,7 +555,7 @@ class FidelioSyncTest extends DomainTestCase
         // Ana anahtarlar
         $this->post(route('setup.fidelio-sync.master', 'auto_on'))->assertSessionHas('status');
         $this->assertTrue($this->sync->settings($this->property)['auto']);
-        $this->sync->control($this->property, 'reservations', 'start');
+        $this->startPreparing('reservations');
         $this->post(route('setup.fidelio-sync.master', 'pause_all'))->assertSessionHas('status');
         $this->assertSame(['stopped', 'stopped'], $this->sync->cursors($this->property)->pluck('status')->values()->all());
         $this->post(route('setup.fidelio-sync.master', 'auto_off'));
@@ -679,7 +697,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->reservationRows();
         $this->runUntilDone('profiles');
         $this->sync->configure($this->property, 'reservations', ['in_house_days' => 30]);   // 9002 40 gün önce geldi: aralık dışında
-        $this->sync->control($this->property, 'reservations', 'start');
+        $this->startPreparing('reservations');
         $c = $this->sync->runBatch($this->property, 'reservations');
         $this->assertSame(['id', 0, null], [$c->phase, (int) $c->last_rows, $c->in_house_ids]);   // içeride (aralıkta) kimse yok: geçiş biter
         $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', '9002')->count());
@@ -718,5 +736,38 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame([1, 6], [(int) $this->cursor('profiles')->batches, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count()]);
         $this->artisan('pms:fidelio-sync --next --entity=reservations')->assertSuccessful();
         $this->assertSame(1, (int) $this->cursor('reservations')->batches);
+    }
+
+    /**
+     * Otel 5: profil kartında parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, tahmini bitiş ve son partiler listesi
+     * (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma, toplam, sonuç). Rezervasyon ve folyo hazırlanıyor:
+     * panelden başlatılamaz, zamanlayıcı da çalıştırmaz.
+     */
+    public function test_profile_card_shows_progress_and_last_batches_and_reservations_are_preparing(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->sync->runBatch($this->property, 'profiles');
+        $page = $this->get(route('setup.fidelio-sync'))->assertOk();
+        $page->assertSee('data-sync-percent', false)->assertSee('data-sync-next', false)->assertSee('data-sync-remaining', false)
+            ->assertSee('data-sync-batches="profiles"', false)->assertSee(__('pms.fidelio_sync.batch_cols.read_ms'))->assertSee(__('pms.fidelio_sync.batch_results.ok'))
+            ->assertSee('1005 – 1006');
+        $this->assertSame(2, substr_count($page->getContent(), 'data-sync-batch-row'));
+
+        foreach (['reservations'] as $entity) {   // folyo (kayıt arşivi) bu ekranda ayrı imleç değil; PREPARING listesinde de
+            $page->assertSee('data-sync-preparing="'.$entity.'"', false);
+            $this->post(route('setup.fidelio-sync.control', [$entity, 'start']))->assertSessionHasErrors('sync');
+            $this->assertSame('stopped', $this->cursor($entity)->status);
+            $this->post(route('setup.fidelio-sync.control', [$entity, 'run']))->assertSessionHasErrors('sync');
+        }
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'reservations')->update(['status' => 'active', 'last_run_at' => null]);   // eski kurulumda açık kalmış
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => 'done']);
+        $this->sync->save($this->property, ['auto' => true], null);
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $this->assertNull($this->sync->runDue($this->property), 'zamanlayıcı hazırlanan varlığı çalıştırmaz');
     }
 }

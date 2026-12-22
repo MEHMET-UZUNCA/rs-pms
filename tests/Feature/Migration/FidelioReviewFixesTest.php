@@ -24,6 +24,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
@@ -1177,5 +1178,264 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->restart('reservations');
         $this->batchUntilDone('reservations');
         $this->assertSame($today, $src->inHouseReads[0][1]);
+    }
+
+    /** A8: dilimli yazımda yarıda kalan parti yeniden çalışınca yeni / güncellenen ve eşlenmemiş alan sayaçları şişmez. */
+    public function test_half_written_batch_rerun_does_not_inflate_counters(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tetikleyiciyle hata benzetimi yalnız SQLite');
+        }
+        $rows = array_map(fn ($r) => $r + ['HOBBYNOTE' => 'not '.$r['PROFILE_ID']], $this->dense(60));
+        $this->source = new FakeFidelioSource($rows);
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 60, 'start_batch' => 60, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id', 'span' => 1000]);
+        DB::statement("CREATE TRIGGER fail_5010 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '5010' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'); END");
+        $c = $sync->runBatch($this->property, 'profiles');
+        DB::statement('DROP TRIGGER fail_5010');
+        $this->assertSame(1, (int) $c->failures_in_row);
+        $this->assertGreaterThan(0, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count(), 'önceki dilimler kaldı');
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
+        $this->assertSame(60, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+        $this->assertSame([60, 60], [(int) DB::table('pms_legacy_field_gaps')->where('column_name', 'HOBBYNOTE')->where('kind', 'unmapped')->value('non_empty'),
+            (int) DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->where('kind', 'seen')->sum('non_empty')]);
+        $this->assertSame([60, 60, 0], [(int) $c->processed, (int) $c->created, (int) $c->updated], 'sayaçlar şişmez');
+    }
+
+    /** A6: tür (ve varlık) başına tek açık istek: denetim ile ekleme arasına giren ikinci tıklama da yeni satır açamaz (benzersiz anahtar). */
+    public function test_one_open_request_per_kind_even_under_a_race(): void
+    {
+        $requests = app(FidelioRequests::class);
+        $first = $requests->queue($this->property, 'trial', null, null);
+        // Başka bağlantı aynı anda eklemiş gibi: doğrudan açık satır eklemek benzersiz anahtara takılır
+        $this->expectException(UniqueConstraintViolationException::class);
+        try {
+            $this->assertTrue($requests->queue($this->property, 'trial', null, null)->duplicate);
+            $this->assertSame(1, DB::table('pms_fidelio_sync_requests')->where('kind', 'trial')->count());
+            $this->assertFalse($requests->queue($this->property, 'batch', 'profiles', null)->duplicate);   // başka tür ayrı
+            $this->assertFalse($requests->queue($this->property, 'batch', 'reservations', null)->duplicate);
+            DB::table('pms_fidelio_sync_requests')->where('id', $first->id)->update(['status' => 'done', 'open_key' => null]);
+            $this->assertFalse($requests->queue($this->property, 'trial', null, null)->duplicate);   // biten tekrar istenebilir
+        } catch (UniqueConstraintViolationException $e) {
+            $this->fail('queue benzersiz anahtar çakışmasını yakalamalı: '.$e->getMessage());
+        }
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'trial', 'status' => 'queued',
+            'open_key' => FidelioRequests::openKey($this->property, 'trial', null), 'created_at' => now()]);
+    }
+
+    /** A7: süresi dolan istek (60 dk sırada beklemiş) çalışmaz, "süresi doldu" görünür. */
+    public function test_expired_request_does_not_run(): void
+    {
+        $requests = app(FidelioRequests::class);
+        $r = $requests->queue($this->property, 'test', null, null);
+        DB::table('pms_fidelio_sync_requests')->where('id', $r->id)->update(['created_at' => now()->subMinutes(FidelioRequests::EXPIRE_MINUTES + 1)]);
+        $this->artisan('pms:fidelio-sync')->assertSuccessful();
+        $this->assertSame(0, $this->source->pings, 'süresi dolan istek çalışmadı');
+        $row = DB::table('pms_fidelio_sync_requests')->find($r->id);
+        $this->assertSame(['expired', null], [$row->status, $row->open_key]);
+        $this->assertFalse($requests->queue($this->property, 'test', null, null)->duplicate, 'yeniden istenebilir');
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.request_states.expired'));
+    }
+
+    /** A5: geç konaklama satırına yazılmış rezervasyon sonradan RS PMS'e gelip çıkış yaparsa bir kez sayılır; özet yeniden kurulsa da. */
+    public function test_late_stay_is_dropped_when_the_reservation_reaches_rs_pms(): void
+    {
+        $src = $this->profileSource(['1002']);
+        $src->closed = $this->d(-8);
+        $src->statStays = [
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '740', 'ARR' => $this->d(-12), 'DEP' => $this->d(-10), 'ROOM' => 1000, 'OTHER' => 100],
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '741', 'ARR' => $this->d(-6), 'DEP' => $this->d(-4), 'ROOM' => 500, 'OTHER' => 20],
+        ];
+        $this->batchUntilDone('profiles');
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $src->closed = $this->d(-1);
+        $src->reservations = $this->rows('741', $this->d(-6), $this->d(-4), 6, null, ['PROFILE_ID' => 1002]);
+        $this->batchUntilDone('reservations');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays']);   // 740 özet + 741 geç kayıt
+
+        // 741 sonradan RS PMS'e gelir (ör. Fidelio'da çıkış geri alındı, içeride aktarıldı) ve RS PMS'te çıkış yapar
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('741', $this->d(-6), $this->d(-4), 2, null, ['PROFILE_ID' => 1002]), 'test', ['from' => $this->d(-60)]);
+        DB::table('pms_reservations')->where('legacy_id', '741')->update(['status' => 'checked_out']);
+        $this->assertSame(0, DB::table('pms_legacy_late_stays')->where('reservation_legacy_id', '741')->count(), 'geç kayıt düşer');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays'], '741 bir kez');
+
+        // Özet yeniden kurulsa da (geç kayıt yeniden okunsa da) bir kez
+        DB::table('pms_legacy_late_stays')->insert(['property_id' => $this->property, 'profile_id' => $p, 'reservation_legacy_id' => '741', 'nights' => 2,
+            'arrival_date' => $this->d(-6), 'departure_date' => $this->d(-4), 'room_revenue' => 500, 'other_revenue' => 20, 'updated_at' => now()]);
+        $this->restart('profiles');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['stats_cutoff' => $this->d(-7)]);
+        $this->batchUntilDone('profiles');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays']);
+    }
+
+    /**
+     * A4: hata metinleri kişisel veri taşımaz (aktarım hata kaydı, imleç, istek sonucu, günlük): sorgu istisnasında SQLSTATE, tablo / kolon,
+     * eski kimlik; bağlı değerler yok. Anonimleştirme eski hata kayıtlarını da temizler.
+     */
+    public function test_error_texts_carry_no_personal_data(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tetikleyiciyle hata benzetimi yalnız SQLite');
+        }
+        Log::spy();
+        $this->profileSource(['77', '78'], ['77' => ['NAME1' => 'ZEYNEPOVA', 'NAME2' => 'GIZEMLI'], '78' => ['NAME1' => 'KARAKAYALI', 'NAME2' => 'BURCU']]);
+        // Kayıt hatası (satır düzeyi) ve parti hatası (kilitlenme): ikisinin de iletisinde SQL ve misafir adı var
+        DB::statement("CREATE TRIGGER fail_77 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '77' BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: last_name'); END");
+        $this->batchUntilDone('profiles');
+        DB::statement('DROP TRIGGER fail_77');
+        $err = (string) DB::table('pms_legacy_import_errors')->where('legacy_id', '77')->value('error');
+        $this->assertStringContainsString('pms_profiles', $err);
+        $this->assertStringNotContainsString('ZEYNEPOVA', $err);
+
+        DB::statement("CREATE TRIGGER dl_78 BEFORE UPDATE ON pms_profiles WHEN NEW.legacy_id = '78' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'); END");
+        $this->restart('profiles');
+        $req = app(FidelioRequests::class)->queue($this->property, 'batch', 'profiles', null);
+        $this->artisan('pms:fidelio-sync');
+        DB::statement('DROP TRIGGER dl_78');
+        $c = app(FidelioSyncService::class)->cursor($this->property, 'profiles');
+        $r = DB::table('pms_fidelio_sync_requests')->find($req->id);
+        foreach (['cursor' => (string) $c->last_error, 'request' => $r->error.' '.$r->result] as $where => $text) {
+            $this->assertNotSame('', trim($text), $where);
+            $this->assertStringNotContainsString('KARAKAYALI', $text, $where);
+            $this->assertStringNotContainsString('BURCU', $text, $where);
+        }
+        $this->assertStringContainsString('1213', (string) $c->last_error);
+        Log::shouldNotHaveReceived('warning', [\Mockery::on(fn ($m) => str_contains((string) $m, 'KARAKAYALI') || str_contains((string) $m, 'ZEYNEPOVA'))]);
+
+        // Eski (önceki sürümün yazdığı) hata kaydı: anonimleştirme temizler
+        $batch = (int) DB::table('pms_legacy_import_errors')->where('legacy_id', '77')->value('batch_id');
+        DB::table('pms_legacy_import_errors')->insert(['batch_id' => $batch, 'legacy_id' => '78', 'created_at' => now(),
+            'error' => 'SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed (Connection: sqlite, SQL: update "pms_profiles" set "last_name" = KARAKAYALI, "first_name" = BURCU where "id" = 2)',
+            'payload' => json_encode(['NAME1' => 'KARAKAYALI'])]);
+        app(ProfileAnonymizer::class)->anonymize(Profile::query()->where('legacy_id', '78')->firstOrFail(), null);
+        $old = DB::table('pms_legacy_import_errors')->where('legacy_id', '78')->get();
+        $this->assertStringNotContainsString('KARAKAYALI', $old->pluck('error')->implode(' ').$old->pluck('payload')->implode(' '));
+        $this->assertStringContainsString('SQLSTATE[23000]', $old->pluck('error')->implode(' '));
+    }
+
+    /** A3: çocuk süreç sinyalle ölürse (gerçek kill -9) parti hatalı sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. */
+    public function test_child_killed_by_a_signal_is_a_failure(): void
+    {
+        if (! function_exists('posix_getpid') || PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('POSIX sinyali gerekir');
+        }
+        $this->source = new FakeFidelioSource($this->dense(10));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $script = tempnam(sys_get_temp_dir(), 'kill9');
+        file_put_contents($script, "#!/bin/sh\nkill -9 \$\$\n");
+        chmod($script, 0700);
+        config(['services.fidelio_sync.php_binary' => $script]);
+        FidelioSyncService::$isolate = true;
+        try {
+            app(FidelioSyncService::class)->cursors($this->property);
+            $req = app(FidelioRequests::class)->queue($this->property, 'batch', 'profiles', null);
+            $this->artisan('pms:fidelio-sync')->assertSuccessful();
+            $c = app(FidelioSyncService::class)->cursor($this->property, 'profiles');
+            $this->assertSame([1, null], [(int) $c->failures_in_row, $c->running_since]);
+            $this->assertNotSame('running', $c->status);
+            $this->assertStringContainsString('137', (string) $c->last_error);
+            $r = DB::table('pms_fidelio_sync_requests')->find($req->id);
+            $this->assertSame(['failed', null], [$r->status, $r->open_key]);
+            $this->assertNotNull($r->finished_at);
+        } finally {
+            FidelioSyncService::$isolate = null;
+            @unlink($script);
+        }
+    }
+
+    /** Otel 1: şema varsayılanı PROISV (çalışan sorgular orada); kayıtlı ayar korunur. */
+    public function test_schema_defaults_to_proisv_and_a_saved_schema_is_kept(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $this->assertSame('PROISV', $sync->settings($this->property)['schema']);
+        $this->assertStringContainsString('FROM PROISV.PRO_ISV_PROFILEINFO', (new OdbcFidelioSource($sync->settings($this->property)))->maxIdSql('profiles'));
+        $sync->save($this->property, ['schema' => 'V8LIVE'], null);
+        $this->assertSame('V8LIVE', $sync->settings($this->property)['schema']);
+    }
+
+    /**
+     * Otel 2: profil 5 dakikada bir 1000'er (kendiliğinden büyümez, aralık kısalmaz); öteki varlıklar 100'den. Yeni imleçte pencere en az
+     * 2 × parti; ekranda başlangıç / üst sınır değişince pencere uyar, elle verilen genişlik korunur. Aralık tek yerden (Geçiş Merkezi).
+     * Rezervasyon ve folyo 500'den, üst sınır 1000.
+     */
+    public function test_profile_cursor_defaults_and_span_follow_the_batch(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $c = $sync->cursors($this->property);
+        $this->assertSame([1000, 1000, 1000, 5, 5, 2000], [(int) $c['profiles']->start_batch, (int) $c['profiles']->batch_size, (int) $c['profiles']->max_batch,
+            (int) $c['profiles']->every_minutes, (int) $c['profiles']->min_every_minutes, (int) $c['profiles']->span]);
+        $this->assertSame([500, 500, 1000, 5, 1000], [(int) $c['reservations']->start_batch, (int) $c['reservations']->batch_size, (int) $c['reservations']->max_batch,
+            (int) $c['reservations']->every_minutes, (int) $c['reservations']->span]);
+        $this->assertSame(5, (int) $sync->settings($this->property)['every_minutes'], 'Geçiş Merkezi satırı aynı aralığı gösterir');
+
+        $form = fn (object $c, array $v) => $v + collect(FidelioSyncService::ENTITY_FIELDS)->mapWithKeys(fn ($k) => [$k => $c->{$k} ?? null])->all();
+        $sync->configure($this->property, 'reservations', $form($c['reservations'], ['start_batch' => 600, 'max_batch' => 1500]));
+        $this->assertSame(1200, (int) $sync->cursor($this->property, 'reservations')->span, 'pencere partiye uyar');
+        $sync->configure($this->property, 'reservations', $form($sync->cursor($this->property, 'reservations'), ['span' => 700]));
+        $sync->configure($this->property, 'reservations', $form($sync->cursor($this->property, 'reservations'), ['start_batch' => 800]));
+        $this->assertSame(700, (int) $sync->cursor($this->property, 'reservations')->span, 'elle verilen genişlik korunur');
+    }
+
+    /**
+     * Otel 3: küçülme Fidelio okumasına bakar. Yazma uzun sürse de (okuma hızlı) parti küçülmez; okuma hedefi aşınca küçülür. Toplam süre
+     * için yavaş parti koruması kalır.
+     */
+    public function test_batch_shrinks_on_fidelio_read_time_not_on_write_time(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(200));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($v);
+        $set(['batch_size' => 40, 'start_batch' => 40, 'min_batch' => 20, 'max_batch' => 40, 'span' => 1000, 'adaptive' => true, 'target_seconds' => 1, 'slow_seconds' => 60, 'strategy' => 'id']);
+        DB::listen(function ($q) {   // yazma yavaş: her profil eklemesi 40 ms (40 profil 1,6 sn > hedef 1 sn)
+            if (str_contains($q->sql, 'insert into "pms_profiles"')) {
+                usleep(40_000);
+            }
+        });
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertGreaterThan(1000, (int) $c->last_duration_ms, 'toplam süre hedefi aştı');
+        $this->assertSame(40, (int) $c->batch_size, 'okuma hızlı: küçülmez');
+        $this->source->sleepMs = 1200;   // Fidelio yavaş
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(30, (int) $c->batch_size, 'okuma hedefi aştı: ×0,75');
+        $batches = DB::table('pms_fidelio_sync_batches')->where('property_id', $this->property)->orderBy('id')->get();
+        $this->assertCount(2, $batches);
+        $this->assertLessThan(1000, (int) $batches[0]->read_ms);
+        $this->assertGreaterThanOrEqual(1200, (int) $batches[1]->read_ms);
+    }
+
+    /** Otel (5 dk): parti aralıktan uzun sürerse ikincisi başlamaz (kilit); bitince sıradaki dakikada başlar (aralık başlangıçtan sayılır). */
+    public function test_long_batch_blocks_the_next_and_the_next_starts_the_minute_after(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(20));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->save($this->property, ['auto' => true], null);
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', '<>', 'profiles')->update(['status' => 'stopped']);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['status' => 'active', 'batch_size' => 5, 'start_batch' => 5, 'adaptive' => false, 'every_minutes' => 5]);
+        FidelioSyncService::$isolate = false;
+        $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 600);
+        $this->assertTrue($lock->get());   // 7 dakikalık parti sürüyor
+        $this->assertNull($sync->runDue($this->property), 'ikinci parti başlamaz');
+        $this->assertSame(0, $this->source->read);
+        $lock->release();
+        // Parti 7 dakika sürdü, 30 sn önce bitti: aralık başlangıçtan (7,5 dk önce) sayılır, hemen başlar
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['last_run_at' => now()->subSeconds(30), 'last_duration_ms' => 7 * 60 * 1000]);
+        $this->assertNotNull($sync->runDue($this->property), 'bitince sıradaki dakikada başlar');
+        // Kısa parti (10 sn) 1 dk önce bitti: 5 dakika dolmadı, beklenir
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['last_run_at' => now()->subMinute(), 'last_duration_ms' => 10_000]);
+        $this->assertNull($sync->runDue($this->property));
     }
 }

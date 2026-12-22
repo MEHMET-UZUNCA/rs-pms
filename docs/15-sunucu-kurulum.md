@@ -13,6 +13,7 @@ Otel sunucusunda (iç ağ) RS PMS'in canlıda çalışması için gerekenler. Ö
 | Node | 20 LTS (yalnız `npm run build` için) |
 | Composer | 2 |
 | Diğer | `mysqldump` / `mariadb-dump`, `gzip`, `supervisor` |
+| Fidelio bağlantısı | Java 17 JDK (`dnf install -y java-17-openjdk-devel`, root) + `bash scripts/fidelio-surucu.sh` (pms): Oracle JDBC thin sürücüsü (ojdbc8 19.x + orai18n, SHA-256 doğrulanır) ve JDBC köprüsü. PHP'ye Oracle / ODBC eklentisi gerekmez; Instant Client kurulmaz (docs/06 §6.6) |
 
 ```bash
 sudo apt install nginx mariadb-server redis-server supervisor php8.3-fpm php8.3-{bcmath,curl,gd,intl,mbstring,mysql,opcache,redis,xml,zip} composer nodejs npm

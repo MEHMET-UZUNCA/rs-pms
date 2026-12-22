@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,14 +14,18 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('pms_legacy_child_marks', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('profile_id')->constrained('pms_profiles')->cascadeOnDelete();
-            $table->string('kind', 20);   // address · comm_email · comm_phone · comm_mobile · comm_fax · comm_web · documents · memberships · relations
-            $table->char('hash', 40);
-            $table->timestamp('updated_at')->nullable();
-            $table->unique(['profile_id', 'kind']);
-        });
+        if (! Schema::hasTable('pms_legacy_child_marks')) {
+            Schema::create('pms_legacy_child_marks', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('profile_id');
+                $table->string('kind', 20);   // address · comm_email · comm_phone · comm_mobile · comm_fax · comm_web · documents · memberships · relations
+                $table->char('hash', 40);
+                $table->timestamp('updated_at')->nullable();
+            });
+        }
+        MigrationSteps::index('pms_legacy_child_marks', 'pms_legacy_child_marks_profile_id_kind_unique',
+            fn (Blueprint $t) => $t->unique(['profile_id', 'kind'], 'pms_legacy_child_marks_profile_id_kind_unique'));
+        MigrationSteps::foreign('pms_legacy_child_marks', ['profile_id'], fn (Blueprint $t) => $t->foreign('profile_id')->references('id')->on('pms_profiles')->cascadeOnDelete());
     }
 
     public function down(): void

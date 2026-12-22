@@ -37,6 +37,13 @@ export default {
         await t.goto(url.pathname + url.search);
         await t.see('E2E Seyahat Ltd');
     },
+    async 'Fidelio aktarımı paneli'(t) {
+        const p = t.page;
+        await t.goto('/settings/fidelio-import');
+        t.assert(await p.locator('[data-sync-cursor=profiles] [data-sync-remaining]').count() === 1, 'profil kartında aktarılan / kalan yok');
+        t.assert(await p.locator('[data-sync-preparing=reservations]').count() === 1, 'rezervasyon "hazırlanıyor" görünmüyor');
+        t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'hazırlanan rezervasyon aktarımı başlatılabiliyor');
+    },
     async 'kullanıcılar'(t) {
         await t.goto('/settings/users');
         await t.see(t.user);
@@ -54,5 +61,35 @@ export default {
         t.assert(await p.locator('[name="auto_extend_due_outs"]').count() >= 1, 'auto_extend_due_outs ayarı formda yok');
         await t.submit('form[data-global-settings=night_audit]');
         await t.ok();
+    },
+    async 'Fidelio bağlantı formu ve kurulacak bileşenler'(t) {
+        const p = t.page;
+        // Zamanlayıcı e2e'de çalışmaz: sayfalar "zamanlayıcı çalışmıyor" uyarısı gösterir (t.goto hata uyarısında durur)
+        const open = async (path) => t.assert((await p.goto(t.base + path))?.status() === 200, path + ' açılmadı');
+        const nav = (action) => Promise.all([p.waitForNavigation({ waitUntil: 'load' }), action]);
+        await open('/settings/fidelio-import/connection');
+        t.assert(await p.locator('[data-no-heartbeat]').count() === 1, 'zamanlayıcı uyarısı yok');
+        const form = p.locator('form[data-fidelio-connection]');
+        t.assert(await form.count() === 1, 'bağlantı formu yok');
+        t.assert(await form.locator('#host').isVisible() && await form.locator('#service').isVisible(), 'JDBC alanları görünmüyor');
+        t.assert(!(await form.locator('#dsn').isVisible()), 'ODBC alanı JDBC seçiliyken görünüyor');
+        await form.locator('#driver').selectOption('odbc');   // app.js: alanlar sürücüye göre (CSP altında)
+        t.assert(await form.locator('#dsn').isVisible() && !(await form.locator('#host').isVisible()), 'ODBC seçilince alanlar değişmedi');
+        await form.locator('#driver').selectOption('jdbc');
+        await p.fill('#host', '192.168.200.5');
+        await p.fill('#service', 'FIDELIO');
+        await p.fill('#username', 'proisv');
+        await p.fill('#password', 'e2e-sifre');
+        await nav(form.evaluate((f) => f.requestSubmit()));
+        await p.locator('.flash-ok').first().waitFor();
+        t.assert(await p.inputValue('#host') === '192.168.200.5', 'sunucu kaydedilmedi');
+        t.assert(await p.inputValue('#password') === '', 'şifre ekrana geri yazıldı');
+        t.assert(!(await p.content()).includes('e2e-sifre'), 'şifre sayfada');
+        await nav(p.locator('button[data-connection-test]').click());
+        t.assert(await p.locator('[data-connection-result="pending"]').count() === 1, 'bağlantı denemesi sıraya girmedi');
+        await open('/settings/migration-center');
+        t.assert(await p.locator('[data-components-scheduler-down]').isVisible(), 'zamanlayıcı yokken ilk satırda söylenmiyor');
+        t.assert(await p.locator('[data-components] [data-component="java"]').count() === 1, 'kurulacak bileşenler listesi yok');
+        t.assert(await p.locator('[data-components] [data-component="connection"]').count() === 1, 'Fidelio bağlantısı satırı yok');
     },
 };

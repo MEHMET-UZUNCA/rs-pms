@@ -113,6 +113,40 @@
                     </li>
                 @endforeach
             </ul>
+            @if ($components)
+                {{-- Kurulacak bileşenler: durum CLI'nin son denetiminden (Şimdi denetle → zamanlayıcı); panel bir şey kurmaz, komutu yazar --}}
+                <div class="mt-3" data-components data-components-pending="{{ $components['pending'] ? 1 : 0 }}">
+                    <h3 class="font-semibold text-[13px]">{{ $m['comp']['title'] }}
+                        <span class="font-normal text-[12px] text-muted">{{ $components['checked_at'] ? __('pms.migration.comp.checked_at', ['at' => $dt($components['checked_at'])]) : $m['comp']['not_checked'] }}@if ($components['pending']) · {{ $m['comp']['pending'] }}@endif</span></h3>
+                    @unless ($components['scheduler_ok'])
+                        <div class="flash flash-error my-1" data-components-scheduler-down>{{ $m['comp']['scheduler_down'] }}</div>
+                    @endunless
+                    <table class="grid-table text-[12px] w-full">
+                        <tbody>
+                        @foreach ($components['rows'] as $row)
+                            <tr data-component="{{ $row['key'] }}" data-state="{{ $row['state'] }}">
+                                <td class="font-semibold whitespace-nowrap align-top">{{ $m['comp']['rows'][$row['key']] }}</td>
+                                <td class="align-top"><span @class(['rounded px-1.5 py-0.5 font-semibold whitespace-nowrap', 'bg-ok/15 text-ok' => $row['state'] === 'ok',
+                                    'bg-danger/10 text-danger' => in_array($row['state'], ['missing', 'failed'], true), 'bg-brand-50 text-brand-600' => $row['state'] === 'stale',
+                                    'bg-panel text-muted' => $row['state'] === 'unknown'])>{{ $m['comp']['states'][$row['state']] }}</span></td>
+                                <td class="align-top w-full">
+                                    @if ($row['version'])<span class="font-mono">{{ $row['version'] }}</span>@endif
+                                    @if ($row['detail'])<div class="text-muted">{{ $row['detail'] }}</div>@endif
+                                    @if ($row['command'])
+                                        <div class="flex items-center gap-2 mt-1" data-command>
+                                            <span class="text-muted whitespace-nowrap">{{ __('pms.migration.comp.run_as', ['user' => $row['as']]) }}</span>
+                                            <code class="font-mono text-[11px] bg-surface border border-line rounded px-1 select-all">{{ $row['command'] }}</code>
+                                            <button type="button" class="btn !h-6 !px-2" data-copy-command data-copied="{{ __('pms.pbx.copied') }}">{{ __('pms.pbx.copy') }}</button>
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                    <p class="text-[12px] text-muted mt-1">{{ $m['comp']['hint'] }}</p>
+                </div>
+            @endif
         </div>
 
         {{-- e) geçiş gecesi kontrol listesi --}}

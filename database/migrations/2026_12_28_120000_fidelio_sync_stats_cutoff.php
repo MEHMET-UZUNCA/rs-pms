@@ -1,8 +1,8 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Konaklama geçmişi kesim günü aktarım başına bir kez okunur ve imleçte durur (docs/06): Fidelio gün sonu yapsa da aktarım boyunca
@@ -12,15 +12,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->date('stats_cutoff')->nullable();
-        });
+        MigrationSteps::addColumns('pms_fidelio_sync_cursors', ['stats_cutoff' => fn (Blueprint $t) => $t->date('stats_cutoff')->nullable()]);
     }
 
     public function down(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->dropColumn('stats_cutoff');
-        });
+        MigrationSteps::dropColumns('pms_fidelio_sync_cursors', ['stats_cutoff']);
     }
 };

@@ -19,6 +19,7 @@ use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
 use App\Support\PlainData;
+use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,14 @@ class FidelioImporter
         'ESP' => 'es', 'HEB' => 'he', 'ARA' => 'ar', 'GRE' => 'el', 'ELL' => 'el', 'DUT' => 'nl', 'NLD' => 'nl', 'POL' => 'pl', 'UKR' => 'uk',
         'PER' => 'fa', 'FAS' => 'fa', 'AZE' => 'az', 'KAZ' => 'kk', 'SWE' => 'sv', 'NOR' => 'no', 'DAN' => 'da', 'FIN' => 'fi', 'CHI' => 'zh',
         'ZHO' => 'zh', 'JPN' => 'ja', 'KOR' => 'ko', 'POR' => 'pt', 'RUM' => 'ro', 'RON' => 'ro', 'BUL' => 'bg', 'HUN' => 'hu', 'CZE' => 'cs',
+        // Otelin Fidelio'sundaki tek harfli dil kodları (PROFILELANGUAGE)
+        'T' => 'tr', 'E' => 'en', 'R' => 'ru', 'G' => 'de', 'F' => 'fr', 'I' => 'it',
     ];
+
+    /** Geçerli iki harfli dil kodları (ISO 639-1); başka iki harfli kod eksik kod olarak raporlanır */
+    private const ISO_LANGUAGES = ['aa', 'ab', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca', 'cs', 'cy', 'da', 'de', 'el', 'en', 'eo', 'es', 'et', 'eu',
+        'fa', 'fi', 'fr', 'ga', 'gl', 'he', 'hi', 'hr', 'hu', 'hy', 'id', 'is', 'it', 'ja', 'ka', 'kk', 'km', 'ko', 'ku', 'ky', 'lb', 'lt', 'lv', 'mk', 'mn',
+        'ms', 'mt', 'nb', 'nl', 'nn', 'no', 'pl', 'ps', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'tg', 'th', 'tk', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh'];
 
     private int $propertyId;
 
@@ -322,7 +330,7 @@ class FidelioImporter
                     unset($this->profiles[$legacy]);   // geri alınan yeni kayıt
                 }
                 $stats['failed']++;
-                $this->error($batch, $legacy, $e->getMessage());
+                $this->error($batch, $legacy, SafeError::of($e));
             }
         }
         // İkinci geçiş: birleştirilmiş profilin hedefi, şirketin ana kişisi (hedef bu dosyada / dilimde ya da daha önce aktarılmışsa)
@@ -345,6 +353,9 @@ class FidelioImporter
     private function saveProfile(string $legacy, array $row): array
     {
         $existing = $this->profiles[$legacy] ?? $this->existingProfile($legacy);   // eşleme okunduktan sonra (canlı eşitleme) açılmış olabilir
+        if ($existing !== null) {
+            $this->lockProfile($existing);   // A2: önce kilit, sonra denetim, sonra yazma
+        }
         if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
             return [$existing, null];
         }
@@ -458,9 +469,9 @@ class FidelioImporter
         // Kimlik belgeleri (düz, docs/27 §27.9; aynı numara ikinci kez eklenmez, özetle bulunur)
         $documents = [];
         if ($number = $this->s($row, 'PERSONAL_DOC_NUMBER')) {
-            $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE')), $number];
+            $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE'), $data['nationality_code'], $number), $number];
         }
-        if ($number = $this->s($row, 'TCIDNO')) {
+        if (($number = $this->s($row, 'TCIDNO')) && ! in_array($number, array_column($documents, 1), true)) {   // IDC ile aynı TC iki kez yazılmaz
             $documents[] = ['tc_id', $number];
         }
         $same = ! $created && $documents && (count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
@@ -468,7 +479,9 @@ class FidelioImporter
             || DB::table('pms_profile_identities')->where('profile_id', $id)->pluck('document_number')->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan numara onarılır
         if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
-                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
+                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => match ($docType) {
+                    'tc_id' => 'TR', 'kktc_id' => 'KK', default => $data['nationality_code']
+                }]);
             }
             $this->marks->save($id, 'documents');
         }
@@ -480,6 +493,44 @@ class FidelioImporter
         }
 
         return [$id, $created];
+    }
+
+    /**
+     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → iz sırası; ekrandan kayıt da profil satırını önce kilitler).
+     * Denetim (elle değişiklik, iz) bu kilitten sonra okunur: arada personelin kaydettiği değişiklik görülür, ezilmez (inceleme A2).
+     */
+    private function lockProfile(int $id): void
+    {
+        DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
+        foreach (['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_legacy_child_marks'] as $table) {
+            DB::table($table)->where('profile_id', $id)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+    }
+
+    /**
+     * Ortak kilit sırası (ekran işlemleriyle aynı): rezervasyonlar ve paylaşım gruplarının bütün üyeleri id sırasıyla, sonra odaları id
+     * sırasıyla. Yalnız tek satırı kilitlemek paylaşımlı odada ekranla ters sıra (1213) doğurur.
+     *
+     * @param  list<int>  $ids
+     */
+    public static function lockReservations(array $ids): void
+    {
+        if (! $ids) {
+            return;
+        }
+        $groups = DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id')->all();
+        $all = $groups ? array_merge($ids, DB::table('pms_reservations')->whereIn('share_group_id', $groups)->pluck('id')->all()) : $ids;
+        $all = array_unique(array_map('intval', $all));
+        sort($all);
+        $rooms = [];
+        foreach ($all as $id) {
+            $rooms[] = DB::table('pms_reservations')->where('id', $id)->lockForUpdate()->value('room_id');
+        }
+        $rooms = array_unique(array_map('intval', array_filter($rooms)));
+        sort($rooms);
+        foreach ($rooms as $room) {
+            DB::table('pms_rooms')->where('id', $room)->lockForUpdate()->value('id');
+        }
     }
 
     private function existingProfile(string $legacy): ?int
@@ -772,6 +823,20 @@ class FidelioImporter
         return $stats + ['batch_id' => null];
     }
 
+    /** Rezervasyon RS PMS'e geldi: geç konaklama satırı düşer, profilin özeti yeniden kurulur (çift sayım yok, inceleme A5). */
+    private function dropLateStay(string $legacy): void
+    {
+        $late = DB::table('pms_legacy_late_stays')->where('property_id', $this->propertyId)->where('reservation_legacy_id', $legacy)->get(['id', 'profile_id']);
+        foreach ($late as $l) {
+            DB::table('pms_legacy_late_stays')->where('id', $l->id)->delete();
+            $target = (int) $l->profile_id;
+            for ($i = 0; $i < 10 && ($next = DB::table('pms_profiles')->where('id', $target)->value('merged_into_id')) !== null; $i++) {
+                $target = (int) $next;
+            }
+            $this->restat($target);
+        }
+    }
+
     /**
      * Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz.
      * Kesimden sonra ayrılıp RS PMS'e gelmemiş konaklamalar (pms_legacy_late_stays, ayrılışı geçerli kesimden sonra olanlar) eklenir.
@@ -787,6 +852,8 @@ class FidelioImporter
         $cutoff = DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->propertyId)->where('entity', 'profiles')->value('stats_cutoff');
         $late = DB::table('pms_legacy_late_stays')->whereIn('profile_id', $members)
             ->when($cutoff, fn ($q) => $q->where('departure_date', '>=', substr((string) $cutoff, 0, 10)))   // kesimden öncesi özetin içinde
+            ->whereNotExists(fn ($q) => $q->from('pms_reservations as r')->whereColumn('r.property_id', 'pms_legacy_late_stays.property_id')
+                ->where('r.legacy_system', self::SYSTEM)->whereColumn('r.legacy_id', 'pms_legacy_late_stays.reservation_legacy_id'))   // RS PMS'te: orada sayılır
             ->get()->map(fn ($l) => (object) ['stays' => 1, 'nights' => $l->nights, 'first_stay_date' => $l->arrival_date, 'last_stay_date' => $l->departure_date,
                 'room_revenue' => $l->room_revenue, 'other_revenue' => $l->other_revenue]);
         $rows = $rows->concat($late);
@@ -802,9 +869,20 @@ class FidelioImporter
         DB::table('pms_profile_stats')->whereIn('profile_id', array_diff($members, [$target]))->delete();
     }
 
-    private function documentType(?string $value): string
+    /**
+     * Fidelio belge türü (PERSONAL_DOC_TYPE: IDC, PAS …) → RS PMS türü. Kimlik kartı (IDC) uyruğa göre ayrılır: KKTC uyruklu → KKTC
+     * kimliği; Türk uyruklu ve geçerli 11 haneli TC kimlik numarası → TC kimliği; başkası kimlik kartı.
+     */
+    private function documentType(?string $value, ?string $nationality = null, ?string $number = null): string
     {
         $v = Str::upper((string) $value);
+        if ($v === 'IDC' || $v === 'ID') {
+            return match (true) {
+                $nationality === 'KK' => 'kktc_id',
+                $nationality === 'TR' && self::validTc((string) $number) => 'tc_id',
+                default => 'id_card',
+            };
+        }
 
         return match (true) {
             str_contains($v, 'PAS') => 'passport',
@@ -813,6 +891,19 @@ class FidelioImporter
             str_contains($v, 'TC') => 'tc_id',
             default => 'id_card',
         };
+    }
+
+    /** TC kimlik numarası denetimi (11 hane, ilk hane 0 değil, 10. ve 11. hane sağlaması). */
+    public static function validTc(string $n): bool
+    {
+        if (! preg_match('/^[1-9]\d{10}$/', $n)) {
+            return false;
+        }
+        $d = array_map('intval', str_split($n));
+        $odd = $d[0] + $d[2] + $d[4] + $d[6] + $d[8];
+        $even = $d[1] + $d[3] + $d[5] + $d[7];
+
+        return (($odd * 7 - $even) % 10 + 10) % 10 === $d[9] && array_sum(array_slice($d, 0, 10)) % 10 === $d[10];
     }
 
     // ---------------------------------------------------------------- rezervasyonlar
@@ -899,7 +990,7 @@ class FidelioImporter
             } catch (Throwable $e) {
                 LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 $stats['failed']++;
-                $this->error($batch, (string) $legacy, $e->getMessage(), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
+                $this->error($batch, (string) $legacy, SafeError::of($e), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
                     'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE')]);
             }
         }
@@ -1042,17 +1133,21 @@ class FidelioImporter
         for ($i = 2; $i <= $rooms; $i++) {
             $keys[] = $legacy.'-'.$i;
         }
+        // A1 / A2: önce satır kilidi (rezervasyon → oda → … sırası; kimlik sırasıyla), sonra denetim, sonra yazma; hepsi bu işlemde.
+        // Oracle okuması bitmişken personelin yaptığı değişiklik (iptal, kişi sayısı) kilitten sonra görülür, ezilmez.
         $existing = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
             ->whereIn('legacy_id', $keys)->pluck('id', 'legacy_id')->all();
+        self::lockReservations(array_values($existing));
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
-        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): verilmediyse her kayıt için bulunur.
+        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): kilitten sonra, her kayıt için yeniden bulunur;
+        // çağıranın okuma öncesi hesapladığı liste (canlı eşitleme) bunun üstüne eklenir, yerine geçmez (A1).
         // Elle iptal / giriş / çıkış / no-show yapılmışsa rezervasyona hiç dokunulmaz; elle kesinleşen opsiyonda durum korunur.
         $manualKeep = [];
         foreach ($existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->get(['id', 'legacy_id', 'status', 'room_assigned_by']) : [] as $r) {
-            $groups = array_key_exists($legacy, (array) ($this->options['keep'] ?? []))
-                ? (array) $this->options['keep'][$legacy] : ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null);
+            $groups = array_values(array_unique(array_merge((array) ($this->options['keep'][$legacy] ?? []),
+                ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null))));
             if (in_array('status', $groups, true) && ! in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
                 return null;
             }
@@ -1132,6 +1227,8 @@ class FidelioImporter
             $arrival = min($arrival, substr((string) $range->a, 0, 10));   // eski tarihler / iptal edilen kardeşler de yeniden sayılır
             $to = max($to, substr((string) $range->d, 0, 10));
         }
+
+        $this->dropLateStay($legacy);   // konaklama artık RS PMS'te sayılır (inceleme A5)
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
     }
@@ -1418,7 +1515,7 @@ class FidelioImporter
                 } catch (Throwable $e) {
                     LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                     $stats['failed']++;
-                    $this->error($batch, $res.'/'.$windowId, $e->getMessage());
+                    $this->error($batch, $res.'/'.$windowId, SafeError::of($e));
                 }
             }
         }
@@ -1487,14 +1584,23 @@ class FidelioImporter
         return $found;
     }
 
+    /**
+     * Fidelio dil kodu → iki harfli dil: eslesme.json `languages` önce, sonra tek / üç harfli kodlar ve geçerli iki harfli kod.
+     * Bilinmeyen kod boş kalır ve eksik kod olarak raporlanır (kod eklenip yeniden okununca dolar).
+     */
     private function language(?string $code): ?string
     {
         if ($code === null) {
             return null;
         }
-        $code = Str::upper($code);
+        $mapped = Str::upper((string) ($this->map['languages'][$code] ?? $code));
+        $found = self::LANGUAGES[$mapped] ?? (in_array(Str::lower($mapped), self::ISO_LANGUAGES, true) ? Str::lower($mapped) : null);
+        if ($found === null) {
+            $this->report['missing_codes']['languages'][$code] = ($this->report['missing_codes']['languages'][$code] ?? 0) + 1;
+            $this->issues[] = ['languages', 'unknown_code', $code];
+        }
 
-        return strlen($code) === 2 ? Str::lower($code) : (self::LANGUAGES[$code] ?? null);
+        return $found;
     }
 
     /** Satırdan değer (boş → $default). */

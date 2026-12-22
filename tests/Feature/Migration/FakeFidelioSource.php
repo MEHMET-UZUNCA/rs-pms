@@ -323,9 +323,16 @@ class FakeFidelioSource implements FidelioSource
         }
     }
 
+    /** Okuma sürerken ekrandan yapılan değişiklik (yarış): kesim günü okunurken bir kez çalışır */
+    public ?\Closure $onClosed = null;
+
     public function closedDate(): ?string
     {
         $this->guard('closedDate');
+        if ($this->onClosed) {
+            [$hook, $this->onClosed] = [$this->onClosed, null];
+            $hook();
+        }
 
         return $this->closed;
     }

@@ -75,6 +75,11 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Uyruk / ülke: KKTC Fidelio'da `KK`; RS PMS'te ayrı ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; Kıbrıs `CY` değildir). Dil: tek harfli
+kodlar (T, E, R, G, F, I → tr, en, ru, de, fr, it), üç harfli kodlar ve geçerli iki harfli kodlar; `eslesme.json` `languages` önce bakılır.
+Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak raporlanır; kod eklenip kayıt yeniden okununca (personel o alanı
+değiştirmediyse) dolar.
+
 Oda tipi, fiyat kodu, pazar, kaynak bulunamazsa rezervasyon aktarılmaz ve hata olarak yazılır; rezervasyon tipi bulunamazsa
 garantili / opsiyon varsayılanı kullanılır. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
 güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, gece sayısı ve oda geliri toplamı, Fidelio bakiye toplamı ile aktarılan
@@ -99,7 +104,7 @@ SELECT RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY,
        TO_CHAR(RATECODEAMOUNT, 'FM9999999990.00') AS TUTAR,
        COUNT(*) AS ADET,
        TO_CHAR(FOREIGNRATECODEAMOUNT, 'FM9999999990.00') AS TUTAR_DOVIZ
-FROM V8LIVE.PRO_ISV_RESERVATIONINFO
+FROM PROISV.PRO_ISV_RESERVATIONINFO
 WHERE DETAIL_DATE >= DATE '2026-01-01' AND DETAIL_DATE < DATE '2027-01-01'
   AND RATECODE IS NOT NULL AND RATECODEAMOUNT > 0
   AND RESERVATIONSTATUS NOT IN (12, 13)
@@ -134,24 +139,24 @@ farklıysa ya da döngü kurulacaksa kural atlanır, uyarı verilir.
 
 > Geçişin kipi, modülleri, paralel dönem eşitlemesi, mutabakat ve geçiş gecesi listesi **Setup → Geçiş Merkezi**'nde: docs/18-gecis-merkezi.md (§6.7).
 
-CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
+CSV yerine doğrudan Fidelio veritabanından (Oracle 19c, Oracle'ın resmî JDBC thin sürücüsüyle, yalnız okuma; seçenek ODBC) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
 gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyonun üzerine yazılmaz.
 
-| Sıra | Ne | Kaynak (V8LIVE.…) | Sıra (yeniden eskiye) |
+| Sıra | Ne | Kaynak (PROISV.…) | Sıra (yeniden eskiye) |
 |---|---|---|---|
 | 1 | Profiller (tür, ad, adres, iletişim, kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Kimlik penceresi: `PROFILE_ID` büyükten küçüğe (tarih penceresi seçilirse `CREATIONDATE DESC`, sonra tarihi boşlar) |
 | 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Önce içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8), kimlik sırasıyla sayfalı; sonra `RESERVATION_ID` penceresi (ya da `ARRIVALDATE` penceresi) |
 | 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Parti yok: geçiş gecesi tek sefer |
 
 **Parti aktarımı.** Fidelio veritabanı yavaş ve yüklüdür. Bu yüzden her varlık küçük partilerle, en yeni kayıttan en eskiye doğru aktarılır
-(Varsayılan (Suite8): 10 dakikada bir 100 kayıt). Personelin en çok baktığı yeni kayıtlar önce gelir.
+(otelin kararı: profil 5 dakikada bir 1000 kayıt; rezervasyon ve folyo 500'den, en çok 1000). Personelin en çok baktığı yeni kayıtlar önce gelir.
 
 - **İmleç:** varlık başına bir satır (`pms_fidelio_sync_cursors`). Satırda şunlar tutulur:
   - adım (`phase`: `in_house`, `id`, `dated`, `undated`), sıradaki pencerenin üstü (`last_id`), ulaşılan en eski tarih (`last_key`);
   - strateji, başlangıç kimliği / tabanı, pencere genişliği ya da tarih penceresi, son pencere süresi;
   - sayaçlar (okunan, yeni, güncellenen, atlanan, hatalı, parti sayısı);
   - son parti zamanı ve süresi, art arda hata sayısı, son hata, not ve tahmini toplam.
-- **Pencere (Oracle 10.2):** view'ın tamamı hiçbir zaman sıralanmaz. Canlıda `PRO_ISV_PROFILEINFO`'nun tamamını `ORDER BY` ile sıralayan
+- **Pencere (Oracle 19c; sorgular sürümden bağımsız ROWNUM ile):** view'ın tamamı hiçbir zaman sıralanmaz. Canlıda `PRO_ISV_PROFILEINFO`'nun tamamını `ORDER BY` ile sıralayan
   sorgu 1 satır için ~20 sn sürdü; `PROFILE_ID > X − 200 AND PROFILE_ID <= X` 0,8 sn. Bu yüzden her parti önce küçük bir pencere süzer,
   sıralama yalnız pencerenin içinde yapılır, dış sorgu `ROWNUM <= n` ile keser. Strateji varlık başına seçilir:
   - **Kimlik aralığı** (varsayılan, otel kararı): `… WHERE PROFILE_ID < :üst AND PROFILE_ID >= :üst − :genişlik ORDER BY PROFILE_ID DESC) WHERE ROWNUM <= 100`.
@@ -214,42 +219,51 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);
-  - başlangıç büyüklüğü 100, artış adımı 10, en küçük 20, en büyük 2000 (kayıt arşivinde 5000; mutlak sınırlar 5–5000);
-  - hedef süre (varsayılan 20 sn) ve yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı);
-  - aralık (varsayılan 10 dk) ve en kısa aralık (varsayılan 2 dk);
-  - pencere stratejisi (kimlik aralığı / tarih penceresi), *Başlangıç ID*, kimlik penceresi genişliği (200), *Başlangıç tarihi*, tarih penceresi (7 gün);
+  - başlangıç büyüklüğü: profil 1000 (en büyük 1000: kendiliğinden büyümez, yavaşlarsa küçülür ve 1000'e geri büyür), rezervasyon ve
+    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000);
+  - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
+    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
+    süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
+  - aralık tek yerden: Geçiş Merkezi'ndeki aktarım aralığı (varsayılan 5 dk) bütün varlıklara yazılır; en kısa aralık profilde 5 dk
+    (aralık kısalmaz), öteki varlıklarda 2 dk. Aralık partinin **başından** sayılır: aralıktan uzun süren parti sürerken ikincisi
+    başlamaz (kilit), bitince sıradaki dakikada başlar;
+  - pencere stratejisi (kimlik aralığı / tarih penceresi), *Başlangıç ID*, kimlik penceresi genişliği (yeni imleçte en az 2 × parti;
+    başlangıç / en büyük parti değişince uyar, elle verilen genişlik korunur), *Başlangıç tarihi*, tarih penceresi (7 gün);
   - en eski tarih (daha eskisi okunmaz);
   - saat penceresi (ör. yalnız gece 22:00–07:00).
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
   - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
   - hedef süreyi aşan parti: ×0,75;
   - yavaş parti sınırını aşan parti: yarıya;
-  - hata: parti tek işlemdir, hiçbir şey yazılmaz, imleç ilerlemez. İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
+  - hata: yarıdaki dilim geri alınır, önceki dilimler kalır, imleç ilerlemez (yeniden çalıştırmak güvenli). İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
     üçüncüde varlık duraklar (uyarlama kapalıyken de);
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
-  - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 100 → 110 (8 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
+  - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 1000 → 750 (toplam 31 sn, Fidelio okuma 24 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
   - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı ve tekrarlayan hata koruma için yarıya indirir.
   - *En yeniden başla* büyüklüğü başlangıca döndürür.
 - **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
   Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).
 - **Yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)", `setup.migration` (Geçiş Merkezi yetkisi: yönetici, SUP, IT1).
   Zamanlayıcı cron'dadır (`guncelle.sh`); DSN kurulduktan sonra komut satırında yapılacak bir şey yoktur.
-- **Yavaşlık ve kesin süre sınırı:** `pdo_odbc` sorgu zaman aşımını uygulamaz (`PDO::ATTR_TIMEOUT` bu sürücüde etkisizdir; Oracle
-  ODBC sürücüsünün sorgu zaman aşımı da PDO'dan verilemez). Bu yüzden Fidelio okuyan her iş kendi PHP sürecinde çalışır
+- **Yavaşlık ve kesin süre sınırı:** JDBC köprüsü sorgu zaman aşımını kendisi uygular (aşağıda); seçenek ODBC'de `pdo_odbc` uygulamaz
+  (`PDO::ATTR_TIMEOUT` bu sürücüde etkisizdir). İki durumda da Fidelio okuyan her iş kendi PHP sürecinde çalışır
   (`pms:fidelio-batch` zamanlayıcının partisi ve `--next`; `pms:fidelio-request` ekrandan istenenler):
   - **Web isteği Fidelio okumaz, süreç başlatmaz.** *Şimdi bir parti aktar*, *Deneme partisi*, *Bağlantıyı dene*, *Toplamı say*,
     *Açık bakiyeleri aktar* ve Geçiş Merkezi'nin *Şimdi eşitle*'si yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`). Dakikalık
     zamanlayıcı (`pms:fidelio-sync`, CLI) sıradaki istekleri sırayla (turda en çok 45 sn başlatır) ayrı süreçte çalıştırır. Ekranda
-    *İstekler* listesi: sırada / çalışıyor / bitti (sonuç) / hata (metin). Aynı istek sıradayken ikincisi eklenmez.
+    *İstekler* listesi: sırada / çalışıyor / bitti (sonuç) / hata (metin) / süresi doldu. Tür (ve varlık) başına tek açık istek vardır:
+    benzersiz anahtar (`open_key`, bitince boşalır) eşzamanlı tıklamalarda da ikinci satırı engeller. Sırada 60 dakikadan uzun bekleyen
+    istek (zamanlayıcı yokken birikmiş) çalıştırılmaz, "süresi doldu" olur.
   - Zamanlayıcı her dakika nabız yazar (`heartbeat_at`); 3 dakikadır yoksa ekran uyarır: istekler sırada bekler.
   - Canlı eşitlemenin zamanlayıcı turu (`pms:migration-live`) ve `--balances` da aynı yoldan (ayrı süreç, kilit, kesin sınır) çalışır.
   - Çocuk sürecin PHP'si `config/services.php` → `fidelio_sync.php_binary` (`.env`: `PMS_PHP_BINARY`); boşsa `PhpExecutableFinder`
     (PHP-FPM altında `PHP_BINARY` CLI değildir).
   - Kesin sınır 900 sn (`FidelioSyncService::HARD_SECONDS`). Süreç bu sürede bitmezse durdurulur (SIGTERM, sonra SIGKILL); açık
-    veritabanı işlemi geri alınır, hiçbir şey yazılmaz, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
+    veritabanı işlemi (yarıdaki dilim) geri alınır, önceki dilimler kalır, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
   - Sıfırdan farklı her çıkış (çökme, bellek, sinyal) da aynı hatadır: sayaç, yarıya, üçte duraklama, ekranda "Ayrı süreç N çıkış
-    koduyla bitti"; imleç "çalışıyor"da kalmaz. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
+    koduyla bitti"; imleç "çalışıyor"da kalmaz. Dışarıdan sinyalle öldürülen süreç (OOM, `kill -9`) 128 + sinyal kodu sayılır
+    (kill -9 → 137); imleç ve istek hemen kapanır, sınırı beklemez. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
   - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi her yerde sınırdan uzundur (`LOCK_SECONDS` = 900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
     devralır, kendisi almaz ve bırakmaz; üst süreç çocuk bitince bırakır. Üst süreç düşerse çocuk süreç sınırdan 60 sn sonra kendini
     sonlandırır (SIGALRM), kilit o ana dek tutulur. Böylece süreç yaşadıkça başka parti ya da canlı eşitleme başlamaz.
@@ -267,8 +281,21 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   ek misafir, konaklama özeti, bakiye) hiçbir RS PMS yazma işlemi açık değilken yapılır: yavaş Fidelio sorgusu sürerken onay numarası,
   müsaitlik (`pms_inventory_daily`) ve oda satırları kilitli kalmaz, resepsiyon rezervasyon açabilir. Okuma koparsa hiçbir şey yazılmaz
   ve imleç ilerlemez. Yazma 25 kayıtlık (rezervasyonda 25 rezervasyonluk) kısa işlemlerle yapılır; bir dilim hata verirse önceki dilimler
-  kalır ama imleç ilerlemez, parti yeniden denenir ve aynı kayıtlar güncellenir (çift kayıt, çift sayım yok). Canlı eşitleme ve
+  kalır ama imleç ilerlemez, parti yeniden denenir ve aynı kayıtlar güncellenir (çift kayıt, çift sayım yok). Yazmadan önce
+  partinin kimlikleri ve RS PMS'te zaten olanları imleçte tutulur (`pending`; çocuk süreç öldürülse de kalır): yeniden denemede yarım
+  denemenin açtığı kayıtlar "yeni" sayılır, "güncellenen" sayacı şişmez. Veri farkı sayaçları kayıt başına bir kez sayar. Canlı eşitleme ve
   içerideki misafirler de aynı yoldan yazar.
+  Her kaydın yazma işlemi önce satırı kilitler, sonra denetler, sonra yazar (ekranla aynı sıra: rezervasyon ve paylaşım grubunun bütün
+  üyeleri id sırasıyla → oda → …; profilde profil → adres →
+  iletişim → belge → iz): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
+  okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
+  iptal ya da kaydettiği adres ezilmez. Canlı eşitlemenin giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da işlemin
+  içinde kilitle yeniden bakar; bu arada elle değişmişse geri alınır, "elle korundu" yazılır. Kilit bekleme / kilitlenme (1205 / 1213)
+  kayıt hatası sayılmaz, parti yeniden denenir. Ekrandan profil kaydı da profil satırını önce kilitler.
+  Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
+  hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
+  içindeki değerler, e-posta ve uzun numaralar "…" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
+  temizlenir, ham satır silinir.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
   sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.
@@ -281,8 +308,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   geçmişi) hata verirse ya da satır tavanına değerse bütün parti geri alınır ve yeniden denenir (yukarıdaki hata kuralı). Tavanda kimlik
   listesi ikiye bölünüp okunur; tek profil tavanı aşarsa (çok bağlı acenta) bağları ve kartları anahtar sırasıyla 200'lük sayfalarla,
   kimlik bildiriminde yalnız en son geliş okunur. Sayfa NULL'a dayanıklıdır: Oracle boş metni NULL saydığı için sıra
-  `NVL(TO_CHAR(anahtar), CHR(1))` ile, sayfa ROWNUM aralığıyla (`… ROWNUM AS PAGE_RN … WHERE ROWNUM <= üst) WHERE PAGE_RN > alt`, 10.2
-  sözdizimi) alınır; boş değerli ya da eş anahtarlı satırlar sayfa sınırında kaybolmaz. Yalnız view yokluğu (ORA-00942: kurulmamış ya da izin verilmemiş) geçilir:
+  `NVL(TO_CHAR(anahtar), CHR(1))` ile, sayfa ROWNUM aralığıyla (`… ROWNUM AS PAGE_RN … WHERE ROWNUM <= üst) WHERE PAGE_RN > alt`; OFFSET
+  kullanılmaz) alınır; boş değerli ya da eş anahtarlı satırlar sayfa sınırında kaybolmaz. Yalnız view yokluğu (ORA-00942: kurulmamış ya da izin verilmemiş) geçilir:
   ekranın üstünde kalıcı uyarı olur, izin verilince profiller en yeniden başlatılır.
   - `PRO_ISV_PROFILEINFO`: 52 kolonun 48'i alana yazılır (docs/fidelio/kolon-kolon.md). Yazılmayan 4 kolon türetilir:
     `GUESTFULLNAME_BYFIRST` (ad sırasıyla tam ad), `STATE_LONGDESC`, `COUNTRY_LONGDESC`, `NATION_LONGDESC` (kod tablolarından).
@@ -302,7 +329,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     (ayrılışı kesimden önce olan alınmaz). Kesimden sonra ayrılıp rezervasyon geçişine gelene dek Fidelio'da çıkış yapmış (durum 5, 6, 9)
     ve RS PMS'te olmayan konaklamalar kaybolmaz: rezervasyon başına özet (`PRO_ISV_RESERVATIONREVENUE`, `stayStats`)
     `pms_legacy_late_stays`'e yazılır ve profilin özetine eklenir. Kesim *En yeniden başla* ile ileri alınırsa bu satırlardan yeni kesimden
-    önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller.
+    önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller. Konaklama
+    sonradan RS PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan
+    rezervasyonun geç satırı sayılmaz (RS PMS'te bir kez sayılır).
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
@@ -373,16 +402,22 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 
 ### Operatör kılavuzu (kısa)
 
-1. Sunucuya ODBC sürücüsünü ve DSN'i kurun (aşağıda). Ekranın üstünde sürücü uyarısı kalmamalı.
-2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `V8LIVE` girilir; *Kaydet*, sonra *Bağlantıyı dene*.
-   Sayım yapılmaz (Fidelio yorulmasın); toplam gerekirse *Toplamı say* ile bir kez sayılır.
+1. Sunucuya bağlantı sürücüsünü kurun (aşağıda, *Bağlantı sürücüsü*). Geçiş Merkezi → Ön koşullar → *Kurulacak bileşenler*'de bütün
+   satırlar "kurulu" olmalı.
+2. **Ayarlar → Fidelio aktarımı → Bağlantı:** sunucu, port (1521), service name / SID, kullanıcı, şifre, şema (`PROISV`) girilir;
+   *Kaydet*, sonra *Bağlantıyı dene*. Sonuç: bağlandı + sürüm, Türkçe harf doğru / bozuk, en büyük profil no, en yeni 1000 profilin
+   okunma süresi (canlı ölçüm: 1000 profil × 52 kolon 1358 ms). Sayım yapılmaz (Fidelio yorulmasın); toplam gerekirse *Toplamı say* ile bir kez sayılır.
    *Deneme partisi* en yeni 100 profili gerçek aktarım yolundan (profil, kimlik, bağ, kart, istatistik) geçirir ve hepsini geri alır:
    okunan, yeni, güncellenen, korunan (profil ya da alt kaydı RS PMS'te değişmiş), kesilen (alan uzunluğunu aşan) ve hatalı sayısı ile
    ilk hatalar gösterilir. Kayıt, imleç, veri farkı ya da aktarım kaydı kalmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz (aynı kilit).
 3. **Profiller → Başlat**, üstte *Otomatik aktarımı aç*. Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
    İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
-4. **Düşük başlayın, sistem kendisi hızlanır.** Parti 100'den başlar; hızlı ve dolu her partiden sonra 10 artar, yavaşlarsa küçülür.
-   Şimdiki parti, yönü (↑ / ↓ / =), son parti süresi, saatlik hız ve tahmini bitiş ekrandadır.
+4. **İlk gün sırası: deneme 100 → sonuç kontrolü → 1000 ile başlat.** *Deneme partisi* (100 profil, iz bırakmaz) sonucu temizse
+   *Başlat*; profil 1000'er, 5 dakikada bir gider. Fidelio okuması yavaşlarsa parti küçülür, sonra 1000'e geri büyür.
+   Profil kartında: parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, saatlik hız ve tahmini bitiş; altında
+   son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma sn, toplam sn, sonuç; `pms_fidelio_sync_batches`,
+   varlık başına son 500 satır tutulur). Rezervasyon ve folyo aktarımı ikinci yayına dek *Hazırlanıyor*: panelden başlatılamaz,
+   zamanlayıcı da çalıştırmaz.
 5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
    Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).
 6. Profiller bitince ya da yeterince ilerleyince **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
@@ -390,51 +425,55 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
    Bitince *Yenileri al* aktarım sürerken açılan kayıtları getirir.
 7. Hata olursa son hata ekranda görünür; 3 hatada varlık durur. Bağlantıyı düzeltip *Tekrar dene*.
 
-**İstemci sürümü (Fidelio Oracle 10.2).** Oracle'ın Instant Client indirme sayfası (oracle.com, Linux x86-64; 2026-12 denetlendi):
-"Oracle Call Interface 19.3 can connect to Oracle Database 11.2 or later". 19, 21 ve 23 istemcileri bu yüzden 10.2 sunucusuna
-bağlanamaz (tipik hata ORA-28040 / ORA-03134); önceki "Oracle 19 ODBC driver" adımı yanlıştı. Aynı sayfada 11.2.0.4 ve 10.2.0.5
-Instant Client'ın Basic ve ODBC paketleri (RPM ve ZIP) durur. Sürüm eşleşme çizelgesinin tamamı yalnız My Oracle Support'ta
-(Doc ID 207303.1, giriş gerekir); herkese açık belgede 10.2 için satır yok. Bu yüzden:
+**Bağlantı sürücüsü (JDBC köprüsü; varsayılan).** Fidelio veritabanı **Oracle 19c**'dir (19.0.0.0.0; canlı sunucuda denendi, önceki
+"10.2" bilgisi yanlıştı). PHP'ye Oracle eklentisi derlenmez (sunucudaki PHP başka sitelerle ortak): bağlantıyı Oracle'ın resmî JDBC thin
+sürücüsüyle küçük bir Java köprüsü kurar (`resources/fidelio/FidelioBridge.java`, tek dosya). Instant Client, unixODBC, `odbc.ini` ve
+`NLS_LANG` gerekmez: thin sürücü karakter kümesini kendisi çevirir (Türkçe için `orai18n` jar'ı yanında olur).
 
-1. Fidelio yöneticisi sunucunun tam sürümünü bildirir: `SELECT banner FROM v$version;` (ör. 10.2.0.4 / 10.2.0.5).
-2. Önce **11.2.0.4** Instant Client (Basic + ODBC) kurulur; bağlantı denemesi geçmezse sunucuyla aynı ailedeki **10.2.0.5** kurulur.
-   Hangisinin destekli olduğunu Fidelio yöneticisi Doc ID 207303.1'den teyit eder; 12.1 ve üstü önerilmez.
-
-Sunucuda bir kez (root; RPM'ler oracle.com'dan indirilir, yum deposunda 11.2 yoktur):
+Kurulum (bir kez):
 
 ```
-dnf install -y unixODBC libaio
-dnf install -y ./oracle-instantclient11.2-basic-11.2.0.4.0-1.x86_64.rpm ./oracle-instantclient11.2-odbc-11.2.0.4.0-1.x86_64.rpm
-echo /usr/lib/oracle/11.2/client64/lib > /etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig
-odbcinst -q -d                      # "Oracle 11g ODBC driver" görünmüyorsa paketteki odbc_update_ini.sh ile eklenir
+dnf install -y java-17-openjdk-devel        # root: tek root adımı (JDK: javac köprüyü derler)
+bash scripts/fidelio-surucu.sh              # pms kullanıcısıyla, proje klasöründe
 ```
 
-PHP'de `pdo_odbc` eklentisi açılır (CWP PHP seçicisinde *pdo_odbc*; kendi derlenen PHP'de `--with-pdo-odbc=unixODBC,/usr`). `/etc/odbc.ini`
-(sürücü adı `odbcinst -q -d` çıktısındakiyle aynı yazılır):
+Betik Maven Central'dan sürümü ve SHA-256'sı sabit **ojdbc8 19.33.0.0 + orai18n 19.33.0.0** indirir, doğrular, sürücü klasörüne koyar
+(varsayılan `storage/app/fidelio`, `.env`'de `PMS_FIDELIO_DRIVER_DIR`; proje klasörünün içinde, depoya girmez) ve köprüyü derler
+(yanına kaynağın SHA-256'sı yazılır: kaynak değişince ekran "eski" der, betik yeniden çalıştırılır). Sonunda köprü sürücüyü yükleyip
+denenir (bağlanmaz). Yedek: canlıda **ojdbc6 11.2.0.4 + orai18n 11.2.0.4** ile de bağlanıldı; 19.x sorun çıkarırsa
+`bash scripts/fidelio-surucu.sh --ojdbc6` (geri dönüş için seçeneksiz yeniden çalıştırılır). `--check` yalnız denetler. Java
+`PATH`'te değilse `.env`'de `PMS_JAVA_BINARY`.
 
-```
-[FIDELIO]
-Driver     = Oracle 11g ODBC driver
-ServerName = //FIDELIO-DB:1521/FIDELIO
-```
+Köprünün kuralları:
 
-Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir.
+- PHP CLI alt süreci olarak başlar; bağlantı bilgisi ve sorgular stdin'den JSON satırı, sonuç stdout'tan satır satır JSON (kolon adları
+  büyük harf; değerler metin: tarih `YYYY-MM-DD HH:MM:SS` saat dilimi kaymadan, ondalık nokta, null null; CLOB / LONG metin).
+- **Şifre** yalnız stdin'den gider: komut satırında, ortamda, günlükte, hata metninde yoktur. Köprünün ortamı yalnız `PATH` ve dildir
+  (uygulamanın gizli ortam değişkenleri geçmez). Hata iletisinde tırnak içindeki değerler ve uzun sayılar "…" olur; ORA kodu ayrı alandadır.
+- Bağlantı salt okunur (`setReadOnly`, autocommit kapalı, her sorgudan sonra rollback); yalnız tek bir `SELECT` çalışır (`;`, `FOR UPDATE`
+  reddedilir). Tarih / ondalık biçimi (`ALTER SESSION SET NLS_…`) köprünün içinde verilir. SQL üretimi, `assertBounded` ve satır tavanları
+  aynen `OdbcFidelioSource`'ta; köprü yalnız "sorguyu çalıştır" taşıyıcısıdır (`Connection\FidelioTransport`: `JdbcTransport` varsayılan,
+  `OdbcTransport` seçenek).
+- **Sorgu zaman aşımı** (`PMS_FIDELIO_QUERY_TIMEOUT`, varsayılan 300 sn) sürücüye verilir ve köprünün bekçisi süre dolunca sorguyu iptal
+  eder; 10 sn içinde dönmezse köprü kapanır, PHP ayrıca 20 sn sonra öldürür. Satırlar 500'lük paketlerle okunur (`PMS_FIDELIO_FETCH_SIZE`).
+- stdin kapanınca ya da üst süreç ölünce (kill -9 dahil) köprü kendini hemen sonlandırır; artık süreç kalmaz.
+- Sunucu / port / ad biçimi ekranda ve köprüde sıkı denetlenir (sunucu yalnız harf, rakam, nokta, tire; JDBC URL'sine enjeksiyon olmaz).
+  *Ad biçimi* otomatikse önce service name (`@//sunucu:port/ad`) denenir; ORA-12514 / 12505 gelirse SID biçimi (`@sunucu:port:ad`).
 
-**NLS_LANG (Türkçe karakterler).** Oracle istemcisi karakterleri `NLS_LANG`'a göre çevirir; tanımsızsa ş, ğ, İ `?` ya da bozuk gelir.
-PHP'ye UTF-8 gelmesi için `AMERICAN_AMERICA.AL32UTF8` verilir (ekrandaki *Karakter kümesi* yalnız gelen baytı yorumlar, istemcinin
-çevirisini düzeltmez). Fidelio'ya bağlanan **her** süreçte tanımlı olmalıdır:
+Bilinen hatalar ekranda açıklamasıyla (EN / TR) çıkar: ORA-12514 (service name tanınmıyor), ORA-12505 (SID tanınmıyor), ORA-01017
+(kullanıcı / şifre yanlış), ORA-28000 (kullanıcı kilitli), ORA-00942 (view yok ya da izin yok), ORA-12541 ve ağ hatası (sunucuya
+ulaşılamıyor), zaman aşımı.
 
-- **Web kullanıcısı** (*Bağlantıyı dene*, *Şimdi bir parti aktar*): PHP-FPM havuzuna `env[NLS_LANG] = AMERICAN_AMERICA.AL32UTF8`
-  (sitenin PHP-FPM havuz dosyasına; CWP'de yolu PHP sürümüne göre değişir), sonra PHP-FPM yeniden başlatılır.
-- **Zamanlayıcı ve kuyruk kullanıcısı** (`schedule:run` cron'u ve `pms:fidelio-batch` alt süreçleri; alt süreç ortamı üst süreçten alır):
-  crontab'ın başına `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`; supervisor programlarına (docs/15) `environment=NLS_LANG="AMERICAN_AMERICA.AL32UTF8"`,
-  sonra `supervisorctl reread && supervisorctl update`.
-- Komut satırında elle: `export NLS_LANG=AMERICAN_AMERICA.AL32UTF8` (ya da kullanıcının `~/.bashrc`'sine).
+**Kurulacak bileşenler (Geçiş Merkezi → Ön koşullar).** Satırlar: Java 17 (JDK), Oracle sürücüsü (ojdbc + orai18n, doğrulanmış SHA),
+bağlantı köprüsü (derlenmiş, kaynakla aynı sürüm), zamanlayıcı nabzı, Fidelio bağlantısı (son deneme sonucu ve saati); ODBC yalnız ODBC
+seçiliyse. Her satırda durum (kurulu / eksik / eski / hata), sürüm ve eksikse sunucuda çalıştırılacak komut (kopyala düğmesi) ile
+kullanıcısı (root ya da pms). Panel hiçbir şey kurmaz. Durum CLI'den gelir: *Şimdi denetle* istek bırakır, zamanlayıcı ayrı süreçte
+denetler ve sonucu yazar (web havuzunda exec kapalı olabilir; ekran web sürecinin PHP'sine / PATH'ine bakmaz). Zamanlayıcı çalışmıyorsa
+liste bunu ilk satırda söyler. Ekranda tam dosya yolu ve şifre yoktur. `pms:health` aynı parçaları (bağlanmadan) doğrudan denetler.
 
-Denetim: *Bağlantıyı dene* Oracle'da `UNISTR` ile "şğİçöüı" üretip (`SELECT … FROM DUAL`) geri okur ve veritabanı karakter kümesini
-(`NLS_DATABASE_PARAMETERS`) gösterir. Karakterler aynı gelmezse bağlantı çalışsa da hata verir ve NLS_LANG'ı hatırlatır.
-Ekran web kullanıcısının ortamını denetler; zamanlayıcı ve kuyruk ortamı yukarıdaki satırlarla aynı yapılır. Zamanlayıcının aktardığı
-profillerde Türkçe adlar bozuk görünürse ilk bakılacak yer cron / supervisor ortamıdır.
+**Seçenek: ODBC.** *Bağlantı sürücüsü* ODBC seçilirse eski yol kullanılır: unixODBC + Oracle ODBC sürücüsü + `pdo_odbc`, DSN
+`/etc/odbc.ini`'de, Türkçe için süreçlerin ortamında `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`. 19c için 19.x istemcisi kullanılır. Yalnız
+JDBC kurulamazsa önerilir.
 
 ## 6.7 Paralel dönem (Fidelio canlıyken RS PMS gölgede)
 

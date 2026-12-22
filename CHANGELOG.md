@@ -176,6 +176,68 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
+- **Fidelio profil kodları** (otelin verisi): dil tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it, bilinmeyen dil kodu eksik kod olarak
+  raporlanır; KKTC ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; migration + seeder); belge türü IDC uyruğa göre KKTC / TC kimliği
+  (geçerli TC, TCIDNO ile tek kayıt), PAS pasaport; cinsiyet 3 bilinmiyor. Kod eklenip yeniden okununca boş alan dolar (personelin
+  değişikliği korunur). kolon-kolon.md: CARDROLE → pms_membership_types.role. (M.U)
+- **Fidelio paneli: profil ilerleme kartı ve son partiler** (otel 5): parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti
+  saati, tahmini bitiş; son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma ve toplam sn, sonuç).
+  Rezervasyon ve folyo aktarımı ikinci yayına dek "Hazırlanıyor": panelden başlatılamaz, zamanlayıcı çalıştırmaz. TR / EN, e2e. (M.U)
+- **Fidelio aktarımı otelin ölçümüne göre** (otel kararı): şema varsayılanı `PROISV` (kayıtlı ayar değişmez). Profil 5 dakikada bir
+  1000'er (en büyük 1000, aralık kısalmaz; yavaşlarsa küçülür, 1000'e geri büyür); rezervasyon ve folyo 500'den, en çok 1000. Aralık
+  tek yerden (Geçiş Merkezi, varsayılan 5 dk) ve partinin başından sayılır: uzun parti sürerken ikincisi başlamaz, bitince sıradaki
+  dakikada başlar. Yeni imleçte kimlik penceresi en az 2 × parti, parti değişince uyar (elle verilen korunur). Küçülme kararı Fidelio
+  okuma süresine bakar (yazma hariç); yavaş parti sınırı toplamla. Parti başına kayıt `pms_fidelio_sync_batches` (son partiler). (M.U)
+- **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
+  paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
+  kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)
+- **Fidelio bağlantısı Oracle'ın resmî JDBC thin sürücüsüyle; bilgiler admin panelinden**: Fidelio veritabanı Oracle 19c (10.2 değil).
+  PHP'ye Oracle / ODBC eklentisi gerekmez. Küçük Java köprüsü (`resources/fidelio/FidelioBridge.java`) PHP CLI'nin alt sürecidir:
+  - stdin / stdout'tan satır satır JSON alışverişi yapar.
+  - Şifre yalnız stdin'den gider; argümanda, ortamda, günlükte ve hata metninde yoktur.
+  - Salt okunur çalışır, yalnız tek SELECT kabul eder; NLS ayarlarını köprü içinde yapar.
+  - Sorgu zaman aşımı hem sürücüde hem bekçide uygulanır.
+  - stdin kapanınca ya da üst süreç ölünce kendini sonlandırır.
+
+  SQL üretimi, assertBounded ve satır tavanları yerinde kalır; yalnız sorguyu çalıştırma kısmı ayrıldı (`JdbcTransport` varsayılan,
+  `OdbcTransport` seçenek). Ayarlar → Fidelio aktarımı → **Bağlantı** sekmesi:
+  - Alanlar: sunucu, port, service name / SID (otomatikte ORA-12514 / 12505 gelirse SID denenir), kullanıcı, şifreli şifre, şema.
+  - Alanlar sıkı denetlenir; JDBC URL'sine enjeksiyon olmaz.
+  - *Bağlantıyı dene* sıraya girer. Sonuç: sürüm, Türkçe harf doğru / bozuk, en büyük profil no, 1000 profilin okunma süresi.
+  - Bilinen ORA hatalarının EN + TR açıklaması gösterilir.
+
+  `scripts/fidelio-surucu.sh` (pms kullanıcısı) Maven Central'dan sabit sürüm ve SHA-256'yla ojdbc8 19.33 + orai18n indirir ve köprüyü
+  derler; yedek sürücü `--ojdbc6` ile seçilir. Geçiş Merkezi → Ön koşullar → **Kurulacak bileşenler** CLI'nin son denetimini, sunucuda
+  çalıştırılacak komutu (root / pms, kopyala düğmesiyle) ve zamanlayıcı çalışmıyorsa bunu ilk satırda gösterir. `pms:health` aynı
+  parçaları denetler. Testler gerçek süreçle yapıldı (H2 sürücüsü ve sahte Oracle dinleyicisi): büyük sonuç, Türkçe, null, zaman aşımı,
+  şifre sızıntısı, kill -9. Belgeler: docs/06 §6.6, 15, 18, 28. (M.U)
+- **Fidelio göçleri yarıda kalınca kaldığı yerden sürer**: 2026_12_27_110000 ve sonraki göçlerde her sütun, tablo, dizin ve yabancı
+  anahtar ayrı adım (`MigrationSteps`: hasTable / hasColumn / hasIndex / yabancı anahtar denetimi); doldurmalar yeniden çalıştırılabilir,
+  down() yarımdan çalışır. Her ara adımdan sürdürme testi (SQLite ve MariaDB). (M.U)
+- **Fidelio istekleri: gerçek eşzamanlılık testi** (son kontrol A6): MariaDB'de altı süreç aynı anda aynı isteği açar, tek açık satır
+  kalır. (M.U)
+- **Fidelio aktarımı: önce kilit, sonra denetim, sonra yazma** (son kontrol A2): profil ve alt kayıtları (adres, iletişim, belge, iz)
+  denetimden önce kilitlenir (profil → alt kayıt sırası; ekrandan profil kaydı da profil satırını önce kilitler), rezervasyon satırları
+  kimlik sırasıyla. 1205 / 1213 parti yeniden denemesine gider. MariaDB'de iki gerçek bağlantıyla test. (M.U)
+- **Fidelio / canlı eşitleme: personelin okuma sırasındaki değişikliği ezilmez** (son kontrol A1): korunacak alanlar ve durum kararı
+  yazma işleminin içinde, rezervasyon satırı kilitlendikten sonra yeniden bulunur; canlı eşitlemenin okumadan önce hesapladığı liste
+  bunun üstüne eklenir. Giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da kilitle yeniden bakar; bu arada elle
+  değişmişse geri alınır, "elle korundu" yazılır. (M.U)
+- **Fidelio çocuk süreç sinyalle ölürse hata sayılır** (son kontrol A3): `ProcessSignaledException` yakalanır, 128 + sinyal (kill -9 →
+  137) çıkış kodu sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. Gerçek `kill -9` ile test. (M.U)
+- **Fidelio hata metinlerinde kişisel veri yok** (son kontrol A4): aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı
+  eşitleme notu ve günlük `SafeError` ile yazılır: sorgu hatasında SQLSTATE / sürücü kodu / tablo / kolon, SQL ve bağlı değerler yok;
+  diğer iletilerde tırnaklı değerler, e-posta ve uzun numaralar gizlenir. Anonimleştirme eski hata kayıtlarını da temizler. (M.U)
+- **Fidelio geç konaklama RS PMS'e gelince bir kez sayılır** (son kontrol A5): `pms_legacy_late_stays`'e yazılmış konaklama sonradan RS
+  PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan rezervasyonun geç
+  satırı sayılmaz. (M.U)
+- **Fidelio istekleri: tür başına tek açık istek, süresi dolan çalışmaz** (son kontrol A6, A7): açık istekte benzersiz `open_key`
+  (bitince boşalır), eşzamanlı tıklamalar ikinci satır açamaz. Sırada 60 dakikadan uzun bekleyen istek çalıştırılmaz, ekranda
+  "Süresi doldu". (M.U)
+- **Fidelio yarım parti: sayaçlar şişmez, metin doğru** (son kontrol A8): dilimli yazımda yarıda kalan partinin önceki dilimleri kalır;
+  yazmadan önce partinin kimlikleri ve RS PMS'te zaten olanları imleçte (`pending`) tutulur, yeniden denemede yarım denemenin açtığı
+  kayıtlar "yeni" sayılır (güncellenen şişmez; çocuk süreç öldürülse de). Hata metinleri (TR / EN) "hiçbir şey yazılmadı" yerine
+  "yarıdaki dilim geri alındı, önceki dilimler kaldı; yeniden çalıştırmak güvenli". (M.U)
 - **Fidelio içerideki misafir aralığı Fidelio'nun kesimine göre**: geliş aralığı (−60 / +2 gün) RS iş gününden değil Fidelio'nun son
   kapanan günü + 1'den hesaplanır; paralel dönemde RS iş günü geride kalsa da son günlerde gelen içerideki misafir ilk geçişte gelir.
   Kapanan gün okunamazsa RS iş günü ile otelin bugününden ileri olanı. (M.U)

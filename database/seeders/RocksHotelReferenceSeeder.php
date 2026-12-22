@@ -43,6 +43,9 @@ class RocksHotelReferenceSeeder extends Seeder
             ['DE', 'DEU', 'Almanya', 'Germany', 'Alman', '+49'], ['RU', 'RUS', 'Rusya', 'Russia', 'Rus', '+7'], ['IL', 'ISR', 'İsrail', 'Israel', 'İsrailli', '+972']] as [$code, $iso3, $tr, $en, $nat, $phone]) {
             $this->ensure('pms_countries', ['code' => $code], ['iso3' => $iso3, 'name_tr' => $tr, 'name_en' => $en, 'nationality_tr' => $nat, 'phone_prefix' => $phone]);
         }
+        // KKTC: Fidelio kodu KK (ISO'da yok, Kıbrıs CY değildir); migration 2026_12_28_210000 ile aynı satır
+        $this->ensure('pms_countries', ['code' => 'KK'], ['iso3' => null, 'fidelio_code' => 'KK', 'name_tr' => 'Kuzey Kıbrıs Türk Cumhuriyeti',
+            'name_en' => 'Turkish Republic of Northern Cyprus', 'nationality_tr' => 'KKTC', 'phone_prefix' => '+90']);
 
         // Bütün ülkeler (ISO 3166: 2 ve 3 harf, İngilizce / Türkçe ad — database/data/countries.tsv, ICU verisinden); yukarıdakiler korunur
         $countries = array_map(fn ($l) => explode("\t", $l), array_slice(file(database_path('data/countries.tsv'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES), 1));

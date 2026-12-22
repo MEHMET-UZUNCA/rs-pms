@@ -37,12 +37,13 @@ class FidelioSyncController extends Controller
             'requests' => $requests->recent($p->id),
             'trial' => $trial && $trial->status === 'done' ? (array) json_decode((string) $trial->result, true) : null,
             'heartbeat' => $settings['heartbeat_at'] && Carbon::parse($settings['heartbeat_at'])->gt(now()->subMinutes(FidelioSyncService::HEARTBEAT_MINUTES)),
-            'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c),
+            'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c), 'batches' => $sync->recentBatches($p->id, $c->entity),
                 'details' => json_decode((string) $c->details, true) ?: []]),
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
             'detailCounts' => self::detailCounts($p->id),
-            'odbc' => in_array('odbc', \PDO::getAvailableDrivers(), true),
+            // ODBC seçiliyse CLI'nin son bileşen denetimine göre (web sürecinin PHP'sine bakılmaz)
+            'odbc' => ($settings['driver'] ?? 'jdbc') !== 'odbc' || (app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->lastRows($p->id)['odbc']['state'] ?? 'ok') !== 'missing',
             'shadow' => MigrationSettings::for($p->id)->shadow(),
             // Tekil anahtar göçünde ayrılan tekrar profiller (silinmedi, birleştirilmedi): personel birleştirene dek uyarı
             'duplicates' => collect(json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', 'legacy_duplicate_profiles')->value('value'), true)['duplicates'] ?? [])
@@ -70,8 +71,9 @@ class FidelioSyncController extends Controller
     public function save(Request $request, FidelioSyncService $sync): RedirectResponse
     {
         $data = $request->validate([
-            'dsn' => ['nullable', 'string', 'max:500'], 'username' => ['nullable', 'string', 'max:100'], 'password' => ['nullable', 'string', 'max:200'],
-            'schema' => ['nullable', 'string', 'max:30', 'regex:/^\w*$/'], 'encoding' => ['required', Rule::in(['auto', 'UTF-8', 'Windows-1254'])],
+            // Bağlantı alanları Bağlantı sekmesinde (FidelioConnectionController); burada gönderilirse yine kaydedilir
+            'dsn' => ['sometimes', 'nullable', 'string', 'max:500'], 'username' => ['sometimes', 'nullable', 'string', 'max:100'], 'password' => ['nullable', 'string', 'max:200'],
+            'schema' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\w*$/'], 'encoding' => ['sometimes', 'required', Rule::in(['auto', 'UTF-8', 'Windows-1254'])],
             'balance_code' => ['required', 'string', 'max:10', Rule::exists('pms_transaction_codes', 'code')->where('property_id', app(Property::class)->id)],
         ], [], ['dsn' => __('pms.fidelio_sync.dsn'), 'schema' => __('pms.fidelio_sync.schema'), 'balance_code' => __('pms.fidelio_sync.balance_code')]);
         $sync->save(app(Property::class)->id, $data + ['auto' => $request->boolean('auto'), 'with_cancelled' => $request->boolean('with_cancelled')], $request->user()?->id);
@@ -141,6 +143,11 @@ class FidelioSyncController extends Controller
         abort_unless(in_array($entity, FidelioSyncService::ENTITIES, true), 404);
         $p = app(Property::class);
         $name = __('pms.fidelio_sync.entities.'.$entity);
+        try {
+            FidelioSyncService::assertReady($entity, $action);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['sync' => $e->getMessage()]);
+        }
         if (in_array($action, ['estimate', 'run'], true)) {   // Fidelio'yu okur: sıraya girer
             return $this->queued(app(FidelioRequests::class)->queue($p->id, $action === 'run' ? 'batch' : 'estimate', $entity, $request->user()?->id));
         }

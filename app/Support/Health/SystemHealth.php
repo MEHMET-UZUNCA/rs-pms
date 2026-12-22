@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  *  - Yedek: son veritabanı yedeği 26 saatten, son dosya yedeği 50 saatten eski değil; ikinci kopya klasörü var (config/backup.php).
  *  - Saat dilimi (HATA-142): uygulama otel saatinde, veritabanı oturumu adlı bölgede, tesis saat dilimi aynı.
  *  - Tarama klasörü (ayarı açık tesis): klasör var ve okunuyor, bir ağ paylaşımı (cifs / nfs) olarak bağlı, son tarama hatası yok.
+ *  - Fidelio bağlantı sürücüsü (Fidelio kaynağı kullanılıyorsa): Java 17, Oracle sürücüsü, derlenmiş köprü (docs/06 §6.6).
  */
 class SystemHealth
 {
@@ -56,8 +57,34 @@ class SystemHealth
         foreach ($properties as $p) {
             $this->scanInbox($p);
         }
+        foreach ($properties as $p) {
+            $this->fidelioDriver($p);
+        }
 
         return $this->results;
+    }
+
+    /**
+     * Fidelio bağlantı sürücüsü (docs/06 §6.6): Fidelio kaynağı veri aktarımı / paralel dönemdeyse ya da bağlantı girilmişse Java 17, Oracle
+     * sürücüsü (doğrulanmış SHA-256) ve derlenmiş köprü (kaynakla aynı, sürücüyü yükleyebiliyor). Bağlanmaz. pms:health CLI'dir: doğrudan
+     * denetlenir (Geçiş Merkezi ise CLI'nin son sonucunu gösterir).
+     */
+    private function fidelioDriver(object $p): void
+    {
+        $migration = \App\Domain\Migration\Center\MigrationSettings::for((int) $p->id);
+        $settings = app(\App\Domain\Migration\Sync\FidelioSyncService::class)->settings((int) $p->id);
+        if ($migration->pmsSource() !== 'fidelio_suite8' || (! $migration->shadow() && ! $settings['host'] && ! $settings['dsn'])) {
+            return;
+        }
+        $odbc = ($settings['driver'] ?? 'jdbc') === 'odbc';
+        $rows = app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->parts($settings);
+        $parts = array_intersect_key($rows, array_flip($odbc ? ['odbc'] : ['java', 'driver', 'bridge']));
+        $bad = array_filter($parts, fn ($r) => $r['state'] !== 'ok');
+        $detail = implode('; ', array_map(fn ($k, $r) => $k.' '.__('pms.migration.comp.states.'.$r['state'], [], 'tr').($r['version'] ? ' ('.$r['version'].')' : '')
+            .($r['state'] !== 'ok' && $r['detail'] ? ': '.$r['detail'] : ''), array_keys($parts), $parts));
+        $stale = $bad && ! array_filter($bad, fn ($r) => $r['state'] !== 'stale');
+        $this->add('Fidelio bağlantı sürücüsü ('.$p->code.')', $bad ? ($stale ? 'warn' : 'fail') : 'ok',
+            $detail.($bad ? ' — '.($odbc ? 'docs/06 §6.6' : 'root: dnf install -y java-17-openjdk-devel; pms: bash scripts/fidelio-surucu.sh') : ''));
     }
 
     private function add(string $check, string $status, string $detail): void

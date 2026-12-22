@@ -718,3 +718,24 @@ document.addEventListener('click', (e) => {
     if (e.shiftKey || (from.value && !to.value)) { to.value = cell.dataset.date; } else { from.value = cell.dataset.date; to.value = ''; }
     (to.value ? form.querySelector('select') : to).focus();
 });
+
+// Kurulacak bileşenler (Geçiş Merkezi): komutu panoya kopyala (satır içi onclick yok)
+document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-copy-command]');
+    const code = button?.closest('[data-command]')?.querySelector('code');
+    if (!code) return;
+    navigator.clipboard?.writeText(code.textContent.trim());
+    if (button.dataset.copied) button.textContent = button.dataset.copied;
+});
+
+// Fidelio bağlantısı: sürücüye göre JDBC / ODBC alanları (gizlenen alanlar gönderilmez)
+document.querySelectorAll('[data-driver-select]').forEach((select) => {
+    const form = select.closest('form');
+    const sync = () => form.querySelectorAll('[data-driver-fields]').forEach((box) => {
+        const on = box.dataset.driverFields === select.value;
+        box.hidden = !on;
+        box.querySelectorAll('input, select').forEach((field) => { field.disabled = !on; });
+    });
+    select.addEventListener('change', sync);
+    sync();
+});

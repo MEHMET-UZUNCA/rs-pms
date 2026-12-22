@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Center;
 
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -168,8 +169,8 @@ class LiveSyncService
             MigrationSettings::remember($propertyId, 'live_sync', ['last_ok_at' => now()->toDateTimeString(), 'last_error' => null, 'last_stats' => $this->stats]);
         } catch (Throwable $e) {
             $this->manualCache = [];
-            MigrationSettings::remember($propertyId, 'live_sync', ['last_error' => Str::limit($e->getMessage(), 300, ''), 'last_error_at' => now()->toDateTimeString()]);
-            $this->stats['error'] = Str::limit($e->getMessage(), 300, '');
+            MigrationSettings::remember($propertyId, 'live_sync', ['last_error' => Str::limit(\App\Support\SafeError::of($e), 300, ''), 'last_error_at' => now()->toDateTimeString()]);
+            $this->stats['error'] = Str::limit(\App\Support\SafeError::of($e), 300, '');
         }
 
         return $this->stats;
@@ -195,7 +196,12 @@ class LiveSyncService
                 $this->log($r, (string) $rec['id'], 'status', $r->status, $target, 'kept_manual');
             } else {
                 $from = $r->status;
-                $ok = $this->attempt($r, (string) $rec['id'], 'status', $from, $target, function () use ($r, $target, $roomId, $userId, $propertyId, $rec) {
+                $ok = $this->attempt($r, (string) $rec['id'], 'status', $from, $target, function () use ($r, $from, $target, $roomId, $userId, $propertyId, $rec) {
+                    // A1: kilitle yeniden bak; okunduktan sonra durum değiştiyse ya da elle geçiş yapıldıysa (kaynak ilerde değilse) dokunulmaz
+                    $this->relock($r);
+                    if ($r->status !== $from || (ManualChanges::of((int) $r->id, $r->room_assigned_by)['status'] && (self::RANK[$target] ?? 0) <= (self::RANK[$r->status] ?? 0))) {
+                        throw new KeptManual;
+                    }
                     if ($target === 'in_house') {   // güvenlik ağı: dolu odaya ikinci içerideki misafir konmaz
                         $this->assertRoomFree($propertyId, $roomId ?? $r->room_id, $r, $rec);
                     }
@@ -217,6 +223,10 @@ class LiveSyncService
             } else {
                 // Dolu odaya ilgisiz ikinci misafir konmaz; aynı turda odasından çıkan (takas) sayılmaz (HATA-46)
                 $ok = $this->attempt($r, (string) $rec['id'], 'room', $old, $rec['room'], function () use ($r, $roomId, $userId, $propertyId, $rec) {
+                    $this->relock($r);   // A1
+                    if (ManualChanges::of((int) $r->id, $r->room_assigned_by)['room'] || ! in_array($r->status, ['in_house', 'confirmed', 'tentative'], true)) {
+                        throw new KeptManual;
+                    }
                     if ($r->status === 'in_house') {
                         $this->assertRoomFree($propertyId, (int) $roomId, $r, $rec);
                     }
@@ -234,8 +244,14 @@ class LiveSyncService
             } else {
                 // Gece fiyatı kaynağınki (RATECODEAMOUNT / elle fiyat): RS PMS'te fiyat kodunun tutarı olmasa da uzatma işlenir (HATA-31)
                 $this->attempt($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'],
-                    fn () => $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
-                        $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure']), allowPast: true), false);
+                    function () use ($r, $rec, $userId) {
+                        $this->relock($r);   // A1
+                        if ($r->status !== 'in_house' || ManualChanges::of((int) $r->id, $r->room_assigned_by)['dates']) {
+                            throw new KeptManual;
+                        }
+                        $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
+                            $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure']), allowPast: true);
+                    }, false);
                 $r->refresh();
             }
         }
@@ -329,15 +345,36 @@ class LiveSyncService
             $this->log($r, $legacy, $field, $old, $new, $result);
 
             return true;
+        } catch (KeptManual) {   // kilitle bakıldığında elle değişmiş: geri alındı
+            $r->refresh();
+            $this->log($r, $legacy, $field, $old, $new, 'kept_manual');
+
+            return false;
         } catch (Throwable $e) {
             \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             if ($deferOnClash) {
                 return null;
             }
-            $this->log($r, $legacy, $field, $old, $new, 'failed', $e->getMessage());
+            $this->log($r, $legacy, $field, $old, $new, 'failed', \App\Support\SafeError::of($e));
 
             return false;
         }
+    }
+
+    /**
+     * Rezervasyonu ortak kilit sırasıyla kilitler ve modeli kilitli (son) hâliyle tazeler: denetim ve yazma aynı işlemde (inceleme A1, A2).
+     * Ekran işlemleriyle aynı sıra: paylaşım grubunun bütün rezervasyonları id sırasıyla (yalnız bu satır değil; paylaşımlı odada ters sıra
+     * 1213 doğurur), sonra oda. ReservationService::lockForWrite varsa (birleşik dal) o kullanılır.
+     */
+    private function relock(Reservation $r): void
+    {
+        if (method_exists($this->reservations, 'lockForWrite')) {
+            $this->reservations->lockForWrite($r);
+
+            return;
+        }
+        FidelioImporter::lockReservations([(int) $r->id]);
+        $r->setRawAttributes(Reservation::query()->whereKey($r->id)->firstOrFail()->getAttributes(), true);
     }
 
     /**
@@ -558,7 +595,7 @@ class LiveSyncService
         } catch (\RuntimeException $e) {
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
-                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit($e->getMessage(), 300, ''),
+                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''),
                 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return false;
@@ -613,7 +650,7 @@ class LiveSyncService
             \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
-                'note' => Str::limit($e->getMessage(), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
+                'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return;
         }

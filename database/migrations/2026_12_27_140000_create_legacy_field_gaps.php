@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,32 +14,41 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('pms_legacy_field_gaps', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('property_id')->constrained('pms_properties')->cascadeOnDelete();
-            $table->string('entity', 20);
-            $table->string('view_name', 60);
-            $table->string('column_name', 60);
-            // unmapped · truncated · unknown_code · unparseable · multi_value · schema_added · schema_removed · seen (görülen kayıt sayısı)
-            $table->string('kind', 20);
-            $table->unsignedBigInteger('non_empty')->default(0);
-            $table->unsignedInteger('max_length')->default(0);
-            $table->json('examples')->nullable();
-            $table->string('decision', 10)->nullable();   // open (alan açılsın) · ignore (gerek yok)
-            $table->timestamp('first_seen_at')->nullable();
-            $table->timestamp('last_seen_at')->nullable();
-            $table->unique(['property_id', 'entity', 'view_name', 'column_name', 'kind'], 'pms_legacy_field_gaps_unique');
-        });
-        Schema::create('pms_legacy_extras', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('property_id')->constrained('pms_properties')->cascadeOnDelete();
-            $table->string('entity', 20);
-            $table->string('legacy_id', 50);
-            $table->json('data');     // kolon → ham değer (yazılmayan ya da kayıplı)
-            $table->json('issues');   // ["KOLON|tür", ...]: yeniden aktarımda sayaç farkı buradan bulunur (çift sayım yok)
-            $table->timestamp('updated_at')->nullable();
-            $table->unique(['property_id', 'entity', 'legacy_id']);
-        });
+        // Her adım ayrı denetlenir: tablo, benzersiz dizin, yabancı anahtar (dizin önce: anahtar onu kullanır)
+        if (! Schema::hasTable('pms_legacy_field_gaps')) {
+            Schema::create('pms_legacy_field_gaps', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('property_id');
+                $table->string('entity', 20);
+                $table->string('view_name', 60);
+                $table->string('column_name', 60);
+                $table->string('kind', 20);
+                $table->unsignedBigInteger('non_empty')->default(0);
+                $table->unsignedInteger('max_length')->default(0);
+                $table->json('examples')->nullable();
+                $table->string('decision', 10)->nullable();   // open (alan açılsın) · ignore (gerek yok)
+                $table->timestamp('first_seen_at')->nullable();
+                $table->timestamp('last_seen_at')->nullable();
+            });
+        }
+        MigrationSteps::index('pms_legacy_field_gaps', 'pms_legacy_field_gaps_unique',
+            fn (Blueprint $t) => $t->unique(['property_id', 'entity', 'view_name', 'column_name', 'kind'], 'pms_legacy_field_gaps_unique'));
+        MigrationSteps::foreign('pms_legacy_field_gaps', ['property_id'], fn (Blueprint $t) => $t->foreign('property_id')->references('id')->on('pms_properties')->cascadeOnDelete());
+
+        if (! Schema::hasTable('pms_legacy_extras')) {
+            Schema::create('pms_legacy_extras', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('property_id');
+                $table->string('entity', 20);
+                $table->string('legacy_id', 50);
+                $table->json('data');     // kolon → ham değer (yazılmayan ya da kayıplı)
+                $table->json('issues');   // ["KOLON|tür", ...]: yeniden aktarımda sayaç farkı buradan bulunur (çift sayım yok)
+                $table->timestamp('updated_at')->nullable();
+            });
+        }
+        MigrationSteps::index('pms_legacy_extras', 'pms_legacy_extras_property_id_entity_legacy_id_unique',
+            fn (Blueprint $t) => $t->unique(['property_id', 'entity', 'legacy_id'], 'pms_legacy_extras_property_id_entity_legacy_id_unique'));
+        MigrationSteps::foreign('pms_legacy_extras', ['property_id'], fn (Blueprint $t) => $t->foreign('property_id')->references('id')->on('pms_properties')->cascadeOnDelete());
     }
 
     public function down(): void

@@ -161,6 +161,9 @@ class ProfileService
     public function save(int $propertyId, array $data, ?Profile $profile, ?int $userId): Profile
     {
         return DB::transaction(function () use ($propertyId, $data, $profile, $userId) {
+            if ($profile) {   // Fidelio aktarımıyla aynı sıra: önce profil satırı, sonra alt kayıtlar (inceleme A2)
+                DB::table('pms_profiles')->where('id', $profile->id)->lockForUpdate()->value('id');
+            }
             $address = array_filter($data['address'] ?? [], fn ($v) => $v !== null && $v !== '');
             $comms = array_intersect_key($data, array_flip(self::COMMUNICATIONS));
             $documents = array_key_exists('documents', $data) ? $data['documents'] : null;
