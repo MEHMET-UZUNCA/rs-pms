@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **CurrencyIso önbelleksiz**: uzun yaşayan kuyruk sürecinde kur kuralı değişince eski karşılık kalmaz; Logo dışa aktarımı haritayı
+  aktarım başına bir kez okur. (M.U)
 - **e2e Fidelio paneli adımı**: zamanlayıcının çalışmadığı test ortamında ekranın zamanlayıcı uyarısı hata sayılmaz. (M.U)
 - **Testler MariaDB'de de yeşil**: görünen ad uzunluk testi kolonun gerçek uzunluğuna (MariaDB 250) bakar; okuma süresi testindeki
   yavaşlatma MariaDB'nin ters tırnaklı SQL'ini de tanır. (M.U)
