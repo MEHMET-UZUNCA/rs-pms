@@ -27,7 +27,7 @@ class RefundCapService
     {
         $rows = fn () => DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'guest');
         $overall = -(float) $rows()->sum('amount');   // otel para biriminde pencere alacağı
-        $received = fn () => $rows()->whereIn('kind', ['payment', 'deposit_transfer']);
+        $received = fn () => $rows()->whereIn('kind', ['payment', 'deposit_transfer'])->whereNull('reversed_by_id');   // çevrilen / aktarılıp giden ödeme alınmış sayılmaz
         if ($currency === $baseCurrency) {
             return round(max(0.0, min($overall, -(float) $received()->sum('amount'))), 2);
         }

@@ -20,19 +20,20 @@ use Illuminate\Support\Facades\DB;
  *    kullanılmış hakkı geri verir (HATA-129).
  *  - Kullanılmayan kısım bir sonraki gece kapanışında ya da çıkışta kapatılır (`settle`): `forfeit` (Varsayılan (Suite8)) otelde kalır
  *    (gelir zaten yazılı), `credit` misafire aynı kodla alacak yazılır.
+ *  - Hakkı veren paket satırı geri alınırsa (düzeltme, erken çıkışta ön faturanın çözülmesi) hak da kalkar (`revoke`, FD-7).
  */
 class AllowanceService
 {
     public function __construct(private readonly PostingService $postings) {}
 
-    /** Gece kaydı hak elemanıysa hak açar (aynı kayda bir kez). */
-    public function grant(Posting $posting, object $element, ?int $packageId): void
+    /** Gece kaydı hak elemanıysa hak açar (aynı kayda bir kez). Hak gecenin rezervasyonunundur: ücret grup hesabına / başka odaya yönlense de (FD-15). */
+    public function grant(Posting $posting, object $element, ?int $packageId, int $reservationId): void
     {
-        if (! $element->is_allowance || (float) $posting->amount <= 0 || ! $posting->reservation_id) {
+        if (! $element->is_allowance || (float) $posting->amount <= 0) {
             return;
         }
         DB::table('pms_reservation_allowances')->insertOrIgnore([
-            'property_id' => $posting->property_id, 'reservation_id' => $posting->reservation_id, 'folio_id' => $posting->folio_id,
+            'property_id' => $posting->property_id, 'reservation_id' => $reservationId, 'folio_id' => $posting->folio_id,
             'package_id' => $packageId, 'package_element_id' => $element->id, 'transaction_code_id' => $element->transaction_code_id,
             'outlet_id' => $element->outlet_id ?? null, 'posting_id' => $posting->id, 'stay_date' => ($posting->stay_date ?? $posting->business_date)->toDateString(),
             'amount' => (float) $posting->amount, 'unused_action' => $element->allowance_unused ?? 'forfeit', 'created_at' => now(), 'updated_at' => now(),
@@ -81,7 +82,7 @@ class AllowanceService
             $line = $lines->first(fn (Posting $p) => (float) $p->amount * $sign > 0);
             $code = TransactionCode::query()->findOrFail($line->transaction_code_id);
             $this->postings->charge(Folio::query()->findOrFail($line->folio_id), $code, -$sign * $take, 1, __('pms.allowance.used', ['code' => $code->code]), [
-                'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'source' => $line->source, 'outlet_id' => $line->outlet_id,
+                'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => $line->source, 'outlet_id' => $line->outlet_id,
                 'posted_by' => $userId, 'reference' => $line->reference, 'pos_check_number' => $line->pos_check_number,
                 'idempotency_key' => 'allowance:'.$line->id.':'.$row->id,
             ]);
@@ -129,7 +130,7 @@ class AllowanceService
                 if ($folio) {
                     $code = TransactionCode::query()->findOrFail($row->transaction_code_id);
                     $postingId = $this->postings->charge($folio, $code, -$unused, 1, __('pms.allowance.unused_credit', ['code' => $code->code]), [
-                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'source' => 'allowance', 'posted_by' => $userId,
+                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => 'allowance', 'posted_by' => $userId,
                         'stay_date' => $row->stay_date, 'idempotency_key' => 'allowance-settle:'.$row->id,
                     ])->id;
                 }
@@ -144,5 +145,42 @@ class AllowanceService
         }
 
         return $rows->count();
+    }
+
+    /**
+     * FD-7: hakkı veren gece kaydı geri alındı — hak kapatılır (status revoked), misafir o geceyi ödemediği için hakkın verdikleri de
+     * geri alınır: kullanılmayan kısım için yazılmış alacak çevrilir (faturalanmışsa düzeltme satırıyla karşılanır), kullanılmış kısım
+     * harcamanın koduyla misafire yazılır.
+     *
+     * @param  list<int>  $postingIds  gece kaydı ve aktarım zinciri
+     * @param  Folio  $fallback  rezervasyonun açık penceresi yoksa kullanılacak folyo
+     */
+    public function revoke(array $postingIds, Folio $fallback, ?int $userId = null): void
+    {
+        foreach (DB::table('pms_reservation_allowances')->whereIn('posting_id', $postingIds)->where('status', '<>', 'revoked')->lockForUpdate()->get() as $row) {
+            DB::table('pms_reservation_allowances')->where('id', $row->id)->update(['status' => 'revoked', 'updated_at' => now()]);
+            if ($row->settled_posting_id && $credit = Posting::query()->findOrFail($row->settled_posting_id)->live()) {
+                $credit->invoice_id
+                    ? $this->postings->correct($credit, -(float) $credit->amount, __('pms.allowance.credit_revoked', ['code' => $credit->transactionCode->code]), ['posted_by' => $userId])
+                    : $this->postings->reverse($credit, null, __('pms.allowance.revoked_note'), $userId);
+            }
+            if (abs((float) $row->used) >= 0.005) {
+                $folio = Folio::query()->where('reservation_id', $row->reservation_id)->where('status', 'open')->orderBy('window')->first() ?? $fallback;
+                // Kullanım kayıtlarının anahtarı: allowance:{harcama}:{hak}; iptallerle birlikte kod başına net tutar
+                foreach (Posting::query()->where('idempotency_key', 'like', 'allowance:%:'.$row->id)->get()->groupBy('transaction_code_id') as $codeId => $covers) {
+                    $amount = -round($covers->sum(fn (Posting $p) => (float) $p->amount), 2);
+                    if (abs($amount) < 0.005) {
+                        continue;
+                    }
+                    $code = TransactionCode::query()->findOrFail($codeId);
+                    $this->postings->charge($folio, $code, $amount, 1, __('pms.allowance.used_revoked', ['code' => $code->code]), [
+                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => 'allowance', 'posted_by' => $userId,
+                        'outlet_id' => $covers->first()->outlet_id, 'stay_date' => $row->stay_date, 'idempotency_key' => "allowance-revoke:{$row->id}:{$codeId}",
+                    ]);
+                }
+            }
+            Audit::record('reservation', (int) $row->reservation_id, 'allowance_revoked', ['status' => $row->status],
+                ['allowance' => (int) $row->id, 'stay_date' => $row->stay_date, 'amount' => (float) $row->amount, 'used' => (float) $row->used], null, (int) $row->property_id);
+        }
     }
 }

@@ -339,7 +339,7 @@ class MessageHandler
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, [
                         'idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
-                        'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId,
+                        'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId, 'amount_is_gross' => true,
                     ] + $foreign);
                 }
                 app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
@@ -388,7 +388,7 @@ class MessageHandler
                     'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId];
                 $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                    $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                 }
                 if (abs($req->amount) >= 0.005) {
                     // Satırlar dövizden çevrildiyse ödeme de aynı kurla (çevrilmiş toplam) yazılır
@@ -436,7 +436,7 @@ class MessageHandler
                     DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id]);
                     $posted = [];
                     foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                        $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                        $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                     }
                     app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
                 });
@@ -452,7 +452,7 @@ class MessageHandler
             DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
                 DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id]);
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                    $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                 }
                 if (abs($req->amount) >= 0.005) {
                     $foreign = collect($lines)->pluck(3)->first(fn ($f) => $f !== []);

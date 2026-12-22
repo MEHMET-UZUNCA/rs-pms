@@ -13,6 +13,7 @@ use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -82,6 +83,8 @@ class ReservationService
             $row = Reservation::query()->whereKey($id)->lockForUpdate()->first();
             $roomIds[] = $row?->room_id;
             array_push($roomTypeIds, $row?->room_type_id, $row?->charge_room_type_id);
+            $propertyId = $row->property_id ?? $propertyId ?? null;
+            $inBlock = ($inBlock ?? false) || $row?->block_id;
             if ($row && isset($models[$id]) && ! $models[$id]->isDirty()) {
                 $models[$id]->setRawAttributes($row->getAttributes(), true);
             }
@@ -89,7 +92,9 @@ class ReservationService
         RoomLock::rooms($roomIds);
         // Tip kilidi gece eklenmeden önce: ekleme, yabancı anahtar için tipte paylaşımlı kilit alır; iki işlem sonra müsaitlikte yazma kilidine
         // geçerken birbirini bekler (deadlock).
-        RoomLock::types([...$roomTypeIds, ...DB::table('pms_rooms')->whereIn('id', array_filter($roomIds))->pluck('room_type_id')]);
+        // Blok üyesi ya da tip değişikliği bütün tiplerin müsaitliğini yeniler: hepsi baştan, id sırasıyla kilitlenir.
+        $types = collect([...$roomTypeIds, ...DB::table('pms_rooms')->whereIn('id', array_filter($roomIds))->pluck('room_type_id')])->filter()->map(fn ($id) => (int) $id)->unique();
+        isset($propertyId) && (($inBlock ?? false) || $types->count() > 1) ? AvailabilityService::lockRoomTypes((int) $propertyId) : RoomLock::types($types);
     }
 
     /**
@@ -111,7 +116,8 @@ class ReservationService
             if (! $allowPast) {
                 $this->assertArrivalNotPast((int) $data['property_id'], $arrival);
             }
-            RoomLock::types([$data['room_type_id'], $data['charge_room_type_id'] ?? null]);   // lockForWrite'taki gibi, geceler eklenmeden önce
+            // lockForWrite'taki gibi, geceler eklenmeden önce
+            empty($data['block_id']) ? RoomLock::types([$data['room_type_id'], $data['charge_room_type_id'] ?? null]) : AvailabilityService::lockRoomTypes((int) $data['property_id']);
             $bands = $data['child_bands'] ?? [];
             $manual = $data['manual_amount'] ?? null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
@@ -196,6 +202,7 @@ class ReservationService
         return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices, $allowPast) {
             $this->lockForWrite($reservation);
             $this->assertActive($reservation);
+            $this->assertAuditAllows($reservation);
             $oldFrom = $reservation->arrival_date;
             $oldTo = $reservation->departure_date;
             $from = CarbonImmutable::parse($arrival);
@@ -280,6 +287,9 @@ class ReservationService
             $oldPromotion = $reservation->promotion_id ? (int) $reservation->promotion_id : null;
             $repricing = $manual !== null || collect($pricing)->contains(fn ($f) => array_key_exists($f, $data) && (string) $data[$f] !== (string) $reservation->{$f})
                 || (int) array_sum($bands) !== (int) $reservation->children;
+            if ($repricing) {
+                $this->assertAuditAllows($reservation);
+            }
 
             $rateChanged = array_key_exists('rate_code_id', $data) && (string) $data['rate_code_id'] !== (string) $reservation->rate_code_id;
             if (isset($data['rate_code_id'])) {
@@ -498,6 +508,7 @@ class ReservationService
             if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_day'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
             $folioIds = $reservation->folios()->pluck('id');
             $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
@@ -723,6 +734,7 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $userId, $dirtyApproved) {
             // Satır kilitlenir ve durum kilit altında yeniden okunur: ikinci eşzamanlı giriş "zaten içeride" iletisini alır
+            $this->lockForWrite($reservation);   // oda ve tip de, kapanış denetiminden (otel satırı) önce
             $reservation->setRawAttributes(Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $property = Property::query()->findOrFail($reservation->property_id);
             $today = $property->current_business_date;
@@ -737,6 +749,7 @@ class ReservationService
             if (! $reservation->room_id) {
                 throw new ReservationException(__('pms.err.checkin_room'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             $room = Room::query()->whereKey($reservation->room_id)->lockForUpdate()->firstOrFail();
             $partnerInRoom = $reservation->share_group_id && $room->current_reservation_id
                 && Reservation::query()->whereKey($room->current_reservation_id)->where('share_group_id', $reservation->share_group_id)->where('status', 'in_house')->exists();
@@ -791,16 +804,23 @@ class ReservationService
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
             }
+            // FD-3: bu gece yazılmamış (ya da ön faturalı) ise çıkış geceyi iptal eder; yazılmış gecede çıkış serbest
+            if ($reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString())->exists()
+                || app(AdvanceBillService::class)->advancedNights($reservation, Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString()) > 0) {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);
+            }
             $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
             // SORU-19 / 4: erken çıkışta kalmayacağı gecelerin ön fatura kayıtları geri alınır; alacak oluşursa önce iade edilmeli
             $bdNow = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
             // HATA-116: günübirlikte bugünün gecesi kalınmış gecedir (ön faturası geri alınmaz)
             $releaseFrom = $reservation->is_day_use ? CarbonImmutable::parse($bdNow)->addDay()->toDateString() : $bdNow;
             $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $releaseFrom, $userId);
-            if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
+            // FD-14: folyolar kilitlenir, bakiye kilit altında okunur; o sırada yazılan kayıt kapanan folyoda ödenmemiş kalmaz
+            $unpaid = $reservation->folios()->where('status', 'open')->lockForUpdate()->get()->filter(fn ($f) => (float) $f->balance != 0.0);
+            if ($released['nights'] > 0 && $unpaid->isNotEmpty()) {
                 throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
             }
-            $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->pluck('folio_number');
+            $open = $unpaid->pluck('folio_number');
             if (! $sync && $open->isNotEmpty()) {
                 throw new ReservationException(__('pms.err.checkout_balance', ['folios' => $open->implode(', ')]));
             }
@@ -915,6 +935,7 @@ class ReservationService
             if ($reservation->status !== 'checked_out' || substr((string) $reservation->check_out_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_checkout_day'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             if ($reservation->room_id) {
                 $occupant = Reservation::query()->where('room_id', $reservation->room_id)->where('status', 'in_house')->where('id', '<>', $reservation->id)
                     ->when($reservation->share_group_id, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id)))
@@ -992,6 +1013,14 @@ class ReservationService
 
             return $reservation->fresh();
         });
+    }
+
+    /** FD-3: içerideki misafirin kapanmakta olan gecesi değişecekse gece kapanışının bitmesi beklenir. */
+    private function assertAuditAllows(Reservation $reservation): void
+    {
+        if ($reservation->status === 'in_house') {
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);
+        }
     }
 
     /**

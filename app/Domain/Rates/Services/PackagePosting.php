@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rates\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -103,6 +104,35 @@ class PackagePosting
     }
 
     /**
+     * Gecenin bütün ücret satırları (gece kapanışı, ön fatura ve proforma aynı hesabı kullanır): dahil paketler, oda (gece fiyatı − dahil
+     * paketler) ve ayrıca ücretlendirilenler; gecenin dövizinde. HATA-93: gece fiyatı pansiyon payının altındaysa misafirin borcu gece
+     * fiyatını geçmez — oda 0, pansiyon satırları gece fiyatına sığacak oranda küçültülür (kuruş farkı son satıra), ayrıntı `clamped`'da.
+     *
+     * @return array{included: array<string, array>, extra: array<string, array>, room: float, clamped: ?array{night_amount: float, package_amount: float, ratio: float}}
+     */
+    public static function nightCharges(ReservationNight $night, Reservation $reservation, ?Package $board): array
+    {
+        ['included' => $lines, 'extra' => $extra] = self::lines($night, $reservation, $board);
+        $packagePart = round(array_sum(array_column($lines, 1)), 2);
+        $nightAmount = round((float) $night->amount, 2);
+        $room = round($nightAmount - $packagePart, 2);
+        $clamped = null;
+        if ($room < 0) {
+            $ratio = $packagePart > 0 ? $nightAmount / $packagePart : 0.0;
+            $done = 0.0;
+            $last = array_key_last($lines);
+            foreach ($lines as $id => [, $amount]) {
+                $lines[$id][1] = $id === $last ? round($nightAmount - $done, 2) : round($amount * $ratio, 2);
+                $done = round($done + $lines[$id][1], 2);
+            }
+            $clamped = ['night_amount' => $nightAmount, 'package_amount' => $packagePart, 'ratio' => round($ratio, 6)];
+            $room = 0.0;
+        }
+
+        return ['included' => $lines, 'extra' => $extra, 'room' => $room, 'clamped' => $clamped];
+    }
+
+    /**
      * Rezervasyon kartı → Packages: ek paket ekler (Suite8 reservation packages). Tarihler konaklama geceleri içinde.
      *
      * @param  array{package_id: int, quantity?: int, date_from: string, date_to: string, amount_override?: float|string|null}  $data
@@ -121,16 +151,28 @@ class PackagePosting
         }
         $override = $data['amount_override'] ?? null;
 
-        return DB::table('pms_reservation_packages')->insertGetId([
-            'reservation_id' => $reservation->id, 'package_id' => (int) $data['package_id'], 'quantity' => max(1, (int) ($data['quantity'] ?? 1)),
-            'date_from' => $from, 'date_to' => $to, 'amount_override' => $override === null || $override === '' ? null : round((float) $override, 2),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        return DB::transaction(function () use ($reservation, $data, $from, $to, $override) {
+            if ($reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);   // FD-3
+            }
+
+            return DB::table('pms_reservation_packages')->insertGetId([
+                'reservation_id' => $reservation->id, 'package_id' => (int) $data['package_id'], 'quantity' => max(1, (int) ($data['quantity'] ?? 1)),
+                'date_from' => $from, 'date_to' => $to, 'amount_override' => $override === null || $override === '' ? null : round((float) $override, 2),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
     }
 
     /** Ek paketi kaldırır; yazılmış geceler folyoda kalır (düzeltme folyodan). */
     public static function detach(Reservation $reservation, int $id): void
     {
-        DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        DB::transaction(function () use ($reservation, $id) {
+            $row = DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->first();
+            if ($row && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
+            }
+            DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        });
     }
 }

@@ -68,7 +68,7 @@ class RebateService
             $target = $rule->discount_transaction_code_id ?: ($code->adjustment_transaction_code_id ?: $code->id);
 
             return $this->postings->charge($charge->folio, TransactionCode::query()->findOrFail($target), -$discount, 1, 'Rebate '.$link->code.': '.$charge->description, [
-                'kind' => 'discount', 'discount_of_id' => $charge->id, 'rebate_code_id' => $link->rebate_code_id, 'no_routing' => true, 'posted_by' => $userId,
+                'kind' => 'discount', 'amount_is_gross' => true, 'discount_of_id' => $charge->id, 'rebate_code_id' => $link->rebate_code_id, 'no_routing' => true, 'posted_by' => $userId,
                 'stay_date' => $charge->stay_date, 'outlet_id' => $charge->outlet_id, 'note' => $rule->type === 'free_count' ? self::FREE_NOTE : null,
                 'reservation_night_id' => $charge->reservation_night_id,
             ]);

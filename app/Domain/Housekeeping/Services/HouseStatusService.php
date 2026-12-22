@@ -2,6 +2,7 @@
 
 namespace App\Domain\Housekeeping\Services;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
 use Illuminate\Support\Facades\DB;
@@ -89,8 +90,10 @@ class HouseStatusService
             return ['rooms' => (int) $row->rooms, 'pax' => (int) $row->adults + ($childrenInPax ? (int) $row->children : 0), 'children' => (int) $row->children];
         };
         $paid = (clone $tonight())->where('n.is_complimentary', false)->where('n.is_house_use', false);
-        $byRoom = (clone $paid)->where('n.adults', '>', 0)->groupByRaw('CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END')
-            ->selectRaw('SUM(n.amount) AS gross, SUM(n.net_amount) AS net, SUM(n.amount) / (SUM(n.adults) + 0.0) AS gross_pp, SUM(n.net_amount) / (SUM(n.adults) + 0.0) AS net_pp')->get();
+        // FD-11: dövizli gece otel para birimine çevrilir; kuru girilmemiş gece ortalamaya girmez. Paylaşımlı oda tek oda (oda başına toplam).
+        $rate = '('.ExchangeRateService::rateCodeRateSql($propertyId, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END").')';
+        $byRoom = (clone $paid)->where('n.adults', '>', 0)->whereRaw("{$rate} IS NOT NULL")->groupByRaw('CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END')
+            ->selectRaw("SUM(n.amount * {$rate}) AS gross, SUM(n.net_amount * {$rate}) AS net, SUM(n.amount * {$rate}) / (SUM(n.adults) + 0.0) AS gross_pp, SUM(n.net_amount * {$rate}) / (SUM(n.adults) + 0.0) AS net_pp")->get();
         $avg = (object) ['gross' => $byRoom->avg('gross'), 'net' => $byRoom->avg('net'), 'gross_pp' => $byRoom->avg('gross_pp'), 'net_pp' => $byRoom->avg('net_pp')];
         $inHouse = $tonightCount($tonight());
         $endOfDay = [

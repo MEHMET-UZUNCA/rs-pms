@@ -44,4 +44,15 @@ class Posting extends Model
     {
         return $this->hasMany(PostingTax::class, 'posting_id');
     }
+
+    /** Kaydın bugünkü hali: aktarıldıysa hedefteki kopyası; gerçekten çevrildiyse null. */
+    public function live(): ?self
+    {
+        $p = $this;
+        for ($n = 0; $p && $p->reversed_by_id && $n < 50; $n++) {
+            $p = self::query()->where('transfer_from_id', $p->id)->first();
+        }
+
+        return $p && ! $p->reversed_by_id ? $p : null;
+    }
 }

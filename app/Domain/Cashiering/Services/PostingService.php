@@ -2,6 +2,8 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
@@ -9,8 +11,12 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\AllowanceService;
+use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,10 +29,15 @@ use Illuminate\Support\Facades\DB;
  */
 class PostingService
 {
+    /** Vergi hesaplanmayan kod türleri. */
+    private const UNTAXED_TYPES = ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal'];
+
     public function __construct(private readonly TaxCalculator $taxes) {}
 
     /**
-     * Harcama kaydı. $amount brüt, pozitif (iade/indirim için negatif verilebilir).
+     * Harcama kaydı. $amount birim fiyat, pozitif (iade/indirim için negatif verilebilir). Vergiye dahil kodda brüttür; vergi hariç kodda
+     * (is_tax_inclusive kapalı) vergi üstüne eklenir ve folyoya net + vergi yazılır (FD-9). Tutar zaten vergili toplamsa (Simphony çeki,
+     * indirim, hak, mahsup …) `amount_is_gross` verilir: vergi içinden ayrılır, tutar değişmez.
      *
      * @param  array<string,mixed>  $attributes  reference, note, stay_date, reservation_night_id, outlet_id, source, cashier_shift_id, posted_by, idempotency_key …
      */
@@ -56,29 +67,41 @@ class PostingService
         });
     }
 
+    /** charge() bu tutarla folyoya ne kadar yazar (vergi hariç kodda vergi dahil toplam; muaf folyoda verginsiz): kredi limiti, proforma. */
+    public function chargeTotal(Folio $folio, TransactionCode $code, float $amount, ?CarbonInterface $date = null): float
+    {
+        if ($code->is_tax_inclusive || in_array($code->type, self::UNTAXED_TYPES, true) || app(TaxExemptionService::class)->applicable($folio, $code)) {
+            return round($amount, 2);
+        }
+        $date ??= CarbonImmutable::parse(Property::query()->whereKey($code->property_id)->value('current_business_date'));
+
+        return ($amount < 0 ? -1 : 1) * $this->taxes->split($code, abs($amount), $date)['gross'];
+    }
+
     /**
      * Rezervasyonun 1. penceresine gelen harcamanın yönlendirileceği folyo (Fidelio Routing + Billing Instruction Codes): etkin, tarihi uyan,
      * departman kodunu, grubunu ya da fatura talimatının kodlarını (HB = 130, 110, 100; A = *) kapsayan en son kural. Kapsamı boş kurallar
-     * (grup ana hesabı) yalnız oda ücretinde gece kapanışınca uygulanır, burada değil.
-     */
-    /**
+     * (kod, grup ve fatura talimatı yok: grup ana hesabı) yalnız gecenin oda / pansiyon satırlarında uygulanır ($nightLine; FD-2: gece
+     * kapanışı, ön fatura ve günübirlik çıkış aynı kuralı buradan kullanır). $date: kuralın tarihi (yoksa iş günü) — gecenin tarihi.
+     *
      * $open = false: hedef pencere henüz açılmamışsa açılmaz, kaydedilmemiş (bakiyesi 0) bir pencere döner. Yalnız denetim içindir
      * (kredi limiti, Simphony dryRun); reddedilen işlem boş pencere bırakmaz. Pencereyi gerçek kayıt (charge) açar.
      */
-    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true): ?Folio
+    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true, ?string $date = null, bool $nightLine = false): ?Folio
     {
         if (! $folio->reservation_id || (int) $folio->window !== 1) {
             return null;
         }
-        $bd = Property::query()->whereKey($folio->property_id)->value('current_business_date');
+        $bd = $date ?? Property::query()->whereKey($folio->property_id)->value('current_business_date');
         $rules = DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
             ->where('r.source_reservation_id', $folio->reservation_id)->where('r.is_active', true)
-            ->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id'))
+            ->when(! $nightLine, fn ($w) => $w->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id')))
             ->where(fn ($q) => $q->whereNull('r.date_from')->orWhere('r.date_from', '<=', $bd))->where(fn ($q) => $q->whereNull('r.date_to')->orWhere('r.date_to', '>=', $bd))
             ->orderByDesc('r.id')->get(['r.*', 'b.department_codes']);
         foreach ($rules as $rule) {
             $codes = array_filter(array_map('trim', explode(',', (string) $rule->department_codes)));
-            $match = ((int) $rule->transaction_code_id === (int) $code->id) || ($rule->transaction_code_group_id && (int) $rule->transaction_code_group_id === (int) $code->group_id)
+            $match = (! $rule->transaction_code_id && ! $rule->transaction_code_group_id && ! $rule->billing_instruction_code_id)   // kapsamı boş ($nightLine)
+                || ((int) $rule->transaction_code_id === (int) $code->id) || ($rule->transaction_code_group_id && (int) $rule->transaction_code_group_id === (int) $code->group_id)
                 || ($rule->billing_instruction_code_id && (in_array('*', $codes, true) || in_array((string) $code->code, $codes, true)));
             if (! $match) {
                 continue;
@@ -117,7 +140,8 @@ class PostingService
         if ($kind === 'deposit' && $amount < 0 && ! \App\Domain\Migration\Center\SyncContext::syncing()) {
             $base = (string) \App\Domain\Core\Models\Property::query()->whereKey($folio->property_id)->value('base_currency');
             $currency = (string) (($attributes['foreign_currency'] ?? null) ?: $base);
-            $held = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit');
+            // çevrilmiş kayıt ve tersi net sıfırdır, sayılmaz (eski ters kayıtlar döviz taşımaz)
+            $held = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit')->whereNull('reversed_by_id')->whereNull('reversal_of_id');
             if ($currency !== $base) {
                 $held = round(-(float) $held->where('foreign_currency', $currency)->sum('foreign_amount'), 2);
                 $refund = round(abs((float) ($attributes['foreign_amount'] ?? $amount)), 2);
@@ -164,12 +188,15 @@ class PostingService
                     'kind' => 'adjustment', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'reason_code_id' => $reasonCodeId,
                     'note' => $note, 'posted_by' => $userId, 'stay_date' => $original->stay_date, 'outlet_id' => $original->outlet_id,
                     'market_segment_id' => $original->market_segment_id, 'skip_tax' => true, 'tax_from' => $original,
-                ]);
+                    'cashier_shift_id' => $this->counterShift($original, $userId),
+                ] + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
+            app(ArService::class)->reverseCityLedger($original, $userId);   // FD-4: şehir hesabı ödemesinin cari faturası
             app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
             app(RebateService::class)->onPostingReversed($original, $userId);   // harcama çevrilince indirimi de çevrilir
+            app(AllowanceService::class)->revoke(self::chain($original), $original->folio, $userId);   // FD-7: paket satırının açtığı harcama hakkı da kalkar
             if ($original->kind === 'deposit' && $original->folio->reservation_id) {   // HATA-87: depozito ödemesi çevrilince istekler yeniden hesaplanır
                 app(\App\Domain\Reservations\Services\DepositService::class)->recompute(\App\Domain\Reservations\Models\Reservation::query()->findOrFail($original->folio->reservation_id));
             }
@@ -199,7 +226,7 @@ class PostingService
                 'Aktarıldı: '.$original->description, [
                     'kind' => 'transfer', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId,
                     'stay_date' => $original->stay_date, 'skip_tax' => true, 'tax_from' => $original,
-                ]);
+                ] + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $out->id]);
 
             $moved = $this->write($target, $original->transactionCode, (float) $original->amount, (float) $original->quantity, $original->description, [
@@ -209,7 +236,7 @@ class PostingService
                 'origin_folio_id' => $original->origin_folio_id ?? $original->folio_id,
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
-            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id,   // L1: indirim kodu ve notu (ücretsiz adet) kopyada kalır
+            ] + self::foreignOf($original) + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id,   // L1: indirim kodu ve notu (ücretsiz adet) kopyada kalır
                 'rebate_code_id' => $original->rebate_code_id, 'note' => $original->note] : [])
               + ($original->adjustment_of_id ? ['adjustment_of_id' => $original->adjustment_of_id, 'reason_code_id' => $original->reason_code_id, 'note' => $original->note] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
@@ -305,20 +332,45 @@ class PostingService
                 'outlet_id' => $original->outlet_id, 'market_segment_id' => $original->market_segment_id, 'package_id' => $original->package_id,
                 'origin_reservation_id' => $original->origin_reservation_id, 'origin_folio_id' => $original->origin_folio_id,
                 'origin_profile_id' => $original->origin_profile_id, 'skip_tax' => true, 'tax_from' => $original,
-            ]);
+                'cashier_shift_id' => $this->counterShift($original, $userId),   // paid-out düzeltmesi: geri alınan nakit kasaya girer
+            ] + self::foreignOf($original, $signed / $total));
         });
     }
 
     /** Kayda (ve aktarıldıysa aktarım zincirindeki aslına) yazılmış, çevrilmemiş kısmi düzeltmelerin toplamı (işaretli). */
     public function adjustedTotal(Posting $posting): float
     {
+        return round((float) $this->adjustmentsOf($posting)->sum(fn (Posting $p) => (float) $p->amount), 2);
+    }
+
+    /** @return Collection<int, Posting> kaydın (aktarım zinciriyle) çevrilmemiş düzeltmeleri */
+    public function adjustmentsOf(Posting $posting): Collection
+    {
+        return Posting::query()->whereIn('adjustment_of_id', self::chain($posting))->whereNull('reversed_by_id')->orderBy('id')->get();
+    }
+
+    /** @return list<int> kayıt ve aktarıldıysa zincirdeki asılları */
+    public static function chain(Posting $posting): array
+    {
         $ids = [(int) $posting->id];
-        for ($p = $posting, $n = 0; $p->transfer_from_id && $n < 50; $n++) {
+        for ($p = $posting, $n = 0; $p?->transfer_from_id && $n < 50; $n++) {
             $ids[] = (int) $p->transfer_from_id;
-            $p = Posting::query()->find($p->transfer_from_id) ?? new Posting;
+            $p = Posting::query()->find($p->transfer_from_id);
         }
 
-        return round((float) Posting::query()->whereIn('adjustment_of_id', $ids)->whereNull('reversed_by_id')->sum('amount'), 2);
+        return $ids;
+    }
+
+    /**
+     * Faturalanmış (çevrilemeyen) kaydın karşılığı: aynı kod, aynı vergi oranı ve aynı dövizle $amount tutarında (işaretli) düzeltme satırı.
+     * Kayda bağlanır (adjustment_of_id): sonraki işlem aynı tutarı ikinci kez geri vermez.
+     */
+    public function correct(Posting $posting, float $amount, string $description, array $attributes = []): Posting
+    {
+        return $this->write($posting->folio, $posting->transactionCode, round($amount, 2), 1, $description, $attributes + [
+            'kind' => 'adjustment', 'ledger' => $posting->ledger, 'adjustment_of_id' => $posting->id, 'stay_date' => $posting->stay_date,
+            'outlet_id' => $posting->outlet_id, 'market_segment_id' => $posting->market_segment_id, 'skip_tax' => true, 'tax_from' => $posting,
+        ] + self::foreignOf($posting, (float) $posting->amount != 0.0 ? $amount / (float) $posting->amount : 0));
     }
 
     /**
@@ -347,8 +399,40 @@ class PostingService
 
         return $this->charge($folio, $code, -$base, 1, __('pms.fx_diff.description', ['currency' => $currency]), [
             'kind' => 'exchange_difference', 'posted_by' => $userId, 'no_routing' => true, 'no_rebate' => true,
-            'foreign_currency' => $currency, 'foreign_amount' => 0, 'exchange_rate' => null,
+            'foreign_currency' => $currency, 'foreign_amount' => 0, 'exchange_rate' => null, 'amount_is_gross' => true,
         ]);
+    }
+
+    /**
+     * Kasaya girmiş (vardiyalı) bir kaydın tersi / düzeltmesi hangi vardiyaya yazılır: kaydı yapan kullanıcının açık vardiyası — para o
+     * çekmeceden çıkar ya da girer; aslının vardiyası kapanmış olsa da kapanış belgesi değişmez. Aktarılmış kopyanın kendi vardiyası yoktur,
+     * aktarım zincirindeki asla bakılır. Vardiyasız kayıt (gece kapanışı, Simphony, eski sistem) vardiyasız kalır. Kullanıcısı olmayan işlemde
+     * aslının vardiyası kullanılır; o da kapalıysa kayıt reddedilir (lockOpen).
+     */
+    private function counterShift(Posting $original, ?int $userId): ?int
+    {
+        $shift = $original->cashier_shift_id;
+        for ($p = $original, $n = 0; ! $shift && $p?->transfer_from_id && $n < 50; $n++) {
+            $p = Posting::query()->find($p->transfer_from_id);
+            $shift = $p?->cashier_shift_id;
+        }
+        if (! $shift) {
+            return null;
+        }
+        $user = ($id = $userId ?? auth()->id()) ? User::query()->find($id) : null;
+
+        return $user ? (int) app(CashierService::class)->shiftFor((int) $original->property_id, $user)->id : (int) $shift;
+    }
+
+    /** Döviz alanları (para birimi, birim fiyat, tutar, kur) karşı kayda taşınır; tutar $factor ile (ters kayıtta −1). */
+    private static function foreignOf(Posting $original, float $factor = 1): array
+    {
+        if (! $original->foreign_currency) {
+            return [];
+        }
+
+        return ['foreign_currency' => $original->foreign_currency, 'foreign_unit_price' => $original->foreign_unit_price, 'exchange_rate' => $original->exchange_rate,
+            'foreign_amount' => $original->foreign_amount === null ? null : round((float) $original->foreign_amount * $factor, 2)];
     }
 
     private function assertNotAdjusted(Posting $original): void
@@ -362,10 +446,11 @@ class PostingService
     private function splitRow(Posting $original, float $first, float $q1, float $q2, ?int $userId, array $extra): array
     {
         $code = $original->transactionCode;
+        $shift = ['cashier_shift_id' => $this->counterShift($original, $userId)];   // üç satır aynı vardiyada: net sıfır, parça sonradan çevrilebilir
         $out = $this->write($original->folio, $code, -(float) $original->amount, (float) $original->quantity, 'Bölündü: '.$original->description, [
             'kind' => 'split', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId, 'stay_date' => $original->stay_date,
             'skip_tax' => true, 'tax_from' => $original,
-        ]);
+        ] + $shift + self::foreignOf($original, -1));
         $original->update(['reversed_by_id' => $out->id]);
 
         $total = (float) $original->amount;
@@ -381,14 +466,14 @@ class PostingService
         $foreign = $original->foreign_amount !== null ? round((float) $original->foreign_amount * $first / $total, 2) : null;
         $parts = [];
         foreach ([0, 1] as $i) {
-            $parts[] = $this->write($original->folio, $code, $amounts[$i], $i === 0 ? $q1 : $q2, $original->description, $extra[$i] + [
+            $parts[] = $this->write($original->folio, $code, $amounts[$i], $i === 0 ? $q1 : $q2, $original->description, $extra[$i] + $shift + [
                 'kind' => $original->kind, 'ledger' => $original->ledger, 'posted_by' => $userId, 'source' => $original->source, 'reference' => $original->reference,
                 'stay_date' => $original->stay_date, 'reservation_night_id' => $original->reservation_night_id, 'outlet_id' => $original->outlet_id,
                 'market_segment_id' => $original->market_segment_id, 'package_id' => $original->package_id, 'note' => $original->note,
                 'rebate_code_id' => $original->rebate_code_id, 'discount_of_id' => $original->discount_of_id,
                 'origin_reservation_id' => $original->origin_reservation_id, 'origin_folio_id' => $original->origin_folio_id, 'origin_profile_id' => $original->origin_profile_id,
                 'tax_exemption_id' => $original->tax_exemption_id, 'tax_parts' => $taxes[$i],
-                'foreign_currency' => $original->foreign_currency, 'exchange_rate' => $original->exchange_rate,
+                'foreign_currency' => $original->foreign_currency, 'foreign_unit_price' => $original->foreign_unit_price, 'exchange_rate' => $original->exchange_rate,
                 'foreign_amount' => $foreign === null ? null : ($i === 0 ? $foreign : round((float) $original->foreign_amount - $foreign, 2)),
             ]);
         }
@@ -426,8 +511,17 @@ class PostingService
             $mirror = $attributes['tax_from'] ?? null;
             // SORU-13: muafiyet kapsamındaki koda vergi atılmaz; ters kayıt / aktarım aslının vergisini ve muafiyetini aynen taşır
             $exemption = $mirror ? $mirror->tax_exemption_id : app(TaxExemptionService::class)->applicable($locked, $code);
-            [$net, $tax, $lines] = $attributes['tax_parts'] ?? ($exemption && ! $mirror ? [$amount, 0.0, []] : $this->taxParts($code, $amount, $mirror, $businessDate));
-            unset($attributes['skip_tax'], $attributes['tax_from'], $attributes['tax_parts']);   // tax_parts: bölmede hesaplanmış [net, vergi, satırlar]
+            $parts = $attributes['tax_parts'] ?? null;   // bölmede hesaplanmış [net, vergi, satırlar]
+            [$net, $tax, $lines] = $parts ?? ($exemption && ! $mirror ? [$amount, 0.0, []]
+                : $this->taxParts($code, $amount, $mirror, $businessDate, ! empty($attributes['amount_is_gross'])));
+            if (! $mirror && ! $parts && abs($total = round($net + $tax, 2)) >= 0.005 && $total !== round($amount, 2)) {
+                // FD-9: vergi hariç kodda folyoya net + vergi yazılır (döviz tutarı da aynı oranda)
+                foreach (array_intersect(['foreign_amount', 'foreign_unit_price'], array_keys(array_filter($attributes, fn ($v) => $v !== null))) as $field) {
+                    $attributes[$field] = round((float) $attributes[$field] * $total / $amount, 2);
+                }
+                $amount = $total;
+            }
+            unset($attributes['skip_tax'], $attributes['tax_from'], $attributes['tax_parts'], $attributes['amount_is_gross']);
 
             $posting = Posting::create(array_merge([
                 'property_id' => $property->id,
@@ -460,7 +554,7 @@ class PostingService
     }
 
     /** @return array{0: float, 1: float, 2: array<int, array{tax_id:int, rate:float, base:float, amount:float}>} */
-    private function taxParts(TransactionCode $code, float $amount, ?Posting $mirror, $date): array
+    private function taxParts(TransactionCode $code, float $amount, ?Posting $mirror, $date, bool $gross = false): array
     {
         if ($mirror) {
             $factor = (float) $mirror->amount != 0.0 ? $amount / (float) $mirror->amount : 0;
@@ -470,10 +564,10 @@ class PostingService
 
             return [round((float) $mirror->net_amount * $factor, 2), round((float) $mirror->tax_amount * $factor, 2), $lines];
         }
-        if (in_array($code->type, ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal'], true)) {
+        if (in_array($code->type, self::UNTAXED_TYPES, true)) {
             return [$amount, 0.0, []];
         }
-        $split = $this->taxes->split($code, abs($amount), $date);
+        $split = $this->taxes->split($code, abs($amount), $date, $gross);
         $sign = $amount < 0 ? -1 : 1;
         $lines = array_map(fn ($l) => array_merge($l, ['base' => $sign * $l['base'], 'amount' => $sign * $l['amount']]), $split['lines']);
 

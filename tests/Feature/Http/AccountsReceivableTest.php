@@ -138,13 +138,14 @@ class AccountsReceivableTest extends DomainTestCase
         $this->actingAs($this->user)->get('/accounts-receivable')->assertOk()->assertSee('-250,00')->assertDontSee('-50,00');
         // kredi limiti alacağı da sayar: 100 limitli hesaba 340 TL şehir hesabı (−250 + 340 = 90) geçer, 360 TL geçmez
         GlobalSettings::save($this->property, 'ar', ['check_credit_limit_on_checkout' => true], null);
+        $transfer = fn (float $amount) => app(PostingService::class)->payment(Folio::query()->firstOrFail(), TransactionCode::find($this->cityLedger()), $amount);
         try {
-            $ar->cityLedger($acc, (int) DB::table('pms_folios')->value('id'), 360, 'CL', null);
+            $ar->cityLedger($acc, $transfer(360), 'CL', null);
             $this->fail('limit aşılmalıydı');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString($acc->account_number, $e->getMessage());
         }
-        $this->assertGreaterThan(0, $ar->cityLedger($acc, (int) DB::table('pms_folios')->value('id'), 340, 'CL', null));
+        $this->assertGreaterThan(0, $ar->cityLedger($acc, $transfer(340), 'CL', null));
         $this->assertSame(90.0, $ar->balance((int) $acc->id));
     }
 

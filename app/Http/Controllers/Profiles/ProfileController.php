@@ -87,7 +87,7 @@ class ProfileController extends Controller
             'history' => ProfileStatistics::withRoomRevenue(DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
                 ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')->where('r.'.$column, $profile->id)
                 ->orderByDesc('r.arrival_date')->limit(30)
-                ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code'])),   // H2-6: geçmişte kaydedilmiş, gelecekte planlanan
+                ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.property_id', 'r.currency_code', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code'])),   // H2-6: geçmişte kaydedilmiş, gelecekte planlanan
             'extras' => app(ProfileExtrasService::class)->data($profile),
             'stats' => ProfileStatistics::for($profile->id, $column),   // Suite8 profil istatistiği
             'country' => fn (?string $code) => $code ? DB::table('pms_countries')->where('code', $code)->value(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en') : null,

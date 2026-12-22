@@ -60,8 +60,8 @@ class LogoExportTest extends DomainTestCase
             'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
         $account = DB::table('pms_ar_accounts')->find($ar->saveAccount($this->property, ['profile_id' => $profile, 'name' => 'Cari Ltd', 'status' => 'active',
             'payment_terms_days' => 30, 'currency_code' => 'TRY'], null, null));
-        $postings->payment($folio->fresh(), TransactionCode::find($this->code('903')), 500);
-        $ar->cityLedger($account, $folio->id, 500, 'CL', null);
+        $transfer = $postings->payment($folio->fresh(), TransactionCode::find($this->code('903')), 500);
+        $ar->cityLedger($account, $transfer, 'CL', null);
         $ar->manualCharge($account, 200, self::BD, 'Elle', null);
         $bank = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
         $ar->payment($account, $bank, 300, self::BD, 'EFT', null);

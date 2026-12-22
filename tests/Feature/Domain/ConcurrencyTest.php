@@ -305,4 +305,34 @@ class ConcurrencyTest extends TestCase
         $this->assertSame(4, $this->tally($results, 'ok'), implode(' | ', $results));
         $this->assertSame(1, DB::table('pms_reservations')->where('external_reference', 'WEB:W-RACE')->count());
     }
+
+    /** İş gününü ilerletme (oda → otel satırı) ile rezervasyon değişikliği (oda → kapanış denetimi: otel satırı) birbirini kilitlemez. */
+    public function test_audit_advance_and_reservation_change_do_not_deadlock(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        ReservationOptions::save($this->property, ['status_after_audit_occupied' => 'dirty'] + ReservationOptions::get($this->property), null);
+        $id = $book('2026-12-01', '2026-12-04')->id;
+        app(ReservationService::class)->assignRoom(Reservation::query()->findOrFail($id), Room::query()->findOrFail($rooms[0]));
+        DB::table('pms_rooms')->whereIn('id', $rooms)->update(['fo_status' => 'occupied']);
+        $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => '2026-12-01', 'status' => 'completed', 'trigger' => 'manual',
+            'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $audit = new \ReflectionMethod(\App\Domain\NightAudit\Services\NightAuditService::class, 'advance');
+        $results = $this->race([
+            function () use ($audit, $run) {
+                for ($i = 0; $i < 40; $i++) {
+                    $audit->invoke(app(\App\Domain\NightAudit\Services\NightAuditService::class), \App\Domain\Core\Models\Property::query()->findOrFail($this->property), '2026-12-01', $run, null);
+                    DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-01']);
+                }
+            },
+            function () use ($id) {
+                for ($i = 0; $i < 40; $i++) {
+                    try {
+                        app(ReservationService::class)->changeDates(Reservation::query()->findOrFail($id), '2026-12-01', $i % 2 ? '2026-12-04' : '2026-12-05');
+                    } catch (ReservationException) {   // iş günü o an 02.12
+                    }
+                }
+            },
+        ]);
+        $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
+    }
 }

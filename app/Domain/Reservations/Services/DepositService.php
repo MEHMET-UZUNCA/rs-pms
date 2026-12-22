@@ -175,25 +175,31 @@ class DepositService
     public function transferToGuestLedger(Reservation $reservation, ?int $userId = null): float
     {
         $folioIds = Folio::query()->where('reservation_id', $reservation->id)->pluck('id');
-        $balances = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', 'deposit')
-            ->groupBy('folio_id')->selectRaw('folio_id, SUM(amount) as total')->pluck('total', 'folio_id');
+        // Para birimi başına ayrı çift: dövizli depozito misafir defterinde de o dövizle durur (iade sınırı ve kur farkı dövize bakar).
+        // Çevrilmiş kayıt ve tersi (net sıfır) dışarıda: eski ters kayıtlar döviz taşımaz, para birimi ayrımını bozar.
+        $balances = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', 'deposit')->whereNull('reversed_by_id')->whereNull('reversal_of_id')
+            ->groupBy('folio_id', 'foreign_currency')->orderBy('folio_id')->orderBy('foreign_currency')
+            ->selectRaw('folio_id, foreign_currency, SUM(amount) as total, SUM(foreign_amount) as foreign_total')->get();
         $code = $this->transferCode((int) $reservation->property_id);
         $moved = 0.0;
-        foreach ($balances as $folioId => $total) {
-            $total = round((float) $total, 2);
+        foreach ($balances as $row) {
+            $total = round((float) $row->total, 2);
             if ($total == 0.0) {
                 continue;
             }
             if (! $code) {
                 throw new ReservationException(__('pms.deposit.err_no_transfer_code', ['code' => self::TRANSFER_CODE]));
             }
-            $folio = Folio::query()->findOrFail($folioId);
+            $folio = Folio::query()->findOrFail($row->folio_id);
             $text = __('pms.deposit.transfer_text');
+            $foreign = round((float) $row->foreign_total, 2);
+            $fx = fn (int $sign) => $row->foreign_currency && $foreign != 0.0
+                ? ['foreign_currency' => $row->foreign_currency, 'foreign_amount' => $sign * $foreign, 'exchange_rate' => round($total / $foreign, 8)] : [];
             $attrs = ['kind' => 'deposit_transfer', 'posted_by' => $userId, 'source' => 'check_in'];
             // Depozito defterinden çıkış (+X) ve misafir defterine giriş (−X); ödeme gibi vergi yok
             $postings = app(PostingService::class);
-            $postings->ledgerMove($folio, $code, -$total, 'deposit', $text, $attrs);
-            $postings->ledgerMove($folio, $code, $total, 'guest', $text, $attrs);
+            $postings->ledgerMove($folio, $code, -$total, 'deposit', $text, $attrs + $fx(-1));
+            $postings->ledgerMove($folio, $code, $total, 'guest', $text, $attrs + $fx(1));
             $moved += -$total;
         }
         if ($moved != 0.0) {

@@ -295,4 +295,23 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $failed = DB::table('pms_migration_changes')->where('legacy_id', '9102')->where('field', 'room')->where('result', 'failed')->value('note');
         $this->assertSame('Room occupied: '.$this->res('9101')->confirmation_number, MigrationNote::render($failed));
     }
+
+    /** FD-3 eşitlemede de geçerli: kapanış yarıdayken giriş uygulanmaz ama raporlanır; kapanış tamamlanınca sonraki turda uygulanır. */
+    public function test_check_in_during_an_unfinished_audit_is_reported_and_applied_later(): void
+    {
+        $this->source->live = $this->rows('8901', $this->d(0), $this->d(3), 0, 'DBL3');
+        $this->sync();
+        $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => $this->bd, 'status' => 'failed', 'trigger' => 'manual',
+            'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_night_audit_steps')->insert(['run_id' => $run, 'code' => 'no_shows', 'sequence' => 1, 'status' => 'done', 'started_at' => now()]);
+        $this->source->live = $this->rows('8901', $this->d(0), $this->d(3), 3, 'DBL3', ['RESERVATIONSTATUS' => 2]);
+        $this->assertSame(1, $this->sync()['failed']);
+        $this->assertSame('confirmed', $this->res('8901')->status);
+        $this->assertSame(['failed'], $this->results('8901', 'status'));
+
+        DB::table('pms_night_audit_runs')->where('id', $run)->update(['status' => 'completed']);
+        $this->sync();
+        $this->assertSame('in_house', $this->res('8901')->status, json_encode(DB::table('pms_migration_changes')->get(['field', 'result', 'note'])));
+        $this->assertSame(['failed', 'applied'], $this->results('8901', 'status'));
+    }
 }

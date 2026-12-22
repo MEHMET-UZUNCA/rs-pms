@@ -236,6 +236,8 @@ class BlockService
 
         return DB::transaction(function () use ($block, $roomTypeId, $count, $names, $extra, $arrival, $departure, $userId) {
             // Eşzamanlı alımda kota aşılmasın: blok satırı kilitlenir, kalan kilit altında yeniden sayılır
+            // (oda tipleri bloktan önce: üye ekleyen başka işlem de tipi kilitleyip blok satırını paylaşımlı okur)
+            AvailabilityService::lockRoomTypes((int) $block->property_id);
             Block::query()->whereKey($block->id)->lockForUpdate()->first();
             $this->recountPickup($block);
             $remaining = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $roomTypeId)

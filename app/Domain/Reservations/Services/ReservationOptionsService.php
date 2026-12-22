@@ -386,6 +386,9 @@ class ReservationOptionsService
     public function suggestedAuthorization(Reservation $r): float
     {
         $fixed = (float) DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->sum('amount');
+        // FD-11: öneri rezervasyonun dövizindedir; sabit ücretler otel para biriminde tutulur (kur yoksa eklenmez)
+        $rate = app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $r->currency_code);
+        $fixed = $rate ? $fixed / $rate : 0.0;
 
         return round((float) $r->total_room_amount + max(0, $fixed), 2);
     }
@@ -473,7 +476,7 @@ class ReservationOptionsService
                 try {
                     $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->first() ?? app(FolioService::class)->window($r, 1);
                     $posting = app(PostingService::class)->charge($folio, $code, $baseAmount, 1, __('pms.opt.withhold_text', ['reason' => trim((string) $text)]),
-                        ['posted_by' => $user->id, 'note' => 'security_deposit:'.$d->id]);
+                        ['posted_by' => $user->id, 'note' => 'security_deposit:'.$d->id, 'amount_is_gross' => true]);   // mahsupla aynı tutar
                 } catch (PostingException $e) {
                     throw new ReservationException($e->getMessage());
                 }

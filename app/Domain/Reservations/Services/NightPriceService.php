@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateGuardrailService;
@@ -32,6 +33,9 @@ class NightPriceService
         }
 
         return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId, $guardrailReason) {
+            if ($prices && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, min(array_keys($prices)), max(array_keys($prices)));   // FD-3
+            }
             // nights:all — gece gece durum aşağıda denetlenir
             $nights = $reservation->nightRows()->lockForUpdate()->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $rateCode = RateCode::query()->with('roomTransactionCode')->findOrFail($reservation->rate_code_id);

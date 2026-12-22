@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\ReservationOptions;
@@ -39,6 +40,9 @@ class MealPlanService
         }
 
         return DB::transaction(function () use ($reservation, $from, $to, $packageId, $adjustRate) {
+            if ($reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);   // FD-3
+            }
             $nights = $reservation->nightRows()->where('status', '!=', 'cancelled')->whereBetween('stay_date', [$from, $to])->get();
             $elements = DB::table('pms_package_elements')->whereIn('package_id', $nights->pluck('package_id')->push($packageId)->filter()->unique()->all() ?: [0])
                 ->get()->groupBy('package_id');

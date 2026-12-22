@@ -52,7 +52,11 @@ class FixedChargeController extends Controller
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
         abort_unless(DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $charge)->exists(), 404);   // Düşük (b)
-        $this->charges->delete($reservation, $charge);
+        try {
+            $this->charges->delete($reservation, $charge);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage())->with('tab', 'fixed_charges');
+        }
 
         return back()->with('status', __('pms.fixed.deleted'))->with('tab', 'fixed_charges');
     }

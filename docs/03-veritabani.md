@@ -459,7 +459,7 @@ pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı g
                       outlet_id FK null             — Hakkın kullanılabileceği outlet (boşsa elemanın kodu)
                       allowance_unused              — forfeit (otelde kalır, Varsayılan (Suite8)) / credit (misafire alacak)
 pms_reservation_allowances: id, property_id, reservation_id, folio_id, package_id, package_element_id, transaction_code_id, outlet_id,
-                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled),
+                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled/revoked),
                       settled_amount, settled_posting_id, settled_at
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.
@@ -995,13 +995,14 @@ pms_ar_accounts:    id, property_id, account_number UQ, profile_id FK (şirket/a
                     currency_code, statement_email null, logo_cari_code VARCHAR(30) — Logo cari kodu,
                     contact_name, contact_phone, notes, withholding_rate DECIMAL(5,2) null,
                     withholding_basis (net/tax/gross, varsayılan net) — stopaj önerisi (docs/20), timestamps, deleted_at
-pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null,
+pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null, posting_id UQ null (şehir hesabı kaydı),
                     business_date, document_date, due_date, amount, open_amount (önbellek), currency_code,
-                    status (open/partially_paid/paid/disputed/written_off), reference null,
+                    status (open/partially_paid/paid/disputed/written_off/transferred/reversed), reference null,
+                    kind (invoice/write_off/transfer_out/transfer_in/reversal), adjusts_invoice_id null,
                     dispute_note null, created_by, timestamps
 pms_ar_payments:    id, property_id, ar_account_id FK, business_date, payment_date,
                     transaction_code_id FK, amount, unallocated_amount, currency_code, exchange_rate null,
-                    reference null, cashier_shift_id FK null, posted_by, reversal_of_id FK self null, created_at
+                    reference null, cashier_shift_id FK null, posted_by, reversal_of_id FK self null UQ, created_at
 pms_ar_allocations: id, ar_payment_id FK, ar_invoice_id FK, amount, allocated_by, created_at,
                     reversed_at null, reversed_by null
 pms_ar_statements:  id, ar_account_id FK, statement_date, period_from, period_to,
@@ -1092,6 +1093,12 @@ pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar
 | 8 | Raporlar | Rapor paketini (`report_pack`) üretir |
 | 9 | Logo | Günün aktarım partilerini kuyruğa atar |
 | 10 | İş günü | `current_business_date` +1, yeni `pms_business_dates` kaydı |
+
+**Bitmemiş kapanış ve o gece (FD-3, Suite8):** iş gününün kapanışı çalışırken ya da no-show adımına girdikten sonra yarıda kalmışken giriş,
+girişi / çıkışı geri alma, yazılmamış gecesi olan misafirin çıkışı ve içeridekinin o geceyi değiştiren işlemleri (tarih, fiyat, kişi,
+pansiyon, paket, sabit ücret, kalem) reddedilir (`NightAuditGate::assertNightChangeAllowed`): önce kapanış tamamlanır. Kontrolde duran
+kapanış (henüz bir şey yazılmadı) engellemez. Ön kontrol **unposted_nights** (yalnız bildirir): RS PMS'te kapanmış bir güne ait, hâlâ
+`expected` gecesi olan içerideki misafirler ve tutarları. Gece kendiliğinden yazılmaz; ücret folyoya elle girilir, satır misafir çıkana dek listede kalır.
 
 Her adım kaldığı yerden devam edebilir (yarıda kesilirse tekrar çalıştırmak çift kayıt üretmez — `idempotency_key = audit:{tarih}:{rezervasyon}:{gece}`).
 

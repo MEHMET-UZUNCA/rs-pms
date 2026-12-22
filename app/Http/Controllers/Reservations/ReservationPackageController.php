@@ -49,7 +49,11 @@ class ReservationPackageController extends Controller
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
         // Düşük (b): başka rezervasyonun kaydı 404 (boş "kaldırıldı" yerine)
         abort_unless(DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $package)->exists(), 404);
-        PackagePosting::detach($reservation, $package);
+        try {
+            PackagePosting::detach($reservation, $package);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage())->with('tab', 'packages');
+        }
 
         return back()->with('status', __('pms.card.addon_removed'))->with('tab', 'packages');
     }

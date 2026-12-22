@@ -107,6 +107,33 @@ class ExchangeRateService
     }
 
     /**
+     * Fiyat kodu kuru: döviz fiyatlı gecenin otel para birimine çevrildiği tek kural (gece kapanışı, proforma, raporlar, ceza, depozito).
+     * Günün (yoksa öncesindeki son) kurunun Ratecode Rate'i, o yoksa folyo kuru. Otel para biriminde 1; kur hiç girilmemişse null.
+     */
+    public function rateCodeRate(int $propertyId, ?string $currency, ?string $date = null): ?float
+    {
+        if (! $currency || $currency === Property::query()->whereKey($propertyId)->value('base_currency')) {
+            return 1.0;
+        }
+        $rate = $this->current($propertyId, $currency, $date);
+
+        return (float) ($rate?->ratecode_rate ?: $rate?->posting_rate ?: 0) ?: null;
+    }
+
+    /**
+     * Aynı kuralın SQL ifadesi (raporların gün toplamları): $currency ve $date sütun adlarıdır; kur yoksa NULL. $posted verilirse (yazılmış
+     * gecenin kaydedilmiş kuru) önce o kullanılır.
+     */
+    public static function rateCodeRateSql(int $propertyId, string $currency, string $date, ?string $posted = null): string
+    {
+        $base = DB::getPdo()->quote((string) Property::query()->whereKey($propertyId)->value('base_currency'));
+        $rate = "(SELECT COALESCE(NULLIF(fx.ratecode_rate, 0), NULLIF(fx.posting_rate, 0)) FROM pms_exchange_rates fx WHERE fx.property_id = {$propertyId}
+            AND fx.currency_code = {$currency} AND fx.rate_type = 'day' AND fx.business_date <= {$date} ORDER BY fx.business_date DESC LIMIT 1)";
+
+        return "CASE WHEN {$currency} IS NULL OR {$currency} = {$base} THEN 1 ELSE ".($posted ? "COALESCE({$posted}, {$rate})" : $rate).' END';
+    }
+
+    /**
      * KKTC Merkez Bankası XML'i → [döviz kodu => [forex_buy, forex_sell, cash_buy, cash_sell]] (birim başına).
      * Alan adları esnek okunur (Sembol/Kod/CurrencyCode, Doviz_Alis/ForexBuying, Efektif_Alis/BanknoteBuying, Birim/Unit).
      *

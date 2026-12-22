@@ -112,7 +112,7 @@ class VoucherController extends Controller
     /** Satış tahsilatı için ödeme kodları (çek ve şehir hesabı hariç). */
     private function paymentCodes(int $propertyId)
     {
-        return DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('type', 'payment')->where('is_active', true)->whereNull('deleted_at')
+        return DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('type', 'payment')->where('is_active', true)->where('disabled_in_payments', false)->whereNull('deleted_at')
             ->whereNotIn('payment_kind', ['voucher', 'city_ledger', 'withholding'])->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']);
     }
 
