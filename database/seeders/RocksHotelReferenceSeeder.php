@@ -12,21 +12,36 @@ use Illuminate\Support\Facades\DB;
 /**
  * Rocks Hotel tanım verileri — Fidelio'nun departman kodlarının tamamı, outlet'ler, vergiler, yetkiler (docs/fidelio/eslesme.md §15).
  * Kod numaraları ve adları Fidelio ile aynıdır. Vergi oranları, Simphony RVC numaraları ve Logo hesap kodları
- * otelden alınınca ayrıca girilecek (burada uydurulmaz). Birden fazla çalıştırılabilir; var olan kaydı günceller.
+ * otelden alınınca ayrıca girilecek (burada uydurulmaz).
+ *
+ * Canlıda her güncellemede çalışır (scripts/guncelle.sh): YALNIZ EKSİK OLANI EKLER. Otelin ekrandan değiştirdiği oda tipi, oda, outlet,
+ * kod, rol vb. korunur; sınıflandırma (gelir kovası, ödeme türü, vergi) yalnız bu çalıştırmada yeni açılan departman kodlarına uygulanır.
+ * Yetki rollere (admin dahil) yalnız yetki sisteme ilk kez eklendiğinde verilir; otelin rolden kaldırdığı yetki geri gelmez.
  */
 class RocksHotelReferenceSeeder extends Seeder
 {
+    /** Kayıt yoksa ekler, varsa dokunmaz. Yeni eklendiyse true. @param array<string, mixed> $key @param array<string, mixed> $values */
+    private function ensure(string $table, array $key, array $values = []): bool
+    {
+        if (DB::table($table)->where($key)->exists()) {
+            return false;
+        }
+        DB::table($table)->insert($key + $values + ['created_at' => now(), 'updated_at' => now()]);
+
+        return true;
+    }
+
     public function run(): void
     {
         foreach ([['TRY', 'TL', 'Türk Lirası', '₺', 1], ['EUR', 'EUR', 'Euro', '€', 2], ['USD', 'USD', 'ABD Doları', '$', 3], ['GBP', 'GBP', 'İngiliz Sterlini', '£', 4],
             ['CHF', 'CHF', 'İsviçre Frangı', 'Fr', 5], ['SEK', 'SEK', 'İsveç Kronu', 'kr', 6], ['CAD', 'CAD', 'Kanada Doları', '$', 7], ['NOK', 'NOK', 'Norveç Kronu', 'kr', 8],
             ['JPY', 'JPY', 'Japon Yeni', '¥', 9], ['SAR', 'SAR', 'Suudi Arabistan Riyali', 'SR', 10], ['KWD', 'KWD', 'Kuveyt Dinarı', 'KD', 11],
             ['AUD', 'AUD', 'Avustralya Doları', '$', 12], ['DKK', 'DKK', 'Danimarka Kronu', 'kr', 13]] as [$code, $short, $name, $symbol, $sort]) {
-            DB::table('pms_currencies')->updateOrInsert(['code' => $code], ['short_code' => $short, 'name' => $name, 'symbol' => $symbol, 'decimals' => 2, 'is_active' => true, 'sort' => $sort, 'updated_at' => now()]);
+            $this->ensure('pms_currencies', ['code' => $code], ['short_code' => $short, 'name' => $name, 'symbol' => $symbol, 'decimals' => 2, 'is_active' => true, 'sort' => $sort]);
         }
         foreach ([['CY', 'CYP', 'Kıbrıs', 'Cyprus', 'Kıbrıslı', '+90'], ['TR', 'TUR', 'Türkiye', 'Turkey', 'Türk', '+90'], ['GB', 'GBR', 'Birleşik Krallık', 'United Kingdom', 'İngiliz', '+44'],
             ['DE', 'DEU', 'Almanya', 'Germany', 'Alman', '+49'], ['RU', 'RUS', 'Rusya', 'Russia', 'Rus', '+7'], ['IL', 'ISR', 'İsrail', 'Israel', 'İsrailli', '+972']] as [$code, $iso3, $tr, $en, $nat, $phone]) {
-            DB::table('pms_countries')->updateOrInsert(['code' => $code], ['iso3' => $iso3, 'name_tr' => $tr, 'name_en' => $en, 'nationality_tr' => $nat, 'phone_prefix' => $phone, 'updated_at' => now()]);
+            $this->ensure('pms_countries', ['code' => $code], ['iso3' => $iso3, 'name_tr' => $tr, 'name_en' => $en, 'nationality_tr' => $nat, 'phone_prefix' => $phone]);
         }
 
         // Bütün ülkeler (ISO 3166: 2 ve 3 harf, İngilizce / Türkçe ad — database/data/countries.tsv, ICU verisinden); yukarıdakiler korunur
@@ -38,10 +53,9 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
-        DB::table('pms_properties')->updateOrInsert(['code' => 'RCK'], [
+        $this->ensure('pms_properties', ['code' => 'RCK'], [
             'name' => 'Rocks Hotel', 'country_code' => 'CY', 'base_currency' => 'TRY', 'timezone' => 'Asia/Nicosia',
-            'current_business_date' => DB::table('pms_properties')->where('code', 'RCK')->value('current_business_date') ?? now()->toDateString(),
-            'is_active' => true, 'updated_at' => now(),
+            'current_business_date' => now()->toDateString(), 'is_active' => true,
         ]);
         $propertyId = (int) DB::table('pms_properties')->where('code', 'RCK')->value('id');
 
@@ -56,36 +70,39 @@ class RocksHotelReferenceSeeder extends Seeder
             'GEN' => ['Sistem kodları', 'non_revenue'], 'PAY' => ['Sistem ödeme kodları', 'payment'],
         ];
         foreach ($groups as $code => [$name, $type]) {
-            DB::table('pms_transaction_code_groups')->updateOrInsert(['property_id' => $propertyId, 'code' => (string) $code], ['name' => $name, 'type' => $type, 'updated_at' => now()]);
+            $this->ensure('pms_transaction_code_groups', ['property_id' => $propertyId, 'code' => (string) $code], ['name' => $name, 'type' => $type]);
         }
 
-        // Fidelio "Department Codes" listesinin tamamı (database/data/fidelio/department-codes.tsv) — hepsi kullanımda.
+        // Fidelio "Department Codes" listesinin tamamı (database/data/fidelio/department-codes.tsv) — hepsi kullanımda. Var olan koda
+        // dokunulmaz (ad, grup, elle kayıt ekrandan); aşağıdaki sınıflandırma yalnız bu çalıştırmada açılan kodlara uygulanır.
+        $codesBefore = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->pluck('id')->all();
         (new FidelioDepartmentCodeImporter)->import($propertyId, FidelioDepartmentCodeImporter::parse(
             file_get_contents(database_path('data/fidelio/department-codes.tsv'))
-        ));
+        ), updateExisting: false);
         \App\Domain\Reservations\Services\ReservationOptionsService::ensureDepositAppliedCode($propertyId);   // HATA-55: 905 depozitodan mahsup
         // Fidelio "Interface Dept. Code - Currency Links": casino gelirleri Simphony'den USD gelir (günün kuruyla çevrilir). Döviz boşsa atanır.
-        DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', ['670', '671', '672', '680', '681', '682', '690', '691', '692'])
-            ->whereNull('currency_code')->update(['currency_code' => 'USD']);
-
+        $newCodeIds = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereNotIn('id', $codesBefore)->pluck('id')->all();
         $codeQuery = fn (array|string $codes) => DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', (array) $codes);
+        $newCodes = fn (array|string $codes) => $codeQuery($codes)->whereIn('id', $newCodeIds);
+        $newCodes(['670', '671', '672', '680', '681', '682', '690', '691', '692'])->whereNull('currency_code')->update(['currency_code' => 'USD']);
+
         $groupId = fn (string $code) => (int) DB::table('pms_transaction_code_groups')->where('property_id', $propertyId)->where('code', $code)->value('id');
 
         // Gelir kovası ve yiyecek/içecek ayrımı gruba göre (istatistik ve Logo için)
-        $codeQuery(['100', '102', '103', '105', '106', '107', '108', '109', '115', '116', '200', '201', '202'])->update(['revenue_bucket' => 'room']);
+        $newCodes(['100', '102', '103', '105', '106', '107', '108', '109', '115', '116', '200', '201', '202'])->update(['revenue_bucket' => 'room']);
         foreach (['20' => 'food', '12' => 'food', '30' => 'beverage'] as $group => $kind) {
-            DB::table('pms_transaction_codes')->where('group_id', $groupId($group))->update(['revenue_bucket' => $kind, 'food_beverage' => $kind]);
+            DB::table('pms_transaction_codes')->where('group_id', $groupId($group))->whereIn('id', $newCodeIds)->update(['revenue_bucket' => $kind, 'food_beverage' => $kind]);
         }
         foreach (['50', '40', '55', '60', '75'] as $group) {
-            DB::table('pms_transaction_codes')->where('group_id', $groupId($group))->whereNull('food_beverage')->update(['food_beverage' => 'other']);
+            DB::table('pms_transaction_codes')->where('group_id', $groupId($group))->whereIn('id', $newCodeIds)->whereNull('food_beverage')->update(['food_beverage' => 'other']);
         }
-        $codeQuery(['105', '115'])->update(['is_no_show' => true]);
-        $codeQuery(['100', '107'])->update(['arrangement_code' => 'ACC', 'revenue_bucket' => 'room']);   // Fidelio: ACC Accommodation Expense
+        $newCodes(['105', '115'])->update(['is_no_show' => true]);
+        $newCodes(['100', '107'])->update(['arrangement_code' => 'ACC', 'revenue_bucket' => 'room']);   // Fidelio: ACC Accommodation Expense
 
         // Gelir dışı kodların tipi
-        $codeQuery('800')->update(['type' => 'paid_out', 'revenue_bucket' => null]);
-        $codeQuery(['879', '980', '990', '991', '993'])->update(['type' => 'internal', 'revenue_bucket' => null]);
-        $codeQuery(['904', '992'])->update(['type' => 'deposit', 'revenue_bucket' => null]);
+        $newCodes('800')->update(['type' => 'paid_out', 'revenue_bucket' => null]);
+        $newCodes(['879', '980', '990', '991', '993'])->update(['type' => 'internal', 'revenue_bucket' => null]);
+        $newCodes(['904', '992'])->update(['type' => 'deposit', 'revenue_bucket' => null]);
 
         // Ödeme kodları: ödeme türü ve döviz
         foreach ([
@@ -97,7 +114,7 @@ class RocksHotelReferenceSeeder extends Seeder
                 ['966', 'EUR'], ['967', 'GBP'], ['968', null]],
         ] as $kind => $list) {
             foreach ($list as $item) {
-                $codeQuery($item[0])->update(['type' => 'payment', 'payment_kind' => $kind, 'currency_code' => $item[1] ?? null, 'revenue_bucket' => null, 'food_beverage' => null]);
+                $newCodes($item[0])->update(['type' => 'payment', 'payment_kind' => $kind, 'currency_code' => $item[1] ?? null, 'revenue_bucket' => null, 'food_beverage' => null]);
             }
         }
 
@@ -124,14 +141,19 @@ class RocksHotelReferenceSeeder extends Seeder
             ['LYRA', 'Lyra', 'restaurant', 17, [...$range(810, 818), ...$range(117, 119)]],
             ['DRAG', 'Dragon Rest', 'restaurant', null, ['410', '411']],
         ];
+        $newOutlets = [];
         foreach ($outlets as $i => [$code, $name, $type, $rvc, $codes]) {
-            DB::table('pms_outlets')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], [
+            $created = $this->ensure('pms_outlets', ['property_id' => $propertyId, 'code' => $code], [
                 'name' => $name, 'type' => $type, 'source_system' => $rvc ? 'simphony' : 'manual', 'simphony_rvc_number' => $rvc,
-                'sort' => $i + 1, 'is_active' => true, 'updated_at' => now(),
+                'sort' => $i + 1, 'is_active' => true,
             ]);
             $outletId = (int) DB::table('pms_outlets')->where('property_id', $propertyId)->where('code', $code)->value('id');
-            $codeQuery($codes)->update(['outlet_id' => $outletId]);
-            DB::table('pms_outlets')->where('id', $outletId)->update(['default_transaction_code_id' => $codeQuery($codes[0])->value('id')]);
+            // Yeni outlet'e boştaki kodları, var olan outlet'e yalnız yeni açılan kodları bağlar; otelin bağladığı koda dokunmaz
+            ($created ? $codeQuery($codes) : $newCodes($codes))->whereNull('outlet_id')->update(['outlet_id' => $outletId]);
+            if ($created) {
+                $newOutlets[$code] = true;
+                DB::table('pms_outlets')->where('id', $outletId)->update(['default_transaction_code_id' => $codeQuery($codes[0])->value('id')]);
+            }
         }
 
         // Simphony satış kalemleri (EMC → Descriptors → Sales Itemizers): 1 YIYECEK, 2 ICECEK, 3 ALK.ICECEK, 4 DIGER, 5 TOBACCO, 6 SPA,
@@ -145,17 +167,17 @@ class RocksHotelReferenceSeeder extends Seeder
             'CTCH' => ['650', '660', null], 'ONYX' => ['480', '483', '486'], 'BYBL' => ['700', '710', null], 'PATI' => ['820', '830', null],
             'SIRA' => ['490', '493', null], 'LYRA' => ['810', '813', '816'], 'SPA' => [null, null, null], 'LAUN' => [null, null, null], 'KUAF' => [null, null, null]];
         foreach ($outletCodes as $outletCode => [$food, $bev, $other]) {
+            if (! isset($newOutlets[$outletCode])) {   // eşlemeler yalnız yeni outlet'e; ekrandan değiştirilen / silinen eşleme korunur
+                continue;
+            }
             $outletId = (int) DB::table('pms_outlets')->where('property_id', $propertyId)->where('code', $outletCode)->value('id');
             $codes = [1 => $food, 2 => $bev, 3 => $bev, 4 => $other, 5 => $outletCode === 'BYBL' ? '720' : '470', 6 => '513', 7 => '510', 8 => '640'];
             foreach ($codes as $i => $no) {
                 $key = ['property_id' => $propertyId, 'outlet_id' => $outletId, 'source_type' => 'sales_itemizer', 'source_code' => (string) $i];
                 if ($no === null) {   // eşleme yok: outlet'in varsayılan koduna yazılır
-                    DB::table('pms_pos_revenue_mappings')->where($key)->delete();
-
                     continue;
                 }
-                DB::table('pms_pos_revenue_mappings')->updateOrInsert($key,
-                    ['source_name' => $itemizers[$i], 'transaction_code_id' => $codeQuery($no)->value('id'), 'updated_at' => now()]);
+                $this->ensure('pms_pos_revenue_mappings', $key, ['source_name' => $itemizers[$i], 'transaction_code_id' => $codeQuery($no)->value('id')]);
             }
         }
 
@@ -178,9 +200,12 @@ class RocksHotelReferenceSeeder extends Seeder
             [404, 'Room Service Nakit', 'cash', '900', ['9903', 'ROOM SERVICE CASH']],
             [401, 'Personel Cari', 'city_ledger', '903', ['9401', 'PERSONEL CARI']],
         ] as [$number, $name, $kind, $payCode, $target]) {
-            DB::table('pms_pos_tender_mappings')->updateOrInsert(['property_id' => $propertyId, 'outlet_id' => null, 'tender_number' => $number], [
+            if (DB::table('pms_pos_tender_mappings')->where('property_id', $propertyId)->whereNull('outlet_id')->where('tender_number', $number)->exists()) {
+                continue;   // ekrandan değiştirilen ödeme eşlemesine dokunulmaz
+            }
+            DB::table('pms_pos_tender_mappings')->insert(['property_id' => $propertyId, 'outlet_id' => null, 'tender_number' => $number,
                 'tender_name' => $name, 'kind' => $kind, 'transaction_code_id' => $payCode ? $codeQuery($payCode)->value('id') : null,
-                'target_folio_id' => $target ? $fa($target[0], $target[1]) : null, 'updated_at' => now(),
+                'target_folio_id' => $target ? $fa($target[0], $target[1]) : null, 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
@@ -209,36 +234,39 @@ class RocksHotelReferenceSeeder extends Seeder
             return $rows;
         };
         foreach ([['A', 'A BLOK'], ['B', 'B BLOK']] as [$code, $name]) {
-            DB::table('pms_buildings')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'updated_at' => now()]);
+            $this->ensure('pms_buildings', ['property_id' => $propertyId, 'code' => $code], ['name' => $name]);
         }
         $buildings = DB::table('pms_buildings')->where('property_id', $propertyId)->pluck('id', 'code');
         foreach (range(1, 7) as $floor) {
-            DB::table('pms_floors')->updateOrInsert(['property_id' => $propertyId, 'code' => (string) $floor], ['name' => "{$floor}. kat", 'sort' => $floor, 'updated_at' => now()]);
+            $this->ensure('pms_floors', ['property_id' => $propertyId, 'code' => (string) $floor], ['name' => "{$floor}. kat", 'sort' => $floor]);
         }
         $floors = DB::table('pms_floors')->where('property_id', $propertyId)->pluck('id', 'code');
         foreach ($tsv('room-types.tsv') as $i => [$code, $name, $quantity, $persons]) {
-            DB::table('pms_room_types')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], [
+            $this->ensure('pms_room_types', ['property_id' => $propertyId, 'code' => $code], [
                 'name' => $name, 'short_name' => $code, 'max_occupancy' => (int) $persons, 'max_adults' => (int) $persons,
-                'default_adults' => min(2, (int) $persons), 'beds' => (int) $persons, 'sort' => $i + 1, 'is_active' => true, 'updated_at' => now(),
+                'default_adults' => min(2, (int) $persons), 'beds' => (int) $persons, 'sort' => $i + 1, 'is_active' => true,
             ]);
         }
         $types = DB::table('pms_room_types')->where('property_id', $propertyId)->pluck('id', 'code');
         foreach ($tsv('room-features.tsv') as [$code, $name]) {
-            DB::table('pms_room_features')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'updated_at' => now()]);
+            $this->ensure('pms_room_features', ['property_id' => $propertyId, 'code' => $code], ['name' => $name]);
         }
         $features = DB::table('pms_room_features')->where('property_id', $propertyId)->pluck('id', 'code');
         $featureRules = ['SV' => '/deniz/iu', 'MV' => '/dağ/iu', 'FB' => '/french|frc|fench/iu', 'TB' => '/twin/iu', 'NS' => '/no?n?smk|nonsmoking|nonsmke|nosmk/iu',
             'CN' => '/\\bcon(n)?\\b|conn/iu', 'EN' => '/engelli/iu'];
         $today = now()->toDateString();
         foreach ($tsv('rooms.tsv') as $i => [$number, $floor, $type, $description, $persons, $from, $until]) {
-            DB::table('pms_rooms')->updateOrInsert(['property_id' => $propertyId, 'number' => $number], [
+            // Var olan odaya (tip, kat, özellik, sigara, etkinlik ekrandan) dokunulmaz; özellikler yalnız yeni odaya bağlanır
+            if (! isset($types[$type]) || ! $this->ensure('pms_rooms', ['property_id' => $propertyId, 'number' => $number], [
                 'room_type_id' => $types[$type], 'floor_id' => $floors[$floor] ?? null, 'building_id' => $buildings[['1' => 'A', '2' => 'B'][$number[0]] ?? ''] ?? null,
                 'description' => trim($description), 'max_occupancy' => (int) $persons, 'is_accessible' => (bool) preg_match('/engelli/iu', $description),
-                'is_smoking' => false, 'sort' => $i + 1, 'is_active' => $until >= $today && $from <= $today, 'updated_at' => now(),
-            ]);
+                'is_smoking' => false, 'sort' => $i + 1, 'is_active' => $until >= $today && $from <= $today,
+            ])) {
+                continue;
+            }
             $roomId = DB::table('pms_rooms')->where('property_id', $propertyId)->where('number', $number)->value('id');
             foreach ($featureRules as $feature => $pattern) {
-                if (preg_match($pattern, $description)) {
+                if (isset($features[$feature]) && preg_match($pattern, $description)) {
                     DB::table('pms_room_feature_room')->insertOrIgnore(['room_id' => $roomId, 'room_feature_id' => $features[$feature]]);
                 }
             }
@@ -254,7 +282,11 @@ class RocksHotelReferenceSeeder extends Seeder
                     'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
             }
         }
-        DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', 'TU')->where('name', 'T.U')->update(['name' => 'Touch Up', 'updated_at' => now()]);
+        // Eski seed değerlerinin düzeltmeleri (TU adı, çocuk yaş aralığı, OOO / OOS sebepleri) yalnız bir kez; otel sonra geri alırsa korunur
+        $legacyFixed = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', 'reference.legacy_fixes')->exists();
+        if (! $legacyFixed) {
+            DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', 'TU')->where('name', 'T.U')->update(['name' => 'Touch Up', 'updated_at' => now()]);
+        }
         // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = TCMB döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
         // Ekrandan değiştirilen kurala dokunulmaz.
         foreach (['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'CAD', 'NOK', 'JPY', 'SAR', 'KWD', 'AUD', 'DKK'] as $currency) {
@@ -266,8 +298,8 @@ class RocksHotelReferenceSeeder extends Seeder
         // Öğünler: B kahvaltı, L öğle, D akşam (Multiboard öğün sayıları buna göre)
         foreach ([['BB', 'Breakfast', 1, 0, 0], ['HBD', 'Half Board Dinner', 1, 0, 1], ['HBL', 'Half Board Lunch', 1, 1, 0], ['FB', 'Full Board', 1, 1, 1],
             ['ALL', 'All Inclusive', 1, 1, 1]] as [$code, $name, $b, $l, $d]) {
-            DB::table('pms_packages')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'type' => 'board',
-                'includes_breakfast' => $b, 'includes_lunch' => $l, 'includes_dinner' => $d, 'updated_at' => now()]);
+            $this->ensure('pms_packages', ['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'type' => 'board',
+                'includes_breakfast' => $b, 'includes_lunch' => $l, 'includes_dinner' => $d]);
         }
         // Çocuk yaş kategorileri: Fidelio Reservations → Child Age Categories (CA1 Baby ücretsiz). Fidelio'da CA2 2–18 ile CA3 13–17 çakışıyordu;
         // otelin onayıyla çakışmasız: CA1 0–2, CA2 3–12, CA3 13–17. Önceki varsayılan (adı "CA1" / "CA2" ya da Fidelio'daki çakışan aralık) düzeltilir.
@@ -276,7 +308,7 @@ class RocksHotelReferenceSeeder extends Seeder
             $values = ['code' => $code, 'name' => $name, 'age_from' => $from, 'age_to' => $to, 'free_of_charge' => $free, 'updated_at' => now()];
             if (! $row) {
                 DB::table('pms_child_age_bands')->insert($values + ['property_id' => $propertyId, 'band' => $band, 'is_active' => true, 'created_at' => now()]);
-            } elseif ($row->name === $code || ($band === 2 && (int) $row->age_from === 2 && (int) $row->age_to === 18)) {
+            } elseif (! $legacyFixed && ($row->name === $code || ($band === 2 && (int) $row->age_from === 2 && (int) $row->age_to === 18))) {
                 DB::table('pms_child_age_bands')->where('id', $row->id)->update($values);
             }
         }
@@ -302,7 +334,7 @@ class RocksHotelReferenceSeeder extends Seeder
         }
         $source = fn (string $c) => DB::table('pms_source_codes')->where('property_id', $propertyId)->where('code', $c)->value('id');
         foreach ([['RACK', 'Rack Rates', 1], ['AGENT', 'Agent Rates', 2], ['Y2026', '2026 FIYATLARI', 3], ['Y2027', '2027 FIYATLARI', 4]] as [$code, $name, $sort]) {
-            DB::table('pms_rate_categories')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'sort' => $sort, 'updated_at' => now()]);
+            $this->ensure('pms_rate_categories', ['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'sort' => $sort]);
         }
         // 2027 fiyat kodları (başlıklar; fiyatlar otelden gelince girilecek). Ekrandan değiştirilen koda dokunulmaz.
         $room100 = (int) DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', '100')->value('id');
@@ -319,9 +351,6 @@ class RocksHotelReferenceSeeder extends Seeder
         ] as $i => [$code, $name, $extra]) {
             DB::table('pms_rate_codes')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'rate_category_id' => $y2027,
                 'currency_code' => 'TRY', 'room_transaction_code_id' => $room100, 'sort' => $i + 1, 'created_at' => now(), 'updated_at' => now()] + $extra);
-            if ($extra) {   // başlığı henüz girilmemiş koda Fidelio'dan alınan alanlar
-                DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $code)->whereNull('folio_text')->update($extra);
-            }
         }
 
         // Rezervasyon tipleri (Fidelio Reservation Types / Guarantee codes): kartta zorunlu. Yalnız eksik olan eklenir;
@@ -456,11 +485,15 @@ class RocksHotelReferenceSeeder extends Seeder
                     'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
             }
         }
-        DB::table('pms_reason_codes')->where('property_id', $propertyId)->where('category', 'room_status')
-            ->where(fn ($q) => $q->where(fn ($w) => $w->where('code', 'OOO')->where('name', 'Out of Order'))->orWhere(fn ($w) => $w->where('code', 'OOS')->where('name', 'Out of Service')))
-            ->update(['is_active' => false, 'updated_at' => now()]);
+        if (! $legacyFixed) {
+            DB::table('pms_reason_codes')->where('property_id', $propertyId)->where('category', 'room_status')
+                ->where(fn ($q) => $q->where(fn ($w) => $w->where('code', 'OOO')->where('name', 'Out of Order'))->orWhere(fn ($w) => $w->where('code', 'OOS')->where('name', 'Out of Service')))
+                ->update(['is_active' => false, 'updated_at' => now()]);
+            DB::table('pms_settings')->insert(['property_id' => $propertyId, 'key' => 'reference.legacy_fixes', 'value' => '1', 'created_at' => now(), 'updated_at' => now()]);
+        }
 
-        // Yetkiler ve sistem yöneticisi rolü
+        // Yetkiler ve sistem yöneticisi rolü. Yalnız bu çalıştırmada sisteme eklenen yetki rollere verilir ($newPermissions).
+        $permissionsBefore = DB::table('pms_permissions')->pluck('code')->all();
         foreach ([['setup.outlets', 'Outlet tanımları', 'setup'], ['setup.transaction_codes', 'Departman kodları', 'setup'],
             ['reservations.view', 'Rezervasyon Navigatörü', 'reservations'], ['reservations.checkin', 'Giriş (check-in)', 'reservations'],
             ['reservations.edit', 'Rezervasyon açma ve düzenleme', 'reservations'], ['reservations.checkout', 'Çıkış (check-out)', 'reservations'],
@@ -471,16 +504,19 @@ class RocksHotelReferenceSeeder extends Seeder
             ['housekeeping.view', 'Kat hizmetleri ekranı', 'housekeeping'], ['housekeeping.status', 'Oda durumu değiştirme', 'housekeeping'],
             ['housekeeping.outage', 'Arızalı / hizmet dışı oda (OOO/OOS)', 'housekeeping'],
             ['setup.users', 'Kullanıcılar ve roller', 'setup'], ['cashiering.accounts', 'Rezervasyonsuz hesap (PM hesabı) açma', 'cashiering'], ['setup.options', 'Rezervasyon seçenekleri', 'setup'], ['setup.exchange_rates', 'Döviz kurları', 'setup'], ['setup.rates', 'Fiyat kodları', 'setup'], ['front_office.lost_found', 'Kayıp eşya (Lost & Found)', 'front_office'], ['profiles.view', 'Profil görüntüleme', 'profiles'], ['profiles.edit', 'Profil açma ve düzenleme', 'profiles'], ['cashiering.shifts', 'Bütün kasiyerlerin vardiyaları', 'cashiering'], ['front_office.requests', 'Misafir istekleri ve şikâyetler', 'front_office'], ['reservations.overbooking', 'Overbooking sınırı ve sınır üstü kayıt', 'reservations'], ['setup.audit', 'Değişiklik kaydı', 'setup'], ['reports.front_office', 'Raporlar: ön büro ve fiyat', 'reports'], ['reports.housekeeping', 'Raporlar: odalar ve kat hizmetleri', 'reports'], ['reports.occupancy', 'Raporlar: doluluk ve yönetim', 'reports'], ['reports.finance', 'Raporlar: finans', 'reports'], ['setup.rooms', 'Oda tipleri ve odalar', 'setup'], ['setup.interfaces', 'Arayüzler (santral)', 'setup'], ['cashiering.ar', 'Cari hesaplar (A/R)', 'cashiering']] as [$code, $name, $group]) {
-            DB::table('pms_permissions')->updateOrInsert(['code' => $code], ['name' => $name, 'group' => $group, 'updated_at' => now()]);
+            $this->ensure('pms_permissions', ['code' => $code], ['name' => $name, 'group' => $group]);
         }
-        DB::table('pms_roles')->updateOrInsert(['code' => 'admin'], ['name' => 'Sistem yöneticisi', 'updated_at' => now()]);
+        $newPermissions = array_flip(array_diff(DB::table('pms_permissions')->pluck('code')->all(), $permissionsBefore));
+        $adminCreated = $this->ensure('pms_roles', ['code' => 'admin'], ['name' => 'Sistem yöneticisi']);
         $adminRole = (int) DB::table('pms_roles')->where('code', 'admin')->value('id');
-        foreach (DB::table('pms_permissions')->pluck('id') as $permissionId) {
-            DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $adminRole, 'permission_id' => $permissionId]);
+        foreach (DB::table('pms_permissions')->pluck('id', 'code') as $permissionCode => $permissionId) {
+            if ($adminCreated || isset($newPermissions[$permissionCode])) {
+                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $adminRole, 'permission_id' => $permissionId]);
+            }
         }
 
         // Fidelio "User Groups" → roller. Yetkiler görev tanımına göre BAŞLANGIÇ ÖNERİSİDİR; rol ekranından değiştirilebilir.
-        // Bir role daha önce yetki verilmişse seeder ona dokunmaz (ekrandan yapılan değişiklik korunur).
+        // Rol yalnız ilk açıldığında bu yetkileri alır; var olan rolün adı ve yetkileri ekrandan yönetilir.
         $front = ['reservations.view', 'reservations.edit', 'reservations.checkin', 'reservations.checkout', 'cashiering.billing', 'cashiering.post',
             'housekeeping.view', 'housekeeping.status'];
         $all = DB::table('pms_permissions')->pluck('code')->all();
@@ -501,97 +537,50 @@ class RocksHotelReferenceSeeder extends Seeder
         ];
         $permissionIds = DB::table('pms_permissions')->pluck('id', 'code');
         // Rezervasyonsuz hesap grupları (Fidelio Financial Account Groups) — diğer gruplar otelden gelince eklenecek
-        DB::table('pms_folio_groups')->updateOrInsert(['property_id' => $propertyId, 'code' => 'PM'], ['name' => 'PM Accounts', 'updated_at' => now()]);
+        $this->ensure('pms_folio_groups', ['property_id' => $propertyId, 'code' => 'PM'], ['name' => 'PM Accounts']);
         foreach ($groups as $code => [$name, $permissions]) {
-            DB::table('pms_roles')->updateOrInsert(['code' => $code], ['name' => $name, 'updated_at' => now()]);
+            $created = $this->ensure('pms_roles', ['code' => $code], ['name' => $name]);
             $roleId = (int) DB::table('pms_roles')->where('code', $code)->value('id');
-            if (! DB::table('pms_role_permissions')->where('role_id', $roleId)->exists()) {
+            if ($created) {
                 foreach (array_unique($permissions) as $permission) {
                     DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds[$permission]]);
                 }
             }
         }
-        // Sonradan eklenen yetkiler: roller oluştuktan sonra verilir (ilk kurulumda da, sonraki seed'lerde de)
+        // Sonradan eklenen yetkiler: yalnız yetki sisteme ilk kez eklendiğinde rollere verilir (ilk kurulumda hepsi yeni).
+        // Otelin rolden kaldırdığı yetki sonraki güncellemede geri gelmez.
+        $grant = function (string $permission, array $roles) use ($newPermissions, $permissionIds) {
+            if (! isset($newPermissions[$permission])) {
+                return;
+            }
+            foreach (DB::table('pms_roles')->whereIn('code', $roles)->pluck('id') as $roleId) {
+                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds[$permission]]);
+            }
+        };
         // Kullanıcı ve rol yönetimi: Supervisor ve IT Manager (sonradan eklenen yetki; mevcut rollere de verilir)
-        foreach (['SUP', 'IT1'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.users']]);
-            }
-        }
-        foreach (['SUP', 'IT1'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.interfaces']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'ACC', 'FOM', 'AUD', 'GMH'] as $code) {   // cari hesaplar: muhasebe, yönetim, gece müdürü
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['cashiering.ar']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.options']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'SLM'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.rates']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'ACC', 'AUD'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.exchange_rates']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'HKS'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['front_office.lost_found']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'FOS', 'ACC', 'AUD'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['cashiering.shifts']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'ACC', 'GMH'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.audit']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.rooms']]);
-            }
-        }
+        $grant('setup.users', ['SUP', 'IT1']);
+        $grant('setup.interfaces', ['SUP', 'IT1']);
+        $grant('cashiering.ar', ['SUP', 'IT1', 'ACC', 'FOM', 'AUD', 'GMH']);
+        $grant('setup.options', ['SUP', 'IT1', 'FOM']);
+        $grant('setup.rates', ['SUP', 'IT1', 'FOM', 'SLM']);
+        $grant('setup.exchange_rates', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD']);
+        $grant('front_office.lost_found', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'HKS']);
+        $grant('cashiering.shifts', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC', 'AUD']);
+        $grant('setup.audit', ['SUP', 'IT1', 'FOM', 'ACC', 'GMH']);
+        $grant('setup.rooms', ['SUP', 'IT1', 'FOM']);
         // Raporlar: grup başına yetki (sonradan eklendi; mevcut rollere de verilir)
         foreach (['reports.front_office' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'REA', 'SLM', 'RPT', 'GMH', 'ACC', 'AUD'],
             // SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları (amir, kat amiri tablet, oda görevlisi) yalnız HK rapor grubunu görür
             'reports.housekeeping' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'HKS', 'HKT', 'HKA', 'RPT', 'GMH', 'AUD'],
             'reports.occupancy' => ['SUP', 'IT1', 'FOM', 'FOS', 'REA', 'SLM', 'RPT', 'GMH', 'ACC', 'AUD'],
             'reports.finance' => ['SUP', 'IT1', 'FOM', 'RPT', 'GMH', 'ACC', 'AUD']] as $permission => $roles) {
-            foreach ($roles as $code) {
-                if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                    DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds[$permission]]);
-                }
-            }
+            $grant($permission, $roles);
         }
-        foreach (['SUP', 'IT1', 'FOM', 'FOS', 'REA'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['reservations.overbooking']]);
-            }
-        }
-        foreach (['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'HKS', 'GMH', 'REA', 'SPA'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['front_office.requests']]);
-            }
-        }
+        $grant('reservations.overbooking', ['SUP', 'IT1', 'FOM', 'FOS', 'REA']);
+        $grant('front_office.requests', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'HKS', 'GMH', 'REA', 'SPA']);
         foreach (['profiles.view' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'REA', 'SLM', 'GMH', 'ACC', 'AUD', 'SPA'],
             'profiles.edit' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'REA', 'SLM']] as $permission => $roles) {
-            foreach ($roles as $code) {
-                if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                    DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds[$permission]]);
-                }
-            }
+            $grant($permission, $roles);
         }
         // Kayıp eşya grupları ve ortak alanlar (başlangıç listesi; otel değiştirebilir)
         // Kayıp eşya grupları: Fidelio Lost & Found → Groups (saklama 180 gün)
@@ -619,11 +608,7 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
         // PM hesabı açma: ön büro yönetimi, gece müdürü ve muhasebe
-        foreach (['SUP', 'IT1', 'FOM', 'FOS', 'AUD', 'ACC'] as $code) {
-            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
-                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['cashiering.accounts']]);
-            }
-        }
+        $grant('cashiering.accounts', ['SUP', 'IT1', 'FOM', 'FOS', 'AUD', 'ACC']);
 
         // Fidelio "Tax Details" (Rocks Hotel&Casino, Girne). Oran formülden alınır; Fidelio'daki ad bazı satırlarda formülle
         // uyuşmuyor (ör. "VAT 18 %" formülü x*(5/100)) — hesap formülle yapıldığı için formül esas, eski ad legacy_name'de saklanır.
@@ -653,7 +638,7 @@ class RocksHotelReferenceSeeder extends Seeder
             '510' => 'VAT16', '511' => 'VAT16', '512' => 'VAT16', '520' => 'VAT16', '521' => 'VAT16', '522' => 'VAT16'];
         $untaxed = ['550', '551', '880'];   // kur farkı
         $linked = DB::table('pms_transaction_code_taxes')->pluck('transaction_code_id')->all();
-        $revenue = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('type', 'revenue')
+        $revenue = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('type', 'revenue')->whereIn('id', $newCodeIds)
             ->whereNotIn('code', $untaxed)->whereNotIn('id', $linked)->get(['id', 'code']);
         foreach ($revenue as $code) {
             DB::table('pms_transaction_code_taxes')->insert([
@@ -664,14 +649,14 @@ class RocksHotelReferenceSeeder extends Seeder
 
         // Fidelio "Adjustment Dept": asıl kodun düzeltme kodu = ona bağlı ilk "DISC" (DIS kategorili) indirim kodu (100 → 102, 107 → 108).
         foreach (DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('is_discount', true)
-            ->whereNotNull('discount_of_transaction_code_id')->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'category', 'name', 'discount_of_transaction_code_id']) as $discount) {
+            ->whereNotNull('discount_of_transaction_code_id')->whereIn('id', $newCodeIds)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'category', 'name', 'discount_of_transaction_code_id']) as $discount) {
             if (! str_starts_with(strtoupper($discount->name), 'REB') && ! str_contains(strtoupper($discount->name), 'REB.')) {
                 DB::table('pms_transaction_codes')->where('id', $discount->discount_of_transaction_code_id)->whereNull('adjustment_transaction_code_id')
                     ->update(['adjustment_transaction_code_id' => $discount->id]);
             }
         }
 
-        DB::table('pms_properties')->where('id', $propertyId)->update([
+        DB::table('pms_properties')->where('id', $propertyId)->whereNull('exchange_diff_transaction_code_id')->update([
             'exchange_diff_transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', '550')->value('id'),
         ]);
 

@@ -18,11 +18,14 @@ class FidelioDepartmentCodeImporter
 {
     /**
      * @param  array<int, array{no:string, code:string, description:string, manual:bool, group:string}>  $rows
+     * @param  bool  $updateExisting  false: var olan koda dokunmaz, yalnız eksik kodu ekler (güncellemede çalışan tanım seeder'ı;
+     *                                  ad, grup ve elle kayıt ayarı otelin ekrandan değiştirdiği gibi kalır)
      * @return array{created:int, updated:int, tax_departments:int, discount_links:int}
      */
-    public function import(int $propertyId, array $rows): array
+    public function import(int $propertyId, array $rows, bool $updateExisting = true): array
     {
-        return DB::transaction(function () use ($propertyId, $rows) {
+        return DB::transaction(function () use ($propertyId, $rows, $updateExisting) {
+            $created = [];
             $stats = ['created' => 0, 'updated' => 0, 'tax_departments' => 0, 'discount_links' => 0];
 
             foreach ($rows as $index => $row) {
@@ -44,11 +47,13 @@ class FidelioDepartmentCodeImporter
                     'sort' => $index + 1, 'updated_at' => now(),   // Fidelio listesindeki sıra (Up/Down ile verilen)
                 ];
                 if ($existing) {
-                    DB::table('pms_transaction_codes')->where('id', $existing->id)->update($values);
-                    $stats['updated']++;
+                    if ($updateExisting) {
+                        DB::table('pms_transaction_codes')->where('id', $existing->id)->update($values);
+                        $stats['updated']++;
+                    }
                 } else {
                     $isPayment = (int) $row['no'] >= 900;
-                    DB::table('pms_transaction_codes')->insert(array_merge($values, [
+                    $created[] = DB::table('pms_transaction_codes')->insertGetId(array_merge($values, [
                         'property_id' => $propertyId, 'code' => $row['no'], 'type' => $isPayment ? 'payment' : 'revenue',
                         'revenue_bucket' => $isPayment ? null : $this->bucket($category, $row['description']), 'is_active' => true, 'created_at' => now(),
                     ]));
@@ -56,7 +61,7 @@ class FidelioDepartmentCodeImporter
                 }
             }
 
-            $stats['discount_links'] = $this->linkDiscounts($propertyId);
+            $stats['discount_links'] = $this->linkDiscounts($propertyId, $updateExisting ? null : $created);
 
             return $stats;
         });
@@ -132,7 +137,8 @@ class FidelioDepartmentCodeImporter
      * İndirim/rebate kodunu asıl koda bağlar. Sırasıyla: önek/sonek atılmış adın kelime kümesi eşleşen kod; aynı gruptaki en
      * benzer adlı kod (benzerlik %60 ve üstü); numarası kendisinden küçük en yakın indirim olmayan kod.
      */
-    private function linkDiscounts(int $propertyId): int
+    /** @param  list<int>|null  $onlyIds  yalnız bu indirim kodları (null: bağı boş bütün indirim kodları) */
+    private function linkDiscounts(int $propertyId, ?array $onlyIds = null): int
     {
         $codes = DB::table('pms_transaction_codes')->where('property_id', $propertyId)
             ->get(['id', 'code', 'name', 'group_id', 'is_discount', 'discount_of_transaction_code_id']);
@@ -141,6 +147,9 @@ class FidelioDepartmentCodeImporter
         $linked = 0;
 
         foreach ($codes->where('is_discount', true)->whereNull('discount_of_transaction_code_id') as $code) {
+            if ($onlyIds !== null && ! in_array($code->id, $onlyIds)) {
+                continue;
+            }
             $base = self::baseName($code->name);
             $target = $byTokens->get(self::tokens($base));
             if (! $target) {

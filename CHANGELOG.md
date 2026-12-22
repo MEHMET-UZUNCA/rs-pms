@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Denetim 2: güncelleme otelin tanımlarını ezmez, kaldırılan yetkiyi geri vermez:** `scripts/guncelle.sh` her güncellemede
+  `RocksHotelReferenceSeeder` çalıştırıyordu; oda tipi adı / kapasitesi, odanın tipi / sigara / etkinliği, outlet adı / etkinliği, POS ve ödeme
+  eşlemeleri, departman kodu adı / grubu / gelir kovası / ödeme türü, döviz, tesis ve rol adı seed değerine dönüyor, FOM'dan kaldırılan
+  `setup.rooms` gibi yetkiler geri veriliyordu. Seeder artık yalnız eksik kaydı ekler; sınıflandırma (gelir kovası, ödeme türü, vergi, outlet,
+  indirim bağı) yalnız o çalıştırmada açılan departman kodlarına uygulanır (`FidelioDepartmentCodeImporter::import(updateExisting: false)`);
+  POS eşlemeleri ve oda özellikleri yalnız yeni outlet / odaya. Yetki rollere — admin dahil, `ModuleDefaultsSeeder`'da da — yalnız sisteme
+  ilk eklendiğinde verilir; rol yalnız ilk açıldığında başlangıç yetkilerini alır. Eski değer düzeltmeleri (TU adı, çocuk yaş aralığı, OOO/OOS
+  sebepleri) bir kez (`reference.legacy_fixes`). Boş veritabanında sonuç öncekiyle aynı (tablo tablo karşılaştırıldı). Belge: docs/15 §15.7.
+  Test: `ReferenceSeederRerunTest`.
 - **Bağımlılık güvenlik uyarıları kapatıldı:** `composer audit` 10 pakette 51 uyarı (yüksek: guzzle, laravel/framework, symfony/http-foundation,
   http-kernel, mime) → 0. Aynı ana sürümde güncellendi, `composer.json` değişmedi: laravel/framework 13.48.0, guzzle 8.8.1, symfony 7.4.26–27,
   league/commonmark 2.11.1, nesbot/carbon 3.16.1 (bağımlılıklarıyla). PHP 8.3 ve `composer install --no-dev` ile kuruluyor. Davranış

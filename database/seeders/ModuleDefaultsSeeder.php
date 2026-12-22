@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Sonradan eklenen modüllerin yetkileri ve başlangıç kodları (RocksHotelReferenceSeeder sonunda çağrılır; canlıda her güncellemede çalışır).
  * Yalnız eksik olanı ekler: ekrandan değiştirilen ad, pasif yapılan kod ve rolden kaldırılan yetki korunur
- * (yetki önerisi yalnız yetki ilk kez açıldığında rollere verilir).
+ * (yetki önerisi, admin dahil, yalnız yetki ilk kez açıldığında rollere verilir).
  */
 class ModuleDefaultsSeeder extends Seeder
 {
@@ -206,12 +206,9 @@ class ModuleDefaultsSeeder extends Seeder
         $new = ! DB::table('pms_permissions')->where('code', $code)->exists();
         DB::table('pms_permissions')->updateOrInsert(['code' => $code], ['name' => $name, 'group' => $group, 'updated_at' => now()]);
         $id = (int) DB::table('pms_permissions')->where('code', $code)->value('id');
-        $admin = DB::table('pms_roles')->where('code', 'admin')->value('id');
-        if ($admin) {
-            DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $admin, 'permission_id' => $id]);
-        }
+        // Yetki yalnız sisteme ilk eklendiğinde rollere (admin dahil) verilir; otelin rolden kaldırdığı yetki geri gelmez
         if ($new) {
-            foreach (DB::table('pms_roles')->whereIn('code', $roles)->pluck('id') as $roleId) {
+            foreach (DB::table('pms_roles')->whereIn('code', [...$roles, 'admin'])->pluck('id') as $roleId) {
                 DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $id]);
             }
         }

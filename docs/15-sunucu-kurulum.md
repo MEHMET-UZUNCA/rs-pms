@@ -263,6 +263,11 @@ sudo supervisorctl restart rs-pms-simphony rs-pms-queue && php artisan up
 
 Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelleme yapılmaz.
 
+**Tanım seeder'ı (`RocksHotelReferenceSeeder`) her güncellemede çalışır ve yalnız eksik olanı ekler** (denetim 2): otelin ekrandan değiştirdiği
+oda tipi, oda (tip, sigara, etkinlik, özellikler), outlet ve eşlemeleri, departman kodu (ad, grup, gelir kovası, ödeme türü, vergi), döviz, tesis
+adı ve rol adı korunur. Yetki rollere (admin dahil) yalnız sisteme ilk kez eklendiğinde verilir; otelin rolden kaldırdığı yetki geri gelmez
+(`ModuleDefaultsSeeder` de aynı kural). Eski seed değerlerinin tek seferlik düzeltmeleri `pms_settings.reference.legacy_fixes` ile bir kez yapılır.
+
 Güncellemeden sonra `composer audit` çalıştırılır; uyarı varsa aynı ana sürümde paket güncellemesi istenir (docs/27 §27.8).
 
 **Büyük dizin ekleyen göçler.** `2026_12_16_100000_performance_indexes` iki dizin ekler (müsaitlik: `pms_reservation_nights`
