@@ -4,6 +4,7 @@ namespace App\Domain\Profiles\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
+use App\Support\Audit\DeletedRows;
 use App\Support\PlainData;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -188,7 +189,7 @@ class ProfileService
             if ($address) {
                 $primary ? $primary->update($address + ['is_primary' => true]) : $profile->addresses()->create($address + ['type' => 'home', 'is_primary' => true]);
             } elseif ($primary) {
-                $primary->delete();
+                DeletedRows::of('profile', $profile->id, (int) $profile->property_id, DB::table('pms_profile_addresses')->where('id', $primary->id));
             }
 
             // Birincil iletişim bilgileri: her tür için bir kayıt
@@ -196,7 +197,7 @@ class ProfileService
                 $value = trim((string) ($comms[$type] ?? ''));
                 $row = $profile->communications()->where('type', $type)->orderByDesc('is_primary')->orderBy('id')->first();
                 if ($value === '') {
-                    $row?->delete();
+                    $row && DeletedRows::of('profile', $profile->id, (int) $profile->property_id, DB::table('pms_profile_communications')->where('id', $row->id));
 
                     continue;
                 }
@@ -240,6 +241,6 @@ class ProfileService
             }
             $keep[] = $id;
         }
-        DB::table('pms_profile_identities')->where('profile_id', $profile->id)->whereNotIn('id', $keep ?: [0])->delete();
+        DeletedRows::of('profile', $profile->id, (int) $profile->property_id, DB::table('pms_profile_identities')->where('profile_id', $profile->id)->whereNotIn('id', $keep ?: [0]));
     }
 }

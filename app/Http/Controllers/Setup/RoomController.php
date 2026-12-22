@@ -7,6 +7,7 @@ use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -115,9 +116,9 @@ class RoomController extends Controller
         if ($used) {
             return back()->with('error', __('pms.rooms_setup.in_use', ['room' => $row->number]));
         }
-        DB::table('pms_room_feature_room')->where('room_id', $room)->delete();
-        RoomConnections::sync($room, []);
-        DB::table('pms_rooms')->where('id', $room)->delete();
+        DeletedRows::record('room', $room, $p, DB::table('pms_room_feature_room')->where('room_id', $room),
+            DB::table('pms_room_connections')->where(fn ($q) => $q->where('room_id', $room)->orWhere('connected_room_id', $room)),
+            DB::table('pms_room_components')->where(fn ($q) => $q->where('suite_room_id', $room)->orWhere('component_room_id', $room)), DB::table('pms_rooms')->where('id', $room));
         $this->rebuild($p, [(int) $row->room_type_id]);
 
         return redirect()->route('setup.rooms.index')->with('status', __('pms.rooms_setup.deleted', ['room' => $row->number]));
@@ -170,8 +171,9 @@ class RoomController extends Controller
     /** @param list<int> $features */
     private function syncFeatures(int $roomId, array $features): void
     {
-        DB::table('pms_room_feature_room')->where('room_id', $roomId)->delete();
-        foreach (array_unique($features) as $f) {
+        $features = array_values(array_unique(array_map('intval', $features)));
+        DeletedRows::of('room', $roomId, app(Property::class)->id, DB::table('pms_room_feature_room')->where('room_id', $roomId)->whereNotIn('room_feature_id', $features));
+        foreach (array_diff($features, DB::table('pms_room_feature_room')->where('room_id', $roomId)->pluck('room_feature_id')->all()) as $f) {
             DB::table('pms_room_feature_room')->insert(['room_id' => $roomId, 'room_feature_id' => $f]);
         }
     }

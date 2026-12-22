@@ -3,6 +3,7 @@
 namespace App\Domain\Housekeeping\Services;
 
 use App\Domain\Housekeeping\Exceptions\HousekeepingException;
+use App\Support\Audit\DeletedRows;
 use App\Support\GlobalSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,7 @@ class TurndownService
         }
         $key = ['reservation_id' => $res->id, 'business_date' => $businessDate];
         if ($status === 'clear') {
-            DB::table('pms_turndowns')->where($key)->delete();
+            DeletedRows::of('reservation', (int) $res->id, $propertyId, DB::table('pms_turndowns')->where($key));
 
             return;
         }

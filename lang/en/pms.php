@@ -718,8 +718,9 @@ Müller, Anna
         'title' => 'Audit Log', 'type' => 'Record type', 'record' => 'Record no.', 'action' => 'Action', 'changes' => 'Changes', 'all' => 'All', 'system' => 'system',
         'card_title' => 'Changes', 'hint' => 'Who changed what and when: reservations, profiles, rates, folios, blocks, users and roles, settings, overbooking.',
         'types' => ['reservation' => 'Reservation', 'profile' => 'Profile', 'rate_code' => 'Rate code', 'rate_amount' => 'Rate detail', 'block' => 'Block', 'folio' => 'Folio / account',
-            'transaction_code' => 'Department code', 'user' => 'User', 'role' => 'Role', 'room_outage' => 'Out of order', 'settings' => 'Settings', 'overbooking' => 'Overbooking'],
-        'actions' => ['created' => 'Created', 'updated' => 'Changed', 'deleted' => 'Deleted', 'status_changed' => 'Status changed', 'role_changed' => 'Role changed',
+            'transaction_code' => 'Department code', 'user' => 'User', 'role' => 'Role', 'room_outage' => 'Out of order', 'settings' => 'Settings', 'overbooking' => 'Overbooking',
+            'room' => 'Room', 'room_type' => 'Room type', 'package' => 'Package', 'item' => 'Inventory item', 'outlet' => 'Outlet', 'season' => 'Rate season', 'rate_category' => 'Rate category', 'transaction_code_group' => 'Department code group', 'rate_restriction' => 'Rate restriction', 'lost_found' => 'Lost & found', 'turnaway' => 'Turnaway', 'logbook_entry' => 'Logbook entry', 'saved_report' => 'Saved report', 'logo_mapping' => 'Logo account mapping', 'migration_step' => 'Migration step'],
+        'actions' => ['row_deleted' => 'Row deleted', 'created' => 'Created', 'updated' => 'Changed', 'deleted' => 'Deleted', 'status_changed' => 'Status changed', 'role_changed' => 'Role changed',
             'password_reset' => 'Password reset', 'permissions_changed' => 'Permissions changed', 'merged' => 'Merged'],
     ],
     'err' => [

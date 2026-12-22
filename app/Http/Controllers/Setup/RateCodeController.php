@@ -9,7 +9,9 @@ use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Rates\Services\RateCodeService;
 use App\Http\Controllers\Controller;
 use App\Support\AmountInput;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
+use App\Support\RecordLock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,7 +20,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
-use App\Support\RecordLock;
 
 /**
  * Ayarlar → Fiyat kodları (Fidelio Rates): kategori ağacında fiyat kodları ve seçili kodun özeti; Rate Edit penceresi
@@ -150,7 +151,10 @@ class RateCodeController extends Controller
     public function detailDestroy(RateCode $rate, RateAmount $detail): RedirectResponse
     {
         $this->ownDetail($rate, $detail);
-        $detail->delete();
+        DB::transaction(function () use ($rate, $detail) {
+            DeletedRows::of('rate_amount', $detail->id, (int) $rate->property_id, DB::table('pms_rate_amount_room_types')->where('rate_amount_id', $detail->id));
+            $detail->delete();
+        });
 
         return redirect()->route('setup.rates.edit', $rate)->with('status', __('pms.rates.detail_deleted'));
     }

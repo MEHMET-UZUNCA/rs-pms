@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,7 +66,7 @@ class TurnawayController extends Controller
     public function destroy(int $id): RedirectResponse
     {
         $p = app(Property::class);
-        abort_unless(DB::table('pms_turnaways')->where('property_id', $p->id)->where('id', $id)->delete() > 0, 404);
+        abort_unless(DeletedRows::record('turnaway', $id, $p->id, DB::table('pms_turnaways')->where('property_id', $p->id)->where('id', $id)) > 0, 404);
 
         return back()->with('status', __('pms.turnaway.deleted'));
     }

@@ -718,8 +718,9 @@ Kaya, Ayşe
         'title' => 'Değişiklik Kaydı', 'type' => 'Kayıt türü', 'record' => 'Kayıt no', 'action' => 'İşlem', 'changes' => 'Değişiklikler', 'all' => 'Hepsi', 'system' => 'sistem',
         'card_title' => 'Değişiklikler', 'hint' => 'Kim, neyi, ne zaman değiştirdi: rezervasyonlar, profiller, fiyatlar, folyolar, bloklar, kullanıcı ve roller, ayarlar, overbooking.',
         'types' => ['reservation' => 'Rezervasyon', 'profile' => 'Profil', 'rate_code' => 'Fiyat kodu', 'rate_amount' => 'Fiyat detayı', 'block' => 'Blok', 'folio' => 'Folyo / hesap',
-            'transaction_code' => 'Departman kodu', 'user' => 'Kullanıcı', 'role' => 'Rol', 'room_outage' => 'Arıza', 'settings' => 'Ayarlar', 'overbooking' => 'Overbooking'],
-        'actions' => ['created' => 'Oluşturuldu', 'updated' => 'Değiştirildi', 'deleted' => 'Silindi', 'status_changed' => 'Durum değişti', 'role_changed' => 'Rol değişti',
+            'transaction_code' => 'Departman kodu', 'user' => 'Kullanıcı', 'role' => 'Rol', 'room_outage' => 'Arıza', 'settings' => 'Ayarlar', 'overbooking' => 'Overbooking',
+            'room' => 'Oda', 'room_type' => 'Oda tipi', 'package' => 'Paket', 'item' => 'Kalem', 'outlet' => 'Outlet', 'season' => 'Fiyat sezonu', 'rate_category' => 'Fiyat kategorisi', 'transaction_code_group' => 'Departman kodu grubu', 'rate_restriction' => 'Fiyat kısıtlaması', 'lost_found' => 'Kayıp eşya', 'turnaway' => 'Geri çevrilen talep', 'logbook_entry' => 'Vardiya defteri notu', 'saved_report' => 'Kayıtlı rapor', 'logo_mapping' => 'Logo hesap eşlemesi', 'migration_step' => 'Geçiş adımı'],
+        'actions' => ['row_deleted' => 'Satır silindi', 'created' => 'Oluşturuldu', 'updated' => 'Değiştirildi', 'deleted' => 'Silindi', 'status_changed' => 'Durum değişti', 'role_changed' => 'Rol değişti',
             'password_reset' => 'Şifre sıfırlandı', 'permissions_changed' => 'Yetkiler değişti', 'merged' => 'Birleştirildi'],
     ],
     'err' => [
