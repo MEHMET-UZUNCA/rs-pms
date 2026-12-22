@@ -6,6 +6,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @unless ($standalone)@include('partials.favicon')@endunless
     <title>@yield('title') — {{ $property->name }}</title>
     <style>
         @page { size: A4; margin: 14mm 12mm; }
@@ -16,6 +17,8 @@
         .bar a, .bar button { padding: 4px 12px; border: 1px solid #777; border-radius: 3px; background: #444; color: #fff; text-decoration: none; cursor: pointer; font: inherit; }
         .bar kbd { margin-left: 6px; opacity: .7; font-size: 11px; }
         header.doc { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 12px; }
+        header.doc .brand { display: flex; align-items: center; gap: 4mm; }
+        header.doc .brand img { height: 14mm; width: auto; max-width: 40mm; object-fit: contain; flex: none; }
         header.doc h1 { margin: 0; font-size: 15pt; }
         header.doc .hotel { font-size: 9pt; color: #444; }
         header.doc .title { text-align: right; }
@@ -46,10 +49,11 @@
 @endunless
 <main class="page">
     <header class="doc">
+        <div class="brand"><img src="{{ $standalone ? \App\Support\Branding::logoData() : \App\Support\Branding::logo() }}" alt="" data-doc-logo>
         <div><h1>{{ $property->legal_name ?: $property->name }}</h1>
             <div class="hotel">{{ $property->address }}@if ($property->city) · {{ $property->city }}@endif<br>
                 @if ($property->tax_office || $property->tax_number){{ __('pms.prof.tax_office') }}: {{ $property->tax_office }} · {{ __('pms.prof.tax_number') }}: {{ $property->tax_number }}<br>@endif
-                {{ $property->phone }}@if ($property->email) · {{ $property->email }}@endif</div></div>
+                {{ $property->phone }}@if ($property->email) · {{ $property->email }}@endif</div></div></div>
         <div class="title">@yield('doc-title')</div>
     </header>
     @yield('content')

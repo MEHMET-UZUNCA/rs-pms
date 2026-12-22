@@ -9,7 +9,9 @@
     $canBill = Gate::allows('permission', 'cashiering.billing');
     $canCheckOut = $canBill && Gate::allows('permission', 'reservations.checkout');
 @endphp
-<div class="win flex-1">
+<div class="win flex-1 relative isolate" data-home>
+    {{-- Çok soluk büyük logo: yalnız ana sayfada, içeriğin arkasında; yazdırılmaz --}}
+    <div class="absolute inset-0 -z-10 flex items-center justify-center overflow-hidden pointer-events-none print:hidden" aria-hidden="true" data-home-watermark><img src="{{ \App\Support\Branding::logo() }}" alt="" class="h-[78%] w-auto object-contain opacity-20"></div>
     <div class="win-title"><span>{{ $dash ? __('pms.dash.title') : __('pms.common.home') }}</span>
         @if ($dash)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $dash['business_date']->translatedFormat('d.m.Y l') }}</span>@endif</div>
     @if ($logbookUnread ?? 0)

@@ -17,7 +17,7 @@ return [
         'pbx' => 'Arayüzler (santral, TV)',
         'audit_log' => 'Değişiklik kaydı',
         'overbooking' => 'Overbooking',
-        'room_types' => 'Oda tipleri', 'rooms_setup' => 'Odalar', 'login_screen' => 'Giriş ekranı', 'code_tables' => 'Kod tabloları', 'items' => 'Envanter kalemleri',
+        'room_types' => 'Oda tipleri', 'rooms_setup' => 'Odalar', 'login_screen' => 'Logo ve giriş ekranı', 'code_tables' => 'Kod tabloları', 'items' => 'Envanter kalemleri',
         'guest_requests' => 'Misafir istekleri',
         'room_moves' => 'Oda değişimleri',
         'reservation' => 'Rezervasyon', 'front_office' => 'Ön Büro', 'cashiering' => 'Kasa', 'housekeeping' => 'Oda Yönetimi',
@@ -933,8 +933,10 @@ Kaya, Ayşe
     ],
 
     'loginscreen' => [
-        'title' => 'Giriş ekranı', 'image' => 'Arka plan görseli', 'image_hint' => 'JPG, PNG ya da WebP; en az 800 × 500 piksel, en çok 8 MB. Geniş bir yatay fotoğraf (ör. 2400 × 1350) en iyi görünür.',
-        'remove' => 'Görseli kaldır (varsayılan arka plan)', 'overlay' => 'Karartma', 'overlay_hint' => 'Yazıların okunması için fotoğrafı karartır.',
+        'title' => 'Logo ve giriş ekranı', 'logo' => 'Logo', 'logo_hint' => 'JPG, PNG ya da WebP (en iyisi saydam PNG); en az 100 × 100 piksel, en çok 2 MB. Giriş ekranında, üst çubukta ve yazdırılan belgelerde görünür. SVG kabul edilmez.',
+        'remove_logo' => 'Logoyu kaldır (varsayılana dön)', 'err_image' => 'Resim okunamadı ya da çok büyük (en çok 25 megapiksel).',
+        'image' => 'Arka plan görseli', 'image_hint' => 'JPG, PNG ya da WebP; en az 800 × 450 piksel, en çok 8 MB. Geniş bir yatay fotoğraf (ör. 2400 × 1350) en iyi görünür.',
+        'remove' => 'Fotoğrafı kaldır (varsayılana dön)', 'overlay' => 'Karartma', 'overlay_hint' => 'Yazıların okunması için fotoğrafı karartır.',
         'welcome_title' => 'Karşılama başlığı', 'welcome_text' => 'Karşılama metni', 'preview' => 'Önizleme', 'open' => 'Giriş ekranını aç', 'open_hint' => 'yeni sekmede açılır (görmek için çıkış yapın)',
         'saved' => 'Giriş ekranı kaydedildi.', 'default_subtitle' => 'Otel yönetim sistemi — ön büro, rezervasyon, kasa ve kat hizmetleri tek yerde.',
         'welcome' => 'Hoş geldiniz', 'sign_in_hint' => 'Kullanıcı adınızla giriş yapın', 'show' => 'Göster', 'hide' => 'Gizle', 'caps_lock' => 'Caps Lock açık.',

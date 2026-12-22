@@ -64,6 +64,7 @@ use Illuminate\Support\Facades\Route;
 
 // Dil seçimi (girişten önce de çalışır; girişli kullanıcıda kalıcı olarak kaydedilir)
 Route::get('/login/background', [LoginScreenController::class, 'image'])->name('login.background');   // oturumsuz: giriş ekranı görseli
+Route::get('/login/logo', [LoginScreenController::class, 'logo'])->name('login.logo');   // oturumsuz: otelin yüklediği logo
 
 Route::post('/locale/{locale}', function (string $locale) {
     abort_unless(array_key_exists($locale, config('app.locales')), 404);

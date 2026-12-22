@@ -33,7 +33,7 @@ Her rota ya `permission:` ara katmanıyla, ya web API anahtarı ve kapsamıyla, 
 
 - denetimi olmayan rota yok (yeni rota izinsiz eklenirse test kırılır);
 - izin listesindeki her ad gerçekten var;
-- giriş ekranı, dil, giriş arka planı ve CSP bildirimi dışında her web rotasında `auth` ve `property` (oturumdaki tesis
+- giriş ekranı, dil, giriş arka planı, logo ve CSP bildirimi dışında her web rotasında `auth` ve `property` (oturumdaki tesis
   kullanıcınınki mi) var;
 - veri değiştiren (GET olmayan) ve yalnız `*.view` izniyle korunan rota yalnız `availability.rebuild` (kullanılabilirlik tablosunu
   yeniden hesaplar, veri değiştirmez) ve `reservations.preferences` (kendi rezervasyon ekranı tercihleri).
@@ -155,6 +155,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/login` | login | — Giriş ekranı (misafir) |
 | POST | `/login` |  | — Giriş (misafir; kullanıcı ve IP başına sınır) |
 | GET | `/login/background` | login.background | — Giriş ekranı arka planı (herkese açık resim) |
+| GET | `/login/logo` | login.logo | — Otelin logosu (herkese açık resim) |
 | GET | `/logo` | logo.index | cashiering.logo |
 | POST | `/logo/generate` | logo.generate | cashiering.logo |
 | GET | `/logo/{id}/download` | logo.download | cashiering.logo |

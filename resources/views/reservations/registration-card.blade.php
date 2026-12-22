@@ -18,10 +18,14 @@
     .regc + .regc { break-before: page; page-break-before: always; margin-top: 18mm; }
     .regc h2 { margin: 0 0 6px; font-size: 13pt; } .regc .body { margin-top: 10px; font-size: 9pt; text-align: justify; }
     .regc table.grid td { border: 1px solid #bbb; padding: 4px 6px; } .regc table.grid td.l { width: 30mm; color: #555; font-size: 8.5pt; }
+    .regc .cardhead { display: flex; align-items: center; gap: 4mm; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 2px solid #111; font-size: 13pt; }
+    .regc .cardhead img { height: 14mm; width: auto; max-width: 40mm; object-fit: contain; }
 </style>
 @forelse ($cards as $c)
     @php $t = fn (string $k) => __('pms.regc.'.$k, [], $c['lang']); $r = $c['r']; $p = $c['p']; $a = $c['address']; $doc = $c['document']; @endphp
     <section class="regc" data-registration-card="{{ $r->id }}">
+        {{-- Toplu basımda sayfa başlığı yalnız ilk kartta: sonraki her kart ayrı misafire verilir, logo ve otel adı onda da olmalı --}}
+        @unless ($loop->first)<div class="cardhead"><img src="{{ \App\Support\Branding::logo() }}" alt="" data-doc-logo><b>{{ $currentProperty->legal_name ?: $currentProperty->name }}</b></div>@endunless
         @if (count($cards) > 1 && ! $docLang)<div class="muted small" data-registration-title>{{ \App\Support\Text::upper($t('title'), $c['lang']) }}</div>@endif
         <h2>{{ $p?->display_name }} <span class="muted small">· {{ $t('confirmation') }} {{ $r->confirmation_number }}</span></h2>
         <table class="grid">

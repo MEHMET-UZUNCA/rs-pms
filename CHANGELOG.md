@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın
+  arkasında çok soluk logo, yazdırılan bütün belgelerin başında logo + tesis adı (toplu kayıt kartında her kartta), sekme simgesi. Onay mektubunun
+  antetinde otelin logosu zaten var. Zamanlanmış raporun HTML eki artık kendi başına açılır: logo gömülü, iç adres ve araç çubuğu yok.
+  *Setup → Logo ve giriş ekranı*'ndan ikisi de değiştirilir ya da varsayılana döner (JPG / PNG / WebP; yeniden kodlanır; SVG yok). Dosyalar yedeğe
+  girer, `scripts/sifirla.sh`'tan sonra kalır. Belge: docs/07, docs/27. Test: `LoginScreenTest`, `UploadSecurityScenarioTest`, e2e 01.
 - **Çocuk yaş kategorisinde "Free of charge" uygulanır:** işaret hiçbir yerde okunmuyordu. Açık kategorideki çocuk kişi sayısına girer,
   fiyat satırında tutarı olsa da ücretlenmez (yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu, Web API; no-show esası gece tutarıdır).
   Fiyat satırında o kategoriye tutar varsa "ücretsiz kategori, uygulanmaz" ipucu. Aktarılan (Fidelio) gece tutarları değişmez.

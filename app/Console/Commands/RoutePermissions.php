@@ -21,7 +21,7 @@ class RoutePermissions extends Command
 
     /** Ara katmanda izin olmadan da güvenli rotalar: herkese açık, yalnız oturum ya da denetçide izin. Anahtar rota adı ya da "YÖNTEM /adres"; değer: neden. */
     public const ALLOWLIST = [
-        'login' => 'Giriş ekranı (misafir)', 'POST /login' => 'Giriş (misafir; kullanıcı ve IP başına sınır)', 'login.background' => 'Giriş ekranı arka planı (herkese açık resim)',
+        'login' => 'Giriş ekranı (misafir)', 'POST /login' => 'Giriş (misafir; kullanıcı ve IP başına sınır)', 'login.background' => 'Giriş ekranı arka planı (herkese açık resim)', 'login.logo' => 'Otelin logosu (herkese açık resim)',
         'csp-report' => 'Tarayıcının CSP ihlal bildirimi (oturumsuz; IP başına sınır, yalnız log)',
         'logout' => 'Çıkış (yalnız oturum)', 'password.edit' => 'Kendi şifresini değiştirme (yalnız oturum)', 'password.update' => 'Kendi şifresini değiştirme (yalnız oturum)',
         'locale' => 'Arayüz dili (giriş ekranında da; yalnız oturum ve kendi kaydı)', 'home' => 'Ana ekran: kutular izne göre (denetçide)', 'shortcuts' => 'Kısayol listesi (statik)',

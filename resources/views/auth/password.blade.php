@@ -4,10 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('pms.password.title') }} — {{ __('pms.app') }}</title>
+    @include('partials.favicon')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="flex items-center justify-center min-h-full px-4 bg-brand-900">
-    <form method="POST" action="{{ route('password.update') }}" class="win w-full max-w-sm">
+<body class="min-h-full">
+<div class="relative min-h-screen flex flex-col items-center justify-center login-bg px-4 py-8 overflow-hidden">
+    @include('auth._backdrop', ['overlay' => \App\Support\LoginAppearance::get()['overlay']])
+    @include('partials.brand-mark', ['class' => 'relative z-10 h-16 mb-4 drop-shadow'])
+    <form method="POST" action="{{ route('password.update') }}" class="win login-card relative z-10 w-full max-w-sm">
         @csrf @method('PUT')
         <div class="win-title">{{ __('pms.password.title') }} — {{ auth()->user()->username }}</div>
         <div class="p-4 flex flex-col gap-3">
@@ -20,5 +24,6 @@
             <button class="btn btn-primary justify-center">{{ __('pms.password.save') }}</button>
         </div>
     </form>
+</div>
 </body>
 </html>

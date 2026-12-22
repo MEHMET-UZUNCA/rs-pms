@@ -10,11 +10,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', __('pms.app')) — {{ $currentProperty->name }}</title>
+    @include('partials.favicon')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="flex flex-col h-full">
     <header class="flex items-center gap-4 px-3 h-9 bg-brand-900 text-white shrink-0">
-        <a href="{{ route('home') }}" class="font-semibold tracking-wide">{{ __('pms.app') }}</a>
+        <a href="{{ route('home') }}" class="flex items-center gap-2 font-semibold tracking-wide">@include('partials.brand-mark', ['class' => 'h-6']) {{ __('pms.app') }}</a>
         <span class="text-brand-200">{{ $currentProperty->name }}</span>
         @if ($can('reservations.view') && (\App\Domain\Reservations\Support\ReservationOptions::get($currentProperty->id)['queue_rooms'] ?? false))
             @php $queue = app(\App\Domain\Reservations\Services\QueueService::class)->counts($currentProperty->id); @endphp
