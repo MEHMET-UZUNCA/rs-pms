@@ -381,7 +381,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   oda tipi sırasıyla kilitler; aynı anda çalışan ekran işlemi dilim bitene dek bekler, kilitlenme (1213) almaz. Onay numarası serisi
   dilimden önce, içerideki misafirin ilk folyosu dilimden sonra, ayrı kısa işlemlerde yazılır (seri satırı dilim boyunca kilitli kalmaz).
   Profil dilimleri (profil, kimlik bildirimi, bağ, kart, özet) ilgili profilleri id sırasıyla kilitler; profil birleştirme ve
-  anonimleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
+  profil birleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
   anonim profile alan, belge, bağ, kart ve ham kayıt yazılmaz.
   Her kayıtta denetim kilitten sonra, yazma denetimden sonradır (profilde profil → adres → iletişim → belge → iz; kart ve bağ kendi adımlarında): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
   okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
@@ -391,8 +391,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
   hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
   içindeki değerler (kesme işaretli adlar dahil), e-posta ve uzun numaralar "…" olur. Windows-1254 gelen metin UTF-8'e çevrilir; ileti boşsa
-  genel metin yazılır, istek yine "hata" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
-  temizlenir, ham satır silinir.
+  genel metin yazılır, istek yine "hata" olur. (Önceki sürümün anonimleştirmede hata kaydı temizliği kaldırıldı; misafir verisi silinmez.)
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
   sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.
@@ -623,8 +622,8 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır
   (üyelik kartı numaraları hariç). CSV'de `=`, `+`, `-`, `@` ile başlayan hücre `'` ile başlar (formül enjeksiyonu).
   KVKK: anonimleştirilmiş profilin rezervasyonlarında fark yine sayılır ama ham değer (BOOKER, misafir adı …) ne kayda ne örneklere yazılır.
-  Profil anonimleştirilirken profilin ve rezervasyonlarının ham değerleri `pms_legacy_extras`'tan silinir, aynı değerler kolon
-  örneklerinden çıkarılır (sayım değişmez). Başka otomatik silme yoktur.
+  Anonimleştirme kaldırıldı (kullanıcı kararı: misafir verisi hiçbir yoldan silinmez); önceki sürümde anonimleştirilmiş profile ve
+  rezervasyonlarına ham değer yine yazılmaz. Otomatik silme yoktur.
 - **Ham kayıt (bütün satır):** veri farkından ayrı olarak her profilin Fidelio'dan okunan bütün satırı `pms_legacy_raw_records`'ta düz
   JSON durur (`App\Domain\Migration\LegacyRawRecords`; varlıktan bağımsız, rezervasyon da kullanır). Biçim `{"view", "common", "rows"}`:
   tek satırlı kayıtta (profil, 52 kolon) dolu kolonlar `common`'da; çok satırlıda (rezervasyon geceleri) her satırda aynı olanlar bir kez
@@ -635,11 +634,10 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   **RS PMS'e alınmayan rezervasyonlar** (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) de okunur ve yalnız ham
   kaydı gece satırlarıyla yazılır: parti en yeniden en eskiye ilerler, Fidelio bunlar için yeniden okunmaz. Rezervasyon listesine,
   geceye, müsaitliğe, istatistiğe girmez; partinin sonucunda `raw_only` sayılır. Ham kayıt misafirin Fidelio profil numarasını da
-  tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
+  tutar (`profile_legacy_id`). Ölçüm (1000 geçmiş
   rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
   SQLite ~0,4 sn.
-  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
-  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Deneme partisi iz bırakmaz.
 - **Fidelio birleştirmesi (MERGEDTO_PROFILE_ID → `merged_into_id`):** sonraki okumada boşalır ya da değişirse bağ kaldırılır / yeni hedefe
   geçer, profil özetleri ayrılır. Yalnız kaynağı kesin bağda: önceki ham kayıttaki MERGEDTO bugünkü bağın hedefidir ve birleştirme RS PMS'te
   yapılmamıştır (`merged_at` ham kayıttaki MERGETIME'a eşit ya da boş, değişiklik kaydında RS PMS birleştirmesi yok). Ötekine dokunulmaz;

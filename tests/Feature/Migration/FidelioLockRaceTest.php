@@ -8,7 +8,6 @@ use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Profiles\Models\Profile;
-use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -227,51 +226,6 @@ class FidelioLockRaceTest extends TestCase
             @unlink($file);
             $this->assertSame('ok', $result, $label.': ekran ikinci satırı alabilmeli (aynı kilit sırası)');
         }
-    }
-
-    /**
-     * Anonimleştirme sürerken gelen her aktarım adımı kilidi bekler, sonra anonimliği görür: ne profile, ne alt kayda, ne ham kayda yazar.
-     * Profil önce belgesiyle aktarılır (iz var: korumalı "izsiz profil" yoluna düşmez).
-     */
-    public function test_no_import_step_refills_a_profile_anonymized_meanwhile(): void
-    {
-        $importer = fn () => app(FidelioImporter::class);
-        $full = ['PERSONAL_DOC_TYPE' => 'PAS', 'PERSONAL_DOC_NUMBER' => 'U1234567', 'TELEPHONE' => '05330000001', 'HOBBYNOTE' => 'KAYA AYSE tenis'];
-        $steps = [
-            // Ham kayıt özelliğinden önce aktarılmış profil: ham satır yok, denetim kilitten önce olsaydı yeni satır eklenip kalırdı
-            'profiles (ham kaydı yok)' => fn ($id) => $importer()->importFrom('profiles', $this->property, [$this->profileRow($full + ['PROFILE_ID' => $id])], 'test'),
-            'profiles' => fn ($id) => $importer()->importFrom('profiles', $this->property, [$this->profileRow($full + ['PROFILE_ID' => $id])], 'test'),
-            'identities' => fn ($id) => $importer()->importFrom('identities', $this->property, [['PROFILE_ID' => $id, 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'TC']], 'test'),
-            'links' => fn ($id) => $importer()->importFrom('links', $this->property, [['PROFILE_ID' => $id, 'LINKED_PROFILE_ID' => '1900', 'LINK_TYPE' => 'SPOUSE']], 'test'),
-            'links (karşı taraf)' => fn ($id) => $importer()->importFrom('links', $this->property, [['PROFILE_ID' => '1900', 'LINKED_PROFILE_ID' => $id, 'LINK_TYPE' => 'SPOUSE']], 'test'),
-            'cards' => fn ($id) => $importer()->importFrom('cards', $this->property, [['PROFILE_ID' => $id, 'CARDVALUE' => 'VAT-1', 'CARDROLE' => 3, 'SHORTDESC' => 'VAT']], 'test'),
-            'reservations' => fn ($id) => $importer()->importFrom('reservations', $this->property,
-                $this->rows('971', '2026-12-05', '2026-12-06', ['PROFILE_ID' => $id, 'BOOKER' => 'KAYA AYSE', 'HOBBYNOTE' => 'KAYA AYSE']), 'test', ['from' => '2026-11-01']),
-        ];
-        $importer()->importFrom('profiles', $this->property, [$this->profileRow(['PROFILE_ID' => '1900'])], 'test');
-        $n = 1500;
-        foreach ($steps as $label => $step) {
-            $legacy = (string) ++$n;
-            $importer()->importFrom('profiles', $this->property, [$this->profileRow(['PROFILE_ID' => $legacy, 'NATION' => ''] + $full)], 'test');
-            $profile = Profile::query()->where('legacy_id', $legacy)->firstOrFail();
-            $this->assertTrue(DB::table('pms_legacy_raw_records')->where('legacy_id', $legacy)->exists());
-            if ($label === 'profiles (ham kaydı yok)') {
-                DB::table('pms_legacy_raw_records')->where('legacy_id', $legacy)->delete();
-            }
-
-            $staff = $this->whileStaffHolds(fn () => app(ProfileAnonymizer::class)->anonymize($profile, $this->user->id), fn () => $step($legacy));
-
-            $this->assertSame('ok', $staff, $label);
-            $row = DB::table('pms_profiles')->find($profile->id);
-            $this->assertSame(['Anonim', null, null, null], [$row->last_name, $row->first_name, $row->nationality_code, $row->tax_number], $label);
-            foreach (['pms_profile_identities', 'pms_profile_communications', 'pms_profile_addresses', 'pms_profile_memberships', 'pms_profile_relations'] as $table) {
-                $this->assertSame(0, DB::table($table)->where('profile_id', $profile->id)->count(), $label.' '.$table);
-            }
-            $this->assertSame(0, DB::table('pms_profile_relations')->where('related_profile_id', $profile->id)->count(), $label);
-            $this->assertFalse(DB::table('pms_legacy_raw_records')->where('legacy_id', $legacy)->exists(), $label.': ham kayıt');
-            $this->assertStringNotContainsString('AYSE', (string) DB::table('pms_legacy_extras')->whereIn('legacy_id', [$legacy, '971'])->pluck('data')->implode(' '), $label);
-        }
-        $this->assertSame([null], DB::table('pms_reservations')->where('legacy_id', '971')->pluck('booker_name')->all());
     }
 
     /**

@@ -129,9 +129,8 @@ echo '* * * * * www-data cd /var/www/rs-pms && php artisan schedule:run >> /dev/
 | Döviz kurları (`pms:fetch-exchange-rates`) | 09:05 ve 15:40 (İstanbul) |
 | Fidelio günlük toplamları ve kurları (`pms:fidelio-daily --scheduled`) | 02:00–05:59 arası 10 dakikada bir denenir, gecede bir kez okur (Lefkoşa; docs/06 §6.9) |
 | Veritabanı yedeği (`pms:backup`) | 04:15 (ekler ve taramalar da, `--files`) ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
-| KVKK anonimleştirme (`pms:anonymize-profiles`) | Her ayın 1'i 03:30 (saklama süresi girilmişse) |
 
-KVKK: otel kararıyla otomatik silme yoktur — saklama süresi (`privacy_retention_years`) varsayılan 0 olduğundan komut hiçbir profile dokunmaz; anonimleştirme profil ekranından, `profiles.anonymize` yetkisiyle elle yapılır.
+Misafir verisi silinmez (otel kararı): anonimleştirme düğmesi, komutu, aylık görevi ve saklama süresi ayarı yoktur.
 
 Gece kapanışı otomatik değildir; gece müdürü Miscellaneous → Night Audit'ten çalıştırır.
 
@@ -351,7 +350,7 @@ Canlıdan sonra her gün ve izleme cron'unda `pms:health` kullanılır.
 - [ ] Önbellek ortak: `CACHE_STORE=redis` ya da `database` (`array` olursa giriş sınırı, hesap kilidi ve API sınırı çalışmaz;
       Geçiş Merkezi → Ön koşullar "Ortak önbellek" ✓)
 - [ ] SMTP denendi (onay mektubu)
-- [ ] Rezervasyon seçenekleri, web kodları, KVKK saklama süresi, overbooking sınırları otelle girildi
+- [ ] Rezervasyon seçenekleri, web kodları, overbooking sınırları otelle girildi
 - [ ] Ekran ve klavye kabul testi (docs/13) otel bilgisayarlarında çalıştırıldı
 
 ## 15.9 CentOS Web Panel (CWP) üzerinde, `pms` hesabının altına kurulum
@@ -611,7 +610,7 @@ E2E_CSP_ENFORCE=0 npm run e2e    # CSP yalnız rapor kipinde (canlının bugünk
   ödeme; folyo yazdırma; çıkış; günübirlik çıkış (oda ücreti çıkışta yazılır); harcama hakkı alacaklı çıkış; Room Rack süzgeçleri (oda
   tipi, HK durumu, yalnız boş, dönem değişince süzgeç korunur); kat hizmeti durumu Dirty → Clean; Turndown listesi; kasa kapatma; gece
   kapanışı (amir onaylarıyla; SORU-31 uzatması dahil); kapanış rapor paketinin bütün raporları; Logo partisi indirme; kartta refakatçi
-  (çocuk, yaş); yeni profil; içerideki misafirin profilinde anonimleştirme reddi (KVKK); A/R hesabı ve ekstresi; kullanıcı listesi; genel
+  (çocuk, yaş); yeni profil; A/R hesabı ve ekstresi; kullanıcı listesi; genel
   ayarların bütün sekmeleri ve gece kapanışı sekmesinin değiştirilmeden kaydı.
 - **Her sayfada denetlenen:** belge yanıtı 200 (ya da yönlendirme), hiçbir istek 5xx değil, tarayıcı konsolunda hata ve sayfa
   (JavaScript) hatası yok, ekranda hata iletisi yok. CSP: herhangi bir konsol iletisinde "Content Security Policy" geçerse (uygulama

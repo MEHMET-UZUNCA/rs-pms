@@ -21,6 +21,13 @@
     geliş / çıkış değişince ekranda yenilenir (kayıttaki çakışma kuralı: iptal olmayan gece, aynı paylaşım grubu hariç, çıkış günü boş).
   - Kart → Profiller ipucundaki "kimlik no profilde şifreli tutulur" cümlesi çıkarıldı (EN + TR); veri düz tutuluyor.
   Belge: docs/07. Test: `ReservationScreenFixesTest`. (M.U)
+- **Misafir verisi silinmez (otel kararı):** anonimleştirme kaldırıldı: profil kartındaki düğme, adres, `pms:anonymize-profiles` komutu, aylık
+  görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
+  yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
+  Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
+- **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan
+  profil Fidelio'daki açılış tarihini taşıdığından aktarımın ertesi gecesi eski misafirlerin hepsi pasife düşüp aramada gizlenirdi.
+  Test: `RoutingAndCheckoutTest`. (M.U)
 - **Çocuk yaş kategorisinde "Free of charge" uygulanır:** işaret hiçbir yerde okunmuyordu. Açık kategorideki çocuk kişi sayısına girer,
   fiyat satırında tutarı olsa da ücretlenmez (yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu, Web API; no-show esası gece tutarıdır).
   Fiyat satırında o kategoriye tutar varsa "ücretsiz kategori, uygulanmaz" ipucu. Aktarılan (Fidelio) gece tutarları değişmez.

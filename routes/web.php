@@ -225,7 +225,6 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');
-            Route::post('/{profile}/anonymize', [ProfileController::class, 'anonymize'])->whereNumber('profile')->middleware('permission:profiles.anonymize')->name('anonymize');
             // Profil ekleri (Suite8 Preferences, Links, Membership, Negotiated Rates, Marketing)
             Route::get('/search', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'lookup'])->name('lookup');
             Route::post('/{profile}/extras/{kind}', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'store'])->whereNumber('profile')

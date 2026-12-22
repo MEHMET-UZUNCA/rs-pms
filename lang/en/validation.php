@@ -370,7 +370,6 @@ return [
         'price' => 'Price',
         'prices' => 'Prices',
         'priority' => 'Priority',
-        'privacy_retention_years' => 'Keep guest data for (years)',
         'profile_id' => 'Profile',
         'profiles' => 'Profiles',
         'profiles.*' => 'Profile',

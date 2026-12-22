@@ -1,4 +1,4 @@
-// Profil (yeni profil, içerideki misafirde anonimleştirme reddi), A/R hesabı ve ekstresi, kullanıcı listesi, genel ayarlar.
+// Profil (yeni profil), A/R hesabı ve ekstresi, kullanıcı listesi, genel ayarlar.
 const path = (t, url) => url.replace(t.base, '');
 export default {
     async 'yeni profil'(t) {
@@ -12,16 +12,6 @@ export default {
         t.assert(await row.count() === 1, 'yeni profil listede yok');
         await t.goto(path(t, await row.first().getAttribute('data-url-edit')));
         t.assert(await p.inputValue('#last_name') === 'Profilci', 'profil kartı açılmadı');
-    },
-    async 'anonimleştirme reddi (içerideki misafir)'(t) {
-        const p = t.page;
-        await t.goto('/profiles?type=individual&q=Yılmaz');
-        const row = p.locator('tr[data-id]', { hasText: 'Yılmaz' });
-        t.assert(await row.count() >= 1, 'içerideki misafirin (1102) profili listede yok');
-        await t.goto(path(t, await row.first().getAttribute('data-url-edit')));
-        await t.clickNav('button[form=anonymize-form]', { allowError: true });   // onay penceresi kabul edilir
-        await t.see('current or future reservation', '.flash-error');
-        t.assert(await p.inputValue('#last_name') !== 'Anonim', 'içerideki misafir anonimleştirildi');
     },
     async 'A/R hesabı ve ekstre'(t) {
         const p = t.page;

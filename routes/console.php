@@ -17,9 +17,6 @@ Artisan::command('inspire', function () {
 Schedule::command('pms:fetch-exchange-rates')->dailyAt('09:05')->timezone('Europe/Istanbul')->withoutOverlapping(30);
 Schedule::command('pms:fetch-exchange-rates')->dailyAt('15:40')->timezone('Europe/Istanbul')->withoutOverlapping(30);
 
-// KVKK: saklama süresi dolan misafir profilleri (Rezervasyon seçeneklerinde süre girilmişse) her ayın 1'inde gece anonimleştirilir
-Schedule::command('pms:anonymize-profiles')->monthlyOn(1, '03:30')->timezone('Asia/Nicosia')->withoutOverlapping(120);
-
 // Veritabanı yedeği: her gece 04:15 (gece kapanışından sonra; ekler ve taramalar da, --files) ve gün içinde 4 saatte bir (docs/15-sunucu-kurulum.md)
 Schedule::command('pms:backup --files')->dailyAt('04:15')->timezone('Asia/Nicosia')->withoutOverlapping(120);
 Schedule::command('pms:backup')->cron('0 8,12,16,20 * * *')->timezone('Asia/Nicosia')->withoutOverlapping(60);
@@ -35,7 +32,7 @@ Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => Heartbeat::beat('scheduler', 0))->everyMinute()->name('heartbeat-scheduler');
 Schedule::job(new QueueHeartbeat)->everyFiveMinutes()->name('heartbeat-queue');
 
-// Genel ayarlar: eski günlükleri sil, uzun süredir gelmeyen misafiri pasif yap (Fidelio)
+// Genel ayarlar: eski kayıt günlüklerini sil (Fidelio); misafir profiline dokunmaz
 Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Nicosia')->withoutOverlapping(60);
 
 // Simphony IFC8 log klasörü (Ayarlar → Simphony, kaynak "IFC8 log"): her dakika başlar, dakika boyunca 10 saniyede bir okur. Kaynak doğrudansa hemen çıkar.

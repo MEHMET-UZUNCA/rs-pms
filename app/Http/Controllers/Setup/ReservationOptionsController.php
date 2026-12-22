@@ -36,14 +36,12 @@ class ReservationOptionsController extends Controller
             'inspection_checklist' => ['nullable', Rule::in(ReservationOptions::INSPECTION_CHECKLIST)],
             'web_reservation_type' => ['nullable', 'string', 'max:10'], 'web_market' => ['nullable', 'string', 'max:10'], 'web_source' => ['nullable', 'string', 'max:10'],
             'web_status' => ['nullable', Rule::in(['confirmed', 'tentative'])],
-            'privacy_retention_years' => ['nullable', 'integer', 'between:0,30'],
             'deposit_applied_code' => ['nullable', 'string', Rule::exists('pms_transaction_codes', 'code')->where('property_id', app(Property::class)->id)
                 ->whereIn('type', ['payment', 'deposit'])->whereNull('deleted_at')],
         ]);
         $data['web_status'] ??= 'confirmed';
         $data['inspection_checklist'] ??= ReservationOptions::get(app(Property::class)->id)['inspection_checklist'];
         $data['deposit_applied_code'] ??= \App\Domain\Reservations\Services\ReservationOptionsService::DEPOSIT_APPLIED_CODE;
-        $data['privacy_retention_years'] = (int) ($data['privacy_retention_years'] ?? 0);
         foreach (['queue_rooms', 'meal_plan', 'day_use_same_day_arrival'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
