@@ -279,7 +279,7 @@ class FidelioImporter
         };
 
         $rows = is_array($rows) ? $rows : iterator_to_array($rows, false);
-        $this->folioless = [];
+        $this->folioless = $this->lockedProfiles = [];
         $this->sliced = true;
         try {
             if ($entity === 'reservations') {
@@ -295,11 +295,21 @@ class FidelioImporter
             return $result;
         } finally {
             $this->sliced = false;
+            $this->lockedProfiles = [];
+            $this->childTables = self::PROFILE_CHILDREN;
         }
     }
 
     /** Dilim (importFrom) içinde mi: seri numarası ve folyo açma dilim işleminin dışında yapılır. */
     private bool $sliced = false;
+
+    private const PROFILE_CHILDREN = ['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_legacy_child_marks'];
+
+    /** @var list<string> adımın denetlediği alt tablolar: profille birlikte bunlar kilitlenir (ötekine sorgu harcanmaz) */
+    private array $childTables = self::PROFILE_CHILDREN;
+
+    /** @var array<int, bool> bu dilimde kilitlenmiş profiller (true: alt kayıtlarıyla); kilit dilim bitene dek sürer, yeniden sorulmaz */
+    private array $lockedProfiles = [];
 
     /** @var list<int> dilimde içeride olup ilk penceresi (folyosu) olmayan rezervasyonlar */
     private array $folioless = [];
@@ -326,6 +336,13 @@ class FidelioImporter
             }
 
             return array_map('strval', array_keys($out));
+        };
+        $this->childTables = match ($entity) {
+            'identities' => ['pms_profile_identities', 'pms_legacy_child_marks'],
+            'cards' => ['pms_profile_memberships', 'pms_legacy_child_marks'],
+            'links' => ['pms_profile_relations', 'pms_legacy_child_marks'],
+            'stats', 'late_stays' => [],
+            default => self::PROFILE_CHILDREN,
         };
         switch ($entity) {
             case 'profiles':
@@ -393,27 +410,22 @@ class FidelioImporter
             $this->profiles += DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
                 ->whereIn('legacy_id', $part)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         }
-        $children = [];
-        foreach ($full ?? [] as $l) {
-            foreach ([$this->profiles[$l] ?? null, $this->current($l)] as $id) {
-                $children[$id ?? 0] = true;
-            }
-        }
         $locked = [];
         for ($round = 0; $round < 3; $round++) {   // kilit beklenirken birleştirildiyse yeni kalan profil de
-            $ids = [];
-            foreach ($legacy as $l) {
-                array_push($ids, $this->profiles[$l] ?? 0, $this->current($l) ?? 0);
-            }
-            $ids = array_diff(array_unique(array_filter($ids)), $locked);
+            $chain = $this->chains($legacy);
+            $ids = array_diff(array_unique(array_merge([], ...array_values($chain))), $locked);
             if (! $ids) {
                 return;
             }
             sort($ids);
+            $children = array_flip(array_merge([], ...array_values(array_intersect_key($chain, array_flip($full ?? [])))));
             foreach ($ids as $id) {
                 $row = DB::table('pms_profiles')->where('id', $id);
                 $full === null ? $row->sharedLock()->value('id') : $row->lockForUpdate()->value('id');
                 $locked[] = $id;
+                if ($full !== null) {
+                    $this->lockedProfiles[$id] ??= false;
+                }
             }
             foreach ($ids as $id) {
                 if (isset($children[$id])) {
@@ -421,6 +433,31 @@ class FidelioImporter
                 }
             }
         }
+    }
+
+    /**
+     * Fidelio kimliği → [RS PMS profili, birleştirildiği profiller …] (RS PMS'te olmayan yer almaz).
+     *
+     * @param  list<string>  $legacy
+     * @return array<string, list<int>>
+     */
+    private function chains(array $legacy): array
+    {
+        $chain = [];
+        foreach ($legacy as $l) {
+            if (isset($this->profiles[$l])) {
+                $chain[$l] = [$this->profiles[$l]];
+            }
+        }
+        for ($i = 0, $open = $chain; $open && $i < 10; $i++) {
+            $next = DB::table('pms_profiles')->whereIn('id', array_unique(array_map(fn (array $ids) => end($ids), $open)))->whereNotNull('merged_into_id')->pluck('merged_into_id', 'id')->all();
+            $open = array_filter($open, fn ($ids) => isset($next[end($ids)]));
+            foreach ($open as $l => $ids) {
+                $open[$l] = $chain[$l] = [...$ids, (int) $next[end($ids)]];
+            }
+        }
+
+        return $chain;
     }
 
     /**
@@ -693,15 +730,23 @@ class FidelioImporter
     }
 
     /**
-     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → kart → bağ → iz sırası; ekrandan kayıt da profil satırını önce
-     * kilitler). Kilit dilim işleminin sonuna dek sürer.
+     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → iz sırası; kart ve bağ kendi adımlarında; ekrandan kayıt da profil
+     * satırını önce kilitler). Kilit dilim işleminin sonuna dek sürer.
      * Denetim (elle değişiklik, iz) bu kilitten sonra okunur: arada personelin kaydettiği değişiklik görülür, ezilmez (inceleme A2).
      */
     private function lockProfile(int $id): void
     {
-        DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
-        foreach (['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_profile_memberships', 'pms_profile_relations', 'pms_legacy_child_marks'] as $table) {
+        if ($this->lockedProfiles[$id] ?? false) {
+            return;
+        }
+        if (! isset($this->lockedProfiles[$id])) {
+            DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
+        }
+        foreach ($this->childTables as $table) {
             DB::table($table)->where('profile_id', $id)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+        if ($this->sliced) {
+            $this->lockedProfiles[$id] = true;
         }
     }
 
@@ -1586,7 +1631,7 @@ class FidelioImporter
     private function lockCurrent(string $legacy): ?int
     {
         $id = $this->current($legacy);
-        if ($id !== null) {
+        if ($id !== null && ! isset($this->lockedProfiles[$id])) {
             DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
             if (($now = $this->current($legacy)) !== $id) {   // kilit beklenirken birleştirildi
                 DB::table('pms_profiles')->where('id', $id = $now)->lockForUpdate()->value('id');

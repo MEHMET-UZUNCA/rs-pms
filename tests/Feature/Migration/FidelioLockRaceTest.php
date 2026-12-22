@@ -238,6 +238,8 @@ class FidelioLockRaceTest extends TestCase
         $importer = fn () => app(FidelioImporter::class);
         $full = ['PERSONAL_DOC_TYPE' => 'PAS', 'PERSONAL_DOC_NUMBER' => 'U1234567', 'TELEPHONE' => '05330000001', 'HOBBYNOTE' => 'KAYA AYSE tenis'];
         $steps = [
+            // Ham kayıt özelliğinden önce aktarılmış profil: ham satır yok, denetim kilitten önce olsaydı yeni satır eklenip kalırdı
+            'profiles (ham kaydı yok)' => fn ($id) => $importer()->importFrom('profiles', $this->property, [$this->profileRow($full + ['PROFILE_ID' => $id])], 'test'),
             'profiles' => fn ($id) => $importer()->importFrom('profiles', $this->property, [$this->profileRow($full + ['PROFILE_ID' => $id])], 'test'),
             'identities' => fn ($id) => $importer()->importFrom('identities', $this->property, [['PROFILE_ID' => $id, 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'TC']], 'test'),
             'links' => fn ($id) => $importer()->importFrom('links', $this->property, [['PROFILE_ID' => $id, 'LINKED_PROFILE_ID' => '1900', 'LINK_TYPE' => 'SPOUSE']], 'test'),
@@ -253,6 +255,9 @@ class FidelioLockRaceTest extends TestCase
             $importer()->importFrom('profiles', $this->property, [$this->profileRow(['PROFILE_ID' => $legacy, 'NATION' => ''] + $full)], 'test');
             $profile = Profile::query()->where('legacy_id', $legacy)->firstOrFail();
             $this->assertTrue(DB::table('pms_legacy_raw_records')->where('legacy_id', $legacy)->exists());
+            if ($label === 'profiles (ham kaydı yok)') {
+                DB::table('pms_legacy_raw_records')->where('legacy_id', $legacy)->delete();
+            }
 
             $staff = $this->whileStaffHolds(fn () => app(ProfileAnonymizer::class)->anonymize($profile, $this->user->id), fn () => $step($legacy));
 

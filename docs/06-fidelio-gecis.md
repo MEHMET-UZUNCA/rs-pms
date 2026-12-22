@@ -305,7 +305,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   Profil dilimleri (profil, kimlik bildirimi, bağ, kart, özet) ilgili profilleri id sırasıyla kilitler; profil birleştirme ve
   anonimleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
   anonim profile alan, belge, bağ, kart ve ham kayıt yazılmaz.
-  Her kayıtta denetim kilitten sonra, yazma denetimden sonradır (profilde profil → adres → iletişim → belge → kart → bağ → iz): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
+  Her kayıtta denetim kilitten sonra, yazma denetimden sonradır (profilde profil → adres → iletişim → belge → iz; kart ve bağ kendi adımlarında): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
   okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
   iptal ya da kaydettiği adres ezilmez. Canlı eşitlemenin giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da işlemin
   içinde kilitle yeniden bakar; bu arada elle değişmişse geri alınır, "elle korundu" yazılır. Kilit bekleme / kilitlenme (1205 / 1213)
