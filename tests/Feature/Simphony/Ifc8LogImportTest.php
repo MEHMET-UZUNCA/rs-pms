@@ -4,6 +4,7 @@ namespace Tests\Feature\Simphony;
 
 use App\Domain\Pos\Simphony\Ifc8LogImporter;
 use App\Domain\Pos\Simphony\Ifc8LogReader;
+use App\Domain\Pos\Simphony\MessageHandler;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -173,6 +174,47 @@ class Ifc8LogImportTest extends DomainTestCase
         $this->assertSame($before + 600, (float) $res->folios()->sum('balance'));
         $this->assertNull(DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
         $this->assertSame(0, $this->import()['posted']);   // bir kez
+        $this->assertSame(2, DB::table('pms_postings')->where('source', 'simphony')->count());
+    }
+
+    /**
+     * Denetim 7: çek satırı yazıldıktan sonra folyoya yazma yarıda kalırsa (veritabanı hatası, süreç düştü) sonraki okuma onu "çift" sayıp
+     * atlamaz: satır "bekliyor" kalır ve yeniden yazılır; yeniden yazma da yarıda kalırsa bekleyen olarak kalır.
+     */
+    public function test_check_whose_folio_posting_did_not_happen_is_retried_not_treated_as_duplicate(): void
+    {
+        DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->update(['log_post_to_folio' => true]);
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $before = (float) $res->folios()->sum('balance');
+        $this->write(self::roomCharge().self::TICK);
+        $fail = function () {
+            $this->partialMock(MessageHandler::class, fn ($m) => $m->shouldReceive('postFromLog')->andThrow(new \RuntimeException('bağlantı koptu')));
+        };
+
+        $fail();
+        try {
+            $this->import();
+        } catch (\RuntimeException) {
+            // eski davranış: hata dışarı çıkar, okuma durumu yazılmaz
+        }
+        $this->assertSame(Ifc8LogImporter::PENDING, DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
+        $this->assertSame($before, (float) $res->folios()->sum('balance'));
+
+        // Yeniden yazma da düşerse: bekleyen kalır (nedeni silinip kaybolmaz)
+        $fail();
+        try {
+            $this->import();
+        } catch (\RuntimeException) {
+        }
+        $this->assertSame(Ifc8LogImporter::PENDING, DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
+
+        $this->app->forgetInstance(MessageHandler::class);
+        DB::table('pms_settings')->where('key', Ifc8LogImporter::STATE)->delete();   // aynı log yeniden okunur: satır "çift", folyo yine yazılır
+        $this->assertSame(1, $this->import()['posted']);
+        $this->assertSame($before + 600, (float) $res->folios()->sum('balance'));
+        $this->assertNull(DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
+        $this->assertSame(0, $this->import()['posted']);
+        $this->assertSame(1, DB::table('pms_pos_postings')->where('check_number', '3013')->count());
         $this->assertSame(2, DB::table('pms_postings')->where('source', 'simphony')->count());
     }
 

@@ -433,7 +433,8 @@ class MessageHandler
                     return $note($reservation ? 'no_open_folio' : 'room_not_found');
                 }
                 DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
-                    DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id]);
+                    // neden (bekliyor / kapanışta tutuldu) folyo kaydıyla aynı işlemde silinir (denetim 7)
+                    DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'reject_reason' => null]);
                     $posted = [];
                     foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                         $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
@@ -450,7 +451,7 @@ class MessageHandler
                 return $note('no_tender_mapping');
             }
             DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
-                DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id]);
+                DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id, 'reject_reason' => null]);
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
                 }

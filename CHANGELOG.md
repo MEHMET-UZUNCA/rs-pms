@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Denetim 7: IFC8 çekinin folyoya yazılması yarıda kalırsa yeniden denenir:** çek satırı folyo kaydından önce yazılıyordu. Yazma
+  yarıda kalınca (veritabanı hatası, süreç düştü) sonraki okuma satırı "çift" sayıp atlıyordu ve çek folyoya hiç yazılmıyordu. Kapanışta
+  tutulan çekin yeniden yazılmasında da neden önce siliniyordu. Artık çek satırı isteğiyle birlikte "bekliyor" (`not_posted:pending`) yazılır.
+  Bu işaret folyo kaydıyla aynı işlemde silinir. Bekleyen ve kapanışta tutulan çekler her okumada yeniden yazılır; idempotency anahtarı iki
+  kez yazmayı engeller. Beklenmeyen hata raporlanır, okumayı durdurmaz. Belge: docs/04 §4.7. Test: `Ifc8LogImportTest`.
 - **Denetim 9: saat dilimi çevirmesi kesim anıyla, bakım modunda ve kaldığı yerden:** `pms:timezone-shift` bütün satırları eski (UTC) sayıyordu;
   yeni kod canlıda çalışmışsa otel saatiyle yazılmış satırları da kaydırırdı, yarıda kalınca yeniden çalıştırma çevrilmiş satırları ikinci
   kez kaydırırdı. Artık kesim anı (`--before`, otel saati; ya da eski koddan geçen güncellemenin göç adımında kaydedilen

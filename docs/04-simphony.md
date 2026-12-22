@@ -312,6 +312,9 @@ kapanış `\par }` satırını yeniden yazar; bu yüzden son log satırı bir so
 **Folyoya da yaz** kapalıyken yalnız satış kaydı tutulur (Fidelio zaten yazıyor). Açılırsa kabul edilen oda hesapları odadaki misafirin
 1. folyosuna (birden çok misafir varsa Fidelio'nun cevapladığı soyada göre), diğer ödemeler ödeme tipinin hesabına doğrudan bağlantıdaki
 eşlemelerle yazılır; yazılamazsa kayıt kabul kalır, nedeni `not_posted:…` olarak görünür.
+Çek satırı isteğiyle birlikte **bekliyor** (`not_posted:pending`) yazılır. Bu işaret folyo kaydıyla aynı işlemde silinir (denetim 7).
+Yazma yarıda kalırsa (veritabanı hatası, süreç düştü) satır bekleyen kalır ve sonraki okumada yeniden yazılır. Aynı log yeniden okunduğunda
+"çift" sayılıp atlanmaz. Hata raporlanır, okuma durmaz. Ayarlar → Simphony'deki son kayıtlarda nedeniyle görünür.
 Gece kapanışı sürerken gelen çek (`not_posted:night_audit_running`, HATA-106) isteğiyle saklanır ve kapanış bittikten sonraki ilk okumada
 kendiliğinden folyoya yazılır (aynı idempotency anahtarı: iki kez yazılmaz; Suite8 IFC'nin NE'den sonra bekleyen kayıtları göndermesi gibi). Bekleme
 folyo kapısıyla aynı kurala bağlıdır (HATA-128): yalnız otelin şimdiki iş gününü kapatan kapanış bekletir; iş günü ilerledikten sonra kesilen
