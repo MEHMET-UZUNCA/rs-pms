@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio alt sayfası NULL'a dayanıklı** (yeniden inceleme, subPageSql): tek profilin bağları / kartları sayfalanırken Oracle boş metni
+  NULL saydığından `k > ''` satır vermiyordu. Sıra `NVL(TO_CHAR(k), CHR(1))` ile, sayfa ROWNUM aralığıyla (10.2) alınır; boş ya da eş
+  anahtarlı satır kaybolmaz. (M.U)
 - **Fidelio "En yeniden başla" gerçekten en yeniden başlar** (yeniden inceleme): elle verilmiş başlangıç kimliği / tarihi de silinir,
   en büyük kimlik yeniden okunur. (M.U)
 - **Fidelio: profil ve rezervasyon geçişi aynı istatistik kesimini kullanır** (yeniden inceleme Y8): rezervasyon partileri, içerideki

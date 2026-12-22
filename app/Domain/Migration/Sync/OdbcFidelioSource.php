@@ -213,7 +213,7 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
-    /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (keyset, yalnız o kimliğin satırları) */
+    /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (NULL'a dayanıklı sıra, ROWNUM aralığı) */
     public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE']];
 
     /** Sayfa büyüklüğü (tek kimliğin alt satırları) */
@@ -244,12 +244,15 @@ class OdbcFidelioSource implements FidelioSource
                 throw $e;
             }
             $out = [];
-            $after = null;
+            $offset = 0;
             do {
-                $page = $this->rows($this->subPageSql($entity, $ids[0], $after));
+                $page = array_map(function ($r) {
+                    unset($r['PAGE_RN']);
+
+                    return $r;
+                }, $this->rows($this->subPageSql($entity, $ids[0], $offset)));
                 array_push($out, ...$page);
-                $last = end($page);
-                $after = $last ? array_map(fn ($k) => (string) ($last[$k] ?? ''), self::PAGE_KEYS[$entity]) : null;
+                $offset += count($page);
             } while (count($page) === self::SUB_PAGE);
 
             return $out;
@@ -257,29 +260,20 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /** Tek kimliğin alt satırlarından bir sayfa: yalnız o kimlik süzülür, ORDER BY yalnız onun satırlarında. */
-    public function subPageSql(string $entity, string $id, ?array $after): string
+    public function subPageSql(string $entity, string $id, int $offset): string
     {
         [$view, , , $idColumn] = $this->view($entity);
         $keys = self::PAGE_KEYS[$entity] ?? throw new RuntimeException('Sayfalanamaz: '.$entity);
         if (! ctype_digit($id)) {
             throw new RuntimeException('Geçersiz kimlik: '.$id);
         }
-        $q = fn (string $v) => "'".str_replace("'", "''", $v)."'";
-        $cond = '';
-        if ($after !== null) {   // (k1, k2) > (a1, a2) keyset
-            $parts = [];
-            foreach ($keys as $i => $k) {
-                $eq = [];
-                for ($j = 0; $j < $i; $j++) {
-                    $eq[] = $keys[$j].' = '.$q((string) $after[$j]);
-                }
-                $parts[] = '('.implode(' AND ', array_merge($eq, [$k.' > '.$q((string) $after[$i])])).')';
-            }
-            $cond = ' AND ('.implode(' OR ', $parts).')';
-        }
+        // Oracle boş metni NULL sayar: anahtar karşılaştırması (k > '') satır vermezdi. Sıra NULL'a dayanıklı ifadeyle, sayfa ROWNUM
+        // aralığıyla (10.2: iç içe ROWNUM; OFFSET yok); eş anahtarlı satırlar da sayfa sınırında kaybolmaz.
+        $order = implode(', ', array_map(fn ($k) => 'NVL(TO_CHAR('.$k.'), CHR(1))', $keys));
+        $hi = $offset + self::SUB_PAGE;
 
-        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'.$cond.' ORDER BY '.implode(', ', $keys).')'
-            .' WHERE ROWNUM <= '.self::SUB_PAGE;
+        return 'SELECT * FROM (SELECT T.*, ROWNUM AS PAGE_RN FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'
+            .' ORDER BY '.$order.') T WHERE ROWNUM <= '.$hi.') WHERE PAGE_RN > '.$offset;
     }
 
     /** Tek kimliğin view sırasındaki ilk satırı (kimlik bildiriminde en son geliş). */

@@ -9,6 +9,7 @@ use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
+use App\Domain\Migration\Sync\RowCapException;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileMergeService;
@@ -239,11 +240,10 @@ class FidelioReviewFixesTest extends DomainTestCase
                 preg_match('/PROFILE_ID IN \(([\d, ]+)\)/', $sql, $m);
                 $ids = array_map('trim', explode(',', $m[1]));
                 $rows = array_values(array_filter($this->data, fn ($r) => in_array($r['PROFILE_ID'], $ids, true)));
-                if (preg_match("/LINKED_PROFILE_ID > '(\d+)'/", $sql, $a)) {
-                    $rows = array_values(array_filter($rows, fn ($r) => (int) $r['LINKED_PROFILE_ID'] > (int) $a[1]));
-                }
-                if (str_contains($sql, 'ORDER BY LINKED_PROFILE_ID')) {
-                    usort($rows, fn ($x, $y) => (int) $x['LINKED_PROFILE_ID'] <=> (int) $y['LINKED_PROFILE_ID']);
+                if (preg_match('/PAGE_RN > (\d+)/', $sql, $lo) && preg_match('/ROWNUM <= (\d+)/', $sql, $hi)) {   // tek profil sayfası
+                    usort($rows, fn ($x, $y) => strcmp((string) $x['LINKED_PROFILE_ID'], (string) $y['LINKED_PROFILE_ID']));
+
+                    return array_slice($rows, (int) $lo[1], (int) $hi[1] - (int) $lo[1]);
                 }
                 preg_match('/ROWNUM <= (\d+)$/', $sql, $c);
 
@@ -254,7 +254,7 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertCount(450 + 90, $got);
         $this->assertSame(450, count(array_filter($got, fn ($r) => $r['PROFILE_ID'] === '5')));
         $this->assertCount(450 + 90, array_unique(array_map(fn ($r) => $r['PROFILE_ID'].'-'.$r['LINKED_PROFILE_ID'], $got)));
-        $this->assertSame(3, count(array_filter($odbc->sql, fn ($q) => str_contains($q, 'ORDER BY LINKED_PROFILE_ID'))));   // 200 + 200 + 50
+        $this->assertSame(3, count(array_filter($odbc->sql, fn ($q) => str_contains($q, 'PAGE_RN'))));   // 200 + 200 + 50
     }
 
     /** 3: personelin telefon, e-posta, adres, belge, üyelik ve bağ değişiklikleri (silme dahil) yeniden aktarımda korunur. */
@@ -898,5 +898,59 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertNull($sync->cursor($this->property, 'profiles')->start_id);
         $c = $sync->runBatch($this->property, 'profiles');
         $this->assertSame(['5040', '5031'], [$c->start_id, $c->last_id]);   // en yeni kayıttan
+    }
+
+    /** Alt sayfa NULL'a dayanıklı: Oracle boş metni NULL sayar; NULL değerli (ve eş anahtarlı) satırlar sayfa sınırında kaybolmaz. */
+    public function test_sub_page_survives_null_keys(): void
+    {
+        $cards = [];
+        foreach (range(1, 230) as $n) {   // 200'lük sayfa sınırı NULL değerli, eş anahtarlı satırların ortasına düşer
+            $cards[] = ['PROFILE_ID' => '5', 'CARDROLE' => '1', 'CARDVALUE' => $n <= 20 ? sprintf('C%04d', $n) : null, 'N' => $n];
+        }
+        foreach (range(1, 30) as $n) {
+            $cards[] = ['PROFILE_ID' => '5', 'CARDROLE' => '2', 'CARDVALUE' => sprintf('D%04d', $n), 'N' => 300 + $n];
+        }
+        $odbc = new class(['schema' => 'V8LIVE'], $cards) extends OdbcFidelioSource
+        {
+            /** @var list<string> */
+            public array $sql = [];
+
+            public function __construct(array $config, private readonly array $data)
+            {
+                parent::__construct($config);
+            }
+
+            protected function capped(string $sql): array
+            {
+                throw new RowCapException('tavan');   // tek profil: sayfalanır
+            }
+
+            /** Oracle anlamı: NVL(TO_CHAR(k), CHR(1)) ile sıralama (NULL ve '' aynı), ROWNUM aralığı; eski biçim: NULL ile karşılaştırma boş */
+            protected function rows(string $sql): array
+            {
+                OdbcFidelioSource::assertBounded($sql);
+                $this->sql[] = $sql;
+                if (count($this->sql) > 10) {
+                    throw new \RuntimeException('sayfa döngüsü');
+                }
+                $e = fn ($v) => $v === null || $v === '' ? "\x01" : (string) $v;
+                $rows = $this->data;
+                usort($rows, fn ($a, $b) => [$e($a['CARDROLE']), $e($a['CARDVALUE']), $a['N']] <=> [$e($b['CARDROLE']), $e($b['CARDVALUE']), $b['N']]);
+                if (preg_match('/PAGE_RN > (\d+)/', $sql, $lo) && preg_match('/ROWNUM <= (\d+)/', $sql, $hi)) {
+                    return array_map(fn ($r) => $r + ['PAGE_RN' => 0], array_slice($rows, (int) $lo[1], (int) $hi[1] - (int) $lo[1]));
+                }
+                if (preg_match("/CARDVALUE > '([^']*)'/", $sql, $m)) {   // eski keyset: NULL / '' karşılaştırması satır vermez
+                    $rows = $m[1] === '' ? [] : array_values(array_filter($rows, fn ($r) => $r['CARDVALUE'] !== null && $r['CARDVALUE'] > $m[1]));
+                }
+
+                return array_slice($rows, 0, OdbcFidelioSource::SUB_PAGE);
+            }
+        };
+        $got = iterator_to_array($odbc->rowsByIds('cards', ['5']), false);
+        $this->assertCount(260, $got, 'NULL değerli satırlardan sonra sayfa kaybolmamalı');
+        $this->assertCount(260, array_unique(array_column($got, 'N')));
+        $this->assertArrayNotHasKey('PAGE_RN', $got[0]);
+        $this->assertStringContainsString('ORDER BY NVL(TO_CHAR(CARDROLE), CHR(1)), NVL(TO_CHAR(CARDVALUE), CHR(1))', $odbc->sql[0]);
+        $this->assertStringContainsString('PAGE_RN > 200', $odbc->sql[1]);
     }
 }
