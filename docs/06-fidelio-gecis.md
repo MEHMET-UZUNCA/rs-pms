@@ -351,19 +351,31 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
    Bitince *Yenileri al* aktarım sürerken açılan kayıtları getirir.
 7. Hata olursa son hata ekranda görünür; 3 hatada varlık durur. Bağlantıyı düzeltip *Tekrar dene*.
 
-Sunucuda bir kez (root; Oracle sürümü Fidelio veritabanına göre):
+**İstemci sürümü (Fidelio Oracle 10.2).** Oracle'ın Instant Client indirme sayfası (oracle.com, Linux x86-64; 2026-12 denetlendi):
+"Oracle Call Interface 19.3 can connect to Oracle Database 11.2 or later". 19, 21 ve 23 istemcileri bu yüzden 10.2 sunucusuna
+bağlanamaz (tipik hata ORA-28040 / ORA-03134); önceki "Oracle 19 ODBC driver" adımı yanlıştı. Aynı sayfada 11.2.0.4 ve 10.2.0.5
+Instant Client'ın Basic ve ODBC paketleri (RPM ve ZIP) durur. Sürüm eşleşme çizelgesinin tamamı yalnız My Oracle Support'ta
+(Doc ID 207303.1, giriş gerekir); herkese açık belgede 10.2 için satır yok. Bu yüzden:
+
+1. Fidelio yöneticisi sunucunun tam sürümünü bildirir: `SELECT banner FROM v$version;` (ör. 10.2.0.4 / 10.2.0.5).
+2. Önce **11.2.0.4** Instant Client (Basic + ODBC) kurulur; bağlantı denemesi geçmezse sunucuyla aynı ailedeki **10.2.0.5** kurulur.
+   Hangisinin destekli olduğunu Fidelio yöneticisi Doc ID 207303.1'den teyit eder; 12.1 ve üstü önerilmez.
+
+Sunucuda bir kez (root; RPM'ler oracle.com'dan indirilir, yum deposunda 11.2 yoktur):
 
 ```
-dnf install -y unixODBC
-dnf install -y oracle-instantclient-basic oracle-instantclient-odbc   # Oracle'ın yum deposundan ya da indirilen RPM'lerle
-/usr/lib/oracle/*/client64/bin/odbc_update_ini.sh / /usr/lib/oracle/*/client64/lib
+dnf install -y unixODBC libaio
+dnf install -y ./oracle-instantclient11.2-basic-11.2.0.4.0-1.x86_64.rpm ./oracle-instantclient11.2-odbc-11.2.0.4.0-1.x86_64.rpm
+echo /usr/lib/oracle/11.2/client64/lib > /etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig
+odbcinst -q -d                      # "Oracle 11g ODBC driver" görünmüyorsa paketteki odbc_update_ini.sh ile eklenir
 ```
 
-PHP'de `pdo_odbc` eklentisi açılır (CWP PHP seçicisinde *pdo_odbc*; kendi derlenen PHP'de `--with-pdo-odbc=unixODBC,/usr`). `/etc/odbc.ini`:
+PHP'de `pdo_odbc` eklentisi açılır (CWP PHP seçicisinde *pdo_odbc*; kendi derlenen PHP'de `--with-pdo-odbc=unixODBC,/usr`). `/etc/odbc.ini`
+(sürücü adı `odbcinst -q -d` çıktısındakiyle aynı yazılır):
 
 ```
 [FIDELIO]
-Driver     = Oracle 19 ODBC driver
+Driver     = Oracle 11g ODBC driver
 ServerName = //FIDELIO-DB:1521/FIDELIO
 ```
 

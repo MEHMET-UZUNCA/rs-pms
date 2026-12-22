@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio ODBC istemci sürümü düzeltildi** (inceleme 14, docs/06): Oracle'ın Instant Client sayfasına göre 19.x istemci yalnız 11.2 ve
+  üstü sunucuya bağlanır; Fidelio'nun 10.2 sunucusu için kurulum adımları 11.2.0.4 (gerekirse 10.2.0.5) Instant Client'a çevrildi, tam
+  çizelge için MOS Doc ID 207303.1 belirtildi. (M.U)
 - **Veri farkı "görülen" sayacı ve "Yenileri al"** (inceleme 12): görülen kayıt sayısı yeniden aktarılan (rapordan önce gelmiş) kayıtları da
   bir kez sayar, çift saymaz; *Yenileri al* servis tarafında da yalnız bitmiş varlıkta çalışır. (M.U)
 - **Fidelio partisi ayrı süreçte, kesin süre sınırıyla** (inceleme 11): `pdo_odbc` sorgu zaman aşımını uygulamaz (docs/06 düzeltildi).
