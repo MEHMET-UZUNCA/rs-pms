@@ -36,6 +36,8 @@ class MigrationSettings
     /** Merkezde saklanan modüller ve varsayılanları (aktarım, IFC8 ve folyoya yazma kaynağın kendi kaydında). */
     public const MODULES = [
         'live_sync' => ['enabled' => true, 'every_minutes' => 10, 'days_ahead' => 3],
+        // Fidelio günlük toplamları ve kurları: gece bir kez (docs/06 §6.9)
+        'fidelio_daily' => ['enabled' => true],
         'silence_pbx' => ['enabled' => true],
         'silence_tv' => ['enabled' => true],
         'silence_lock' => ['enabled' => true],

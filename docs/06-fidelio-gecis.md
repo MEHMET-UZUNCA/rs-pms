@@ -497,12 +497,20 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 
 Kaynak `V8LIVE` şemasıdır; bağlantı ayarı *Fidelio aktarımı* ile aynıdır, kullanıcının bu view'larda okuma yetkisi olmalıdır. Okumayı ekrandaki
 düğme (Mutabakat → Günlük doluluk; yetki `setup.migration`) ya da `php artisan pms:fidelio-daily` başlatır. İkisi de §6.6'daki istek sırasından,
-ayrı süreçte ve aktarım kilidi altında çalışır. Kendiliğinden (zamanlanmış) çalışmaz.
+ayrı süreçte ve aktarım kilidi altında çalışır.
+
+- **Gece okuması:** 02:00–05:59 arasında (Lefkoşa) gecede bir kez, son 31 gün ve 365 gün ileri. Geçmişi okumaz; geçmişin tamamı yalnız düğme ya da
+  komutla gelir. Çalışma koşulu: Geçiş Merkezi kipi *veri aktarımı* ya da *paralel dönem*, Fidelio bağlantısı girilmiş ve *Fidelio günlük
+  toplamları ve kurları* modülü açık (varsayılan açık). Süre yetmezse on dakika sonraki tur sürdürür; bir gecede üç hatadan sonra bırakılır.
+- **Kilit süresi:** bir tur aktarım kilidini en çok 180 saniye tutar; sınırda süreç sonlandırılır (açık işlem geri alınır) ve sonraki tur dilimi
+  yarıya indirir. Okuma hızlıysa dilim yeniden 31 güne çıkar.
+- **Tanım tablosu okunamazsa** (`PRO_ISV_ZCUR`, `YCAT`, `YCAD`) günlük toplamlar yine gelir. Hata Günlük doluluk ekranında, istek sonucunda ve Geçiş
+  Merkezi'nde ayrı görünür. `PRO_ISV_ZCUR` yoksa kurlar ham durur, sonraki başarılı turda yazılır.
 
 - **Günlük toplam deposu** (`pms_fidelio_daily_totals`): tarih × view × (oda tipi ya da döviz) tek satır. Bütün kolonlar ham haliyle JSON'da,
   sık kullanılanlar ayrı sütunda. Yeniden okuma aynı satırı günceller. RS PMS istatistikleri bu tabloyu okumaz.
 - **Pencere:** 31 günlük dilimler. Önce bir ay öncesinden 365 gün ileriye, sonra geçmişe; oda sayısı gelmeyen ilk dilimde geçmiş biter. Bir
-  tur 180 saniyeden sonra yeni dilime başlamaz, konum saklanır, sonraki tur sürer. Komut geçmiş bitene kadar turları kendisi yineler ve arada
+  tur 120 saniyeyi aşacaksa yeni dilime başlamaz, konum saklanır, sonraki tur sürer. Komut geçmiş bitene kadar turları kendisi yineler ve arada
   65 saniye bekler. *Bu aralığı oku* / `--from --to` en çok 93 günü yeniden okur. Bir view hata verirse o dilimden hiçbir şey yazılmaz.
 - **Kurlar** → `pms_exchange_rates` (`day` / `month` / `year`, kaynak `fidelio`):
   - Elle ya da bankadan girilmiş kur ezilmez.
@@ -520,4 +528,4 @@ ayrı süreçte ve aktarım kilidi altında çalışır. Kendiliğinden (zamanla
 Ayarlar → Döviz kurları → kural: kaynak kur → oran (%) → **yuvarlama (ondalık)**. Üç otel kuruna da uygulanır; boşsa yuvarlanmaz. Doğrudan elle
 girilen otel kuru yuvarlanmaz (banka kuru elle girilirse otel kuru kuralla hesaplanır ve yuvarlanır). Kurulum değerleri: EUP kaynağı EUR, USP
 kaynağı USD, döviz satış, oran 0, 2 ondalık; var olan kural ezilmez, kural para birimi satırı açıksa oluşur. Fidelio KKTC Merkez Bankası satış
-kurunu kullandığından birebir eşitlik için kaynak **KKTC Merkez Bankası** seçilmelidir.
+kurunu kullandığından varsayılan kaynak **KKTC Merkez Bankası**'dır (`https://mb.gov.ct.tr/kur/gunluk.xml`); ekrandan seçilmiş kaynak korunur.

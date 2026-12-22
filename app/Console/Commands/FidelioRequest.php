@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Migration\Daily\FidelioDailyService;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Tek Fidelio isteği, ayrı süreçte (FidelioRequests başlatır; elle çalıştırılmaz). Kilidi üst süreç alır, bu süreç sahip anahtarıyla
@@ -21,7 +23,8 @@ class FidelioRequest extends Command
     public function handle(FidelioRequests $requests): int
     {
         if (function_exists('pcntl_alarm')) {
-            pcntl_alarm(FidelioSyncService::HARD_SECONDS + 60);
+            $daily = DB::table('pms_fidelio_sync_requests')->where('id', (int) $this->argument('id'))->value('kind') === 'daily';
+            pcntl_alarm($daily ? FidelioDailyService::HARD_SECONDS : FidelioSyncService::HARD_SECONDS + 60);
         }
         $owner = (string) $this->option('owner');
         if ($owner === '') {

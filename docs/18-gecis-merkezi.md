@@ -49,6 +49,7 @@ ve son 10 dakikanın sayacı yer alır.
 |---|---|---|
 | Profil ve rezervasyon aktarımı | aralık (dk; bütün varlıklara yazılır) | kaynağın ayarı (`fidelio.sync`: otomatik) ve varlık imleçleri (`pms_fidelio_sync_cursors`: parti, aralık, pencere). Sayaç: okunan kayıt ve biten varlık |
 | Canlı durum eşitlemesi | aralık (varsayılan 10 dk), gün ileri (varsayılan 3) | `migration.center` |
+| Fidelio günlük toplamları ve kurları | aç / kapat (varsayılan açık). Gece bir kez, son 31 gün ve 365 gün ileri (docs/06 §6.9) | `migration.center` |
 | IFC8 log okuma | — (klasör Simphony ayarında) | Simphony arayüz kaydı (`is_active`) |
 | POS çeklerini folyoya yaz | — (veri aktarımı / paralel dönemde açık olsa da etkisiz: çek `not_posted:parallel`, ekranda nedeni yazar; geçiş tamamlanınca kendiliğinden yazılır, paralelde okunanlar sonradan yazılmaz) | Simphony arayüz kaydı (`log_post_to_folio`) |
 | Arayüz sessizliği: santral / TV | her biri ayrı | `migration.center` |

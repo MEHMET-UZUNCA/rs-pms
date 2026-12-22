@@ -28,6 +28,7 @@
         @endif
     </div>
     @if ($last?->status === 'failed')<div class="flash flash-error m-3 mb-0" role="alert">{{ $t['last_failed'] }}: {{ $last->error }}</div>@endif
+    @if ($state['definition_errors'])<div class="flash flash-error m-3 mb-0" role="alert" data-definition-errors>{{ $t['definition_errors'] }} @foreach ($state['definition_errors'] as $e)<div>{{ $e }}</div>@endforeach</div>@endif
     @if ($result['missing'])<div class="flash border-line text-muted m-3 mb-0" role="status">{{ __('pms.recon_daily.missing', ['count' => $result['missing']]) }}</div>@endif
     <div class="flex-1 min-h-0 overflow-auto">
         <table class="grid-table min-w-[72rem]" data-daily-table>

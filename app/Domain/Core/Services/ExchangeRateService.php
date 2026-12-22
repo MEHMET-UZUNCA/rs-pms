@@ -21,21 +21,27 @@ class ExchangeRateService
 {
     public const BASES = ['forex_buy', 'forex_sell', 'cash_buy', 'cash_sell'];
 
-    /** Kur kaynakları (Ayarlar → Döviz kurları). TCMB ile başlanır; KKTC Merkez Bankası sunucudan erişilince seçilir. */
+    /** Kur kaynakları (Ayarlar → Döviz kurları). Fidelio'nun kurları KKTC Merkez Bankası döviz satışla birebir aynıdır. */
     public const SOURCES = [
         'tcmb' => 'https://www.tcmb.gov.tr/kurlar/today.xml',
         'kktcmb' => 'https://mb.gov.ct.tr/kur/gunluk.xml',
         'manual' => null,
     ];
 
+    /** Ekrandan seçilmemişse */
+    public const DEFAULT_SOURCE = 'kktcmb';
+
     public const SETTING = 'exchange.source';
+
+    /** Son başarılı çekim (pms:health): {at, source, count} */
+    public const LAST_FETCH = 'exchange.last_fetch';
 
     public static function source(int $propertyId): string
     {
         $value = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::SETTING)->value('value');
         $value = is_string($value) ? json_decode($value, true) : null;
 
-        return is_string($value) && array_key_exists($value, self::SOURCES) ? $value : 'tcmb';
+        return is_string($value) && array_key_exists($value, self::SOURCES) ? $value : self::DEFAULT_SOURCE;
     }
 
     public static function setSource(int $propertyId, string $source, ?int $userId): void
@@ -79,6 +85,8 @@ class ExchangeRateService
             $this->store($propertyId, $rule, $bankRates, $date, $source, $userId);
             $count++;
         }
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::LAST_FETCH],
+            ['value' => json_encode(['at' => now()->toIso8601String(), 'source' => $source, 'count' => $count]), 'updated_at' => now(), 'created_at' => now()]);
 
         return $count;
     }

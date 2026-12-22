@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Varsayılan kur kaynağı KKTC Merkez Bankası:** ekrandan kaynak seçilmemişse kurlar artık oradan çekilir; seçilmiş kaynak korunur. `pms:health` ve
+  `pms:golive-check`'e "Döviz kurları" satırı eklendi (bugünün kuru alınmadıysa HATA). Belge: docs/06 §6.9, docs/15 §15.12. Test: `ExchangeRateTest`,
+  `HealthCheckTest`.
+- **Fidelio günlük toplamları gece kendiliğinden okunur:** son 31 gün ve 365 gün ileri; yalnız veri aktarımı / paralel dönemde, Geçiş Merkezi'nden
+  kapatılabilir. Tur aktarım kilidini en çok 180 saniye tutar. Tanım tablosu okunamazsa günlük toplamlar yine gelir, hata ayrı görünür.
+  Belge: docs/06 §6.9, docs/18 §3. Test: `FidelioDailyTest`.
 - **Fidelio günlük doluluk karşılaştırması:** Mutabakat → Günlük doluluk; gün gün Fidelio / RS PMS (kesin, opsiyon, geliş, gidiş, kişi, arıza, blok,
   oda geliri), fark süzgeci, CSV, rezervasyon listesine bağlantı. Kaynak V8LIVE özet view'ları; satırlar ham haliyle `pms_fidelio_daily_totals`'ta
   durur, istatistiklere karışmaz. Kapsamı belirsiz kolon "doğrulanmadı" görünür. Okuma düğmeyle ya da `pms:fidelio-daily` ile. Aynı turda Fidelio'nun

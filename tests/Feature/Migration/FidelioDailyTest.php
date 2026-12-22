@@ -3,10 +3,12 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Daily\DailyOccupancyService;
 use App\Domain\Migration\Daily\FidelioDailyService;
 use App\Domain\Migration\Daily\V8LiveSource;
 use App\Domain\Migration\Sync\FidelioRequests;
+use App\Domain\Migration\Sync\FidelioSyncService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -272,6 +274,92 @@ class FidelioDailyTest extends ReservationFixtureTestCase
         $this->assertSame(0, Artisan::call('pms:fidelio-daily', ['--from' => '2026-11-01', '--to' => '2026-11-30']));
         $this->assertSame('done', DB::table('pms_fidelio_sync_requests')->where('kind', 'daily')->value('status'));
         $this->assertSame(1, Artisan::call('pms:fidelio-daily', ['--from' => 'yarın', '--to' => '2026-11-30']));
+    }
+
+    public function test_unreadable_definition_table_does_not_stop_daily_totals(): void
+    {
+        $this->source->data['PRO_YEARVIEW_NEW'] = [self::year('2026-11-20')];
+        $this->source->failOn = 'YCAT';
+        $r = app(FidelioRequests::class)->runNow($this->property, 'daily', '20261101-20261130');
+        $this->assertSame('done', $r->status);
+        $this->assertSame(1, DB::table('pms_fidelio_daily_totals')->count());
+        $this->assertStringContainsString('V8LIVE.YCAT', json_decode($r->result, true)['definition_errors'][0]);
+        $this->actingAs($this->user())->get(route('migration.daily'))->assertOk()->assertSee('data-definition-errors', false)->assertSee('V8LIVE.YCAT');
+        $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee(__('pms.recon_daily.definition_errors'))->assertSee('V8LIVE.YCAT');
+        $this->source->failOn = 'PRO_ISV_ZCUR';
+        $this->assertSame('done', app(FidelioRequests::class)->runNow($this->property, 'daily', '20261101-20261130')->status);
+        $this->source->failOn = null;
+        $this->run_('20261101-20261130');
+        $this->assertSame([], FidelioDailyService::state($this->property)['definition_errors']);
+    }
+
+    private function migration(string $mode, bool $enabled = true): void
+    {
+        MigrationSettings::forget($this->property);
+        MigrationSettings::for($this->property)->update(['mode' => $mode, 'modules' => ['fidelio_daily' => ['enabled' => $enabled]]], null);
+        MigrationSettings::forget($this->property);
+    }
+
+    public function test_nightly_reading_runs_once_only_in_migration_modes_without_history(): void
+    {
+        for ($d = '2026-09-01'; $d < '2026-12-31'; $d = date('Y-m-d', strtotime($d.' +1 day'))) {
+            $this->source->data['PRO_YEARVIEW_NEW'][] = self::year($d);
+        }
+        $nightly = function (): int {
+            $before = count($this->source->queries);
+            Artisan::call('pms:fidelio-daily', ['--scheduled' => true]);
+
+            return count($this->source->queries) - $before;
+        };
+        $this->migration('parallel');
+        $this->assertSame(0, $nightly(), 'bağlantı girilmemiş');
+        app(FidelioSyncService::class)->save($this->property, ['dsn' => 'FIDELIO'], null);
+        $this->migration('done');
+        $this->assertSame(0, $nightly());
+        $this->migration('sync', false);
+        $this->assertSame(0, $nightly());
+
+        // Süre yetmezse kaldığı yerden sürer; biten gün yeniden okunmaz; geçmişe inmez
+        $this->migration('sync');
+        FidelioDailyService::$budget = 0;
+        $nightly();
+        $this->assertSame([0, null], [DB::table('pms_fidelio_daily_totals')->count(), FidelioDailyService::state($this->property)['forward_done']]);
+        FidelioDailyService::$budget = 120;
+        $this->assertGreaterThan(10, $nightly());
+        $this->assertSame(0, $nightly());
+        $this->assertSame(['2026-11-01', false], [substr((string) DB::table('pms_fidelio_daily_totals')->min('business_date'), 0, 10), FidelioDailyService::state($this->property)['history_done']]);
+
+        // Dünden yarım kalan okuma baştan başlar: son günler yenilenir
+        $this->travel(1)->days();
+        DB::table('pms_settings')->where('key', FidelioDailyService::KEY)->update(['value' => json_encode(['forward' => '2027-06-01', 'forward_on' => '2026-12-01'] + FidelioDailyService::state($this->property))]);
+        $this->assertGreaterThan(10, $nightly());
+        $this->assertStringContainsString('2026-11-01', implode("\n", array_slice($this->source->queries, -90)));
+
+        // Ertesi gece yeniden; hata üst üste üç denemede bırakılır
+        $this->travel(1)->days();
+        $this->source->failOn = 'PRO_YEARVIEW_NEW';
+        $this->assertGreaterThan(0, $nightly());
+        $nightly();
+        $nightly();
+        $this->assertSame(0, $nightly());
+        $this->get('/')->assertRedirect();
+        $this->actingAs($this->user())->get(route('setup.migration'))->assertOk()->assertSee('data-module="fidelio_daily"', false);
+    }
+
+    /** Kesin sınır (SIGALRM) çocuk süreci öldürünce istek hata olarak kapanır, istisna zamanlayıcıyı düşürmez. */
+    public function test_killed_child_process_returns_an_exit_code(): void
+    {
+        $spawn = new \ReflectionMethod(FidelioSyncService::class, 'spawn');
+        $this->assertSame(142, $spawn->invoke(app(FidelioSyncService::class), ['sh', '-c', 'kill -ALRM $$'], 10));
+    }
+
+    public function test_slice_shrinks_after_the_process_was_killed_and_grows_back(): void
+    {
+        $this->source->data['PRO_YEARVIEW_NEW'] = [self::year('2026-11-20')];
+        DB::table('pms_settings')->insert(['property_id' => $this->property, 'key' => FidelioDailyService::KEY, 'value' => json_encode(['busy_days' => 31])]);
+        $this->run_('20261101-20261130');
+        $this->assertStringContainsString("WDAT_DATE < TO_DATE('2026-11-16'", implode("\n", $this->source->queries));
+        $this->assertSame([30, null], [FidelioDailyService::state($this->property)['slice_days'], FidelioDailyService::state($this->property)['busy_days']]);
     }
 
     public function test_migrations_can_be_rerun_and_rolled_back(): void

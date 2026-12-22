@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Center;
 
+use App\Domain\Migration\Daily\FidelioDailyService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reports\ScheduledTaskService;
 use App\Support\Audit\Audit;
@@ -102,6 +103,12 @@ class MigrationCenter
             $out['silence_'.$ch] = ['state' => $s->silenced($ch) ? 'running' : 'off', 'last' => null, 'error' => null,
                 'counter' => $count !== null ? __('pms.migration.counter_suppressed', ['count' => $count]) : null];
         }
+
+        // Fidelio günlük toplamları: gece okuması bir gün içinde bitmiş olmalı
+        $daily = FidelioDailyService::state($propertyId);
+        $request = DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('kind', 'daily')->whereIn('status', ['done', 'failed'])->orderByDesc('id')->first(['status', 'error']);
+        $error = $request?->status === 'failed' ? $request->error : ($daily['definition_errors'][0] ?? null);
+        $out['fidelio_daily'] = ['state' => $state($s->active('fidelio_daily'), $error, $daily['read_at'], 26 * 60), 'last' => $daily['read_at'], 'error' => $error, 'counter' => null];
 
         $audit = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'completed')->orderByDesc('business_date')->first(['business_date', 'finished_at']);
         $out['night_audit'] = ['state' => $s->nightAuditAllowed() ? 'running' : 'off', 'last' => $audit->finished_at ?? null, 'error' => null,

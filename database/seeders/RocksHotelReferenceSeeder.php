@@ -287,7 +287,7 @@ class RocksHotelReferenceSeeder extends Seeder
         if (! $legacyFixed) {
             DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', 'TU')->where('name', 'T.U')->update(['name' => 'Touch Up', 'updated_at' => now()]);
         }
-        // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = TCMB döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
+        // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = KKTC Merkez Bankası döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
         // Ekrandan değiştirilen kurala dokunulmaz.
         foreach (['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'CAD', 'NOK', 'JPY', 'SAR', 'KWD', 'AUD', 'DKK'] as $currency) {
             DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'base' => 'forex_sell',

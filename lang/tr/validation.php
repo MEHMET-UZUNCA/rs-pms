@@ -191,6 +191,7 @@ return [
         'arrangement_code' => 'Arrangement',
         'arrival' => 'Geliş',
         'arrival_date' => 'Geliş',
+        'daily_enabled' => 'Günlük toplamlar',
         'audit_enabled' => 'Denetim',
         'balance_code' => 'Devir kodu',
         'base' => 'Dayanak',

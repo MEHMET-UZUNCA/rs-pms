@@ -22,6 +22,7 @@ class ExchangeRateTest extends DomainTestCase
         $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
         $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        ExchangeRateService::setSource($this->property, 'tcmb', null);   // örnek dosya TCMB'nin
     }
 
     private function xml(): string
@@ -95,6 +96,18 @@ class ExchangeRateTest extends DomainTestCase
         $this->assertSame(55.1234, (float) $svc->current($this->property, 'EUP')->posting_rate);
         $this->actingAs($this->user)->get('/settings/exchange-rates/EUP/edit')->assertOk()->assertSee('Rounding (decimals)');
         $this->put('/settings/exchange-rates/EUP', ['base' => 'forex_sell', 'round_decimals' => '9'])->assertSessionHasErrors('round_decimals');
+    }
+
+    public function test_default_source_is_the_north_cyprus_central_bank_unless_chosen_on_screen(): void
+    {
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->assertSame('tcmb', ExchangeRateService::source($this->property), 'ekrandaki seçim kalır');
+        DB::table('pms_settings')->where('key', ExchangeRateService::SETTING)->delete();
+        $this->assertSame('kktcmb', ExchangeRateService::source($this->property));
+        Http::fake(['mb.gov.ct.tr/*' => Http::response('<KURLAR><Kur><Sembol>USD</Sembol><Birim>1</Birim><Doviz_Satis>51,4406</Doviz_Satis></Kur></KURLAR>')]);
+        $this->artisan('pms:fetch-exchange-rates')->assertSuccessful();
+        Http::assertSent(fn ($r) => $r->url() === 'https://mb.gov.ct.tr/kur/gunluk.xml');
+        $this->assertSame(['51.44060000', 'kktcmb'], [(string) ($r = app(ExchangeRateService::class)->current($this->property, 'USD'))->posting_rate, $r->source]);
     }
 
     public function test_new_rule_starts_from_the_selling_rate(): void

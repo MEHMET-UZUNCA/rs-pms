@@ -145,6 +145,7 @@ return [
         'arrangement_code' => 'Arrangement',
         'arrival' => 'Arrival',
         'arrival_date' => 'Arrival',
+        'daily_enabled' => 'Daily totals',
         'audit_enabled' => 'Audit',
         'balance_code' => 'Balance code',
         'base' => 'Based on',

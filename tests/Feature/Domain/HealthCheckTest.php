@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
 use App\Support\Health\SystemHealth;
 use App\Support\Heartbeat;
@@ -45,6 +46,33 @@ class HealthCheckTest extends DomainTestCase
         Heartbeat::beat('queue', 0);
         touch("{$this->dir}/backups/rs-pms_mysql_x.sql.gz");
         touch("{$this->dir}/backups/rs-pms_files_x.tar.gz");
+        $this->fetched(now()->subDay());
+    }
+
+    private function fetched($at): void
+    {
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $this->property, 'key' => ExchangeRateService::LAST_FETCH],
+            ['value' => json_encode(['at' => $at->toIso8601String(), 'source' => 'kktcmb', 'count' => 12])]);
+    }
+
+    /** Bugünün kuru: sabah çekiminden önce dünkü yeter, sonra bugünkü beklenir; kuru kesilen döviz uyarıdır. */
+    public function test_todays_exchange_rates_are_checked(): void
+    {
+        $this->healthyServicesAndBackups();
+        $state = fn () => $this->health()[1]['Döviz kurları (RCK)'];
+        $this->assertSame('ok', $state()['status']);   // 03:00, çekim dün
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00', 'Europe/Nicosia'));
+        $this->assertSame('fail', $state()['status']);
+        $this->assertStringContainsString('bugünün kuru alınamadı', $state()['detail']);
+        $this->fetched(now());
+        $this->assertSame('ok', $state()['status']);
+        $rate = ['property_id' => $this->property, 'rate_type' => 'day', 'posting_rate' => 50, 'source' => 'kktcmb'];
+        DB::table('pms_exchange_rates')->insert([$rate + ['currency_code' => 'EUR', 'business_date' => '2026-11-30'], $rate + ['currency_code' => 'USD', 'business_date' => '2026-12-01']]);
+        $this->assertSame('warn', $state()['status']);
+        $this->assertStringContainsString('2026-12-01 için eksik: EUR', $state()['detail']);
+        DB::table('pms_settings')->where('key', ExchangeRateService::LAST_FETCH)->delete();
+        ExchangeRateService::setSource($this->property, 'manual', null);
+        $this->assertStringContainsString('kaynak elle', $state()['detail']);
     }
 
     public function test_healthy_system_exits_zero(): void
