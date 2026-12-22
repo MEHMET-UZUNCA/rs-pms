@@ -4,6 +4,7 @@ namespace App\Domain\Migration\Sync;
 
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Support\SafeError;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +21,7 @@ use Throwable;
  */
 class FidelioRequests
 {
-    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live'];
+    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components'];
 
     /** Zamanlayıcı turunda istek işlemeye ayrılan süre (sn): sonrakiler bir sonraki dakikaya kalır */
     public const TURN_SECONDS = 45;
@@ -153,7 +154,8 @@ class FidelioRequests
             $result = match ($r->kind) {
                 'batch' => $this->batch($p, (string) $r->entity, $user, $owner),
                 'trial' => $this->sync->trial($p, $user, $owner),
-                'test' => $this->test($p),
+                'test' => app(ConnectionCheck::class)->test($p),   // bağlantı denemesi (sürüm, Türkçe harf, 1000 profil süresi)
+                'components' => app(ConnectionCheck::class)->components($p),   // Geçiş Merkezi: kurulacak bileşenler (CLI'de denetlenir)
                 'estimate' => ['count' => $this->sync->estimate($p, (string) $r->entity)],
                 'balances' => $this->sync->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
@@ -180,19 +182,6 @@ class FidelioRequests
 
         return ['rows' => (int) $c->last_rows, 'created' => (int) $c->created, 'updated' => (int) $c->updated, 'seconds' => round(((int) $c->last_duration_ms) / 1000, 1)]
             + ((int) $c->failures_in_row > 0 ? ['error' => (string) $c->last_error] : []);
-    }
-
-    /** Bağlantı denemesi ve Türkçe karakter gidiş-dönüşü (NLS_LANG). @return array<string, mixed> */
-    private function test(int $propertyId): array
-    {
-        $probe = $this->sync->ping($propertyId);
-        $got = (string) ($probe['TR'] ?? '');
-        $cs = (string) ($probe['CS'] ?? '?');
-        if ($got !== OdbcFidelioSource::TR_PROBE) {
-            return ['error' => __('pms.fidelio_sync.charset_bad', ['got' => $got, 'expected' => OdbcFidelioSource::TR_PROBE, 'cs' => $cs])];
-        }
-
-        return ['message' => __('pms.fidelio_sync.test_ok').' '.__('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs])];
     }
 
     /** @return array<string, mixed> */

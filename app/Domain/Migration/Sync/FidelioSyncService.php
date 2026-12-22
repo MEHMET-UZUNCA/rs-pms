@@ -109,6 +109,8 @@ class FidelioSyncService
 
     /** @var array<string, mixed> */
     public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'PROISV', 'encoding' => 'auto',
+        // Bağlantı (Ayarlar → Fidelio aktarımı → Bağlantı): JDBC köprüsü varsayılan, ODBC seçenek (dsn / encoding yalnız ODBC'de)
+        'driver' => 'jdbc', 'host' => null, 'port' => 1521, 'service' => null, 'service_form' => 'auto',
         'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null,
         'fidelio_closed_date' => null, 'missing_views' => [], 'heartbeat_at' => null];
 

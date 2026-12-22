@@ -17,6 +17,26 @@
 - **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
   paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
   kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)
+- **Fidelio bağlantısı Oracle'ın resmî JDBC thin sürücüsüyle; bilgiler admin panelinden**: Fidelio veritabanı Oracle 19c (10.2 değil).
+  PHP'ye Oracle / ODBC eklentisi gerekmez. Küçük Java köprüsü (`resources/fidelio/FidelioBridge.java`) PHP CLI'nin alt sürecidir:
+  - stdin / stdout'tan satır satır JSON alışverişi yapar.
+  - Şifre yalnız stdin'den gider; argümanda, ortamda, günlükte ve hata metninde yoktur.
+  - Salt okunur çalışır, yalnız tek SELECT kabul eder; NLS ayarlarını köprü içinde yapar.
+  - Sorgu zaman aşımı hem sürücüde hem bekçide uygulanır.
+  - stdin kapanınca ya da üst süreç ölünce kendini sonlandırır.
+
+  SQL üretimi, assertBounded ve satır tavanları yerinde kalır; yalnız sorguyu çalıştırma kısmı ayrıldı (`JdbcTransport` varsayılan,
+  `OdbcTransport` seçenek). Ayarlar → Fidelio aktarımı → **Bağlantı** sekmesi:
+  - Alanlar: sunucu, port, service name / SID (otomatikte ORA-12514 / 12505 gelirse SID denenir), kullanıcı, şifreli şifre, şema.
+  - Alanlar sıkı denetlenir; JDBC URL'sine enjeksiyon olmaz.
+  - *Bağlantıyı dene* sıraya girer. Sonuç: sürüm, Türkçe harf doğru / bozuk, en büyük profil no, 1000 profilin okunma süresi.
+  - Bilinen ORA hatalarının EN + TR açıklaması gösterilir.
+
+  `scripts/fidelio-surucu.sh` (pms kullanıcısı) Maven Central'dan sabit sürüm ve SHA-256'yla ojdbc8 19.33 + orai18n indirir ve köprüyü
+  derler; yedek sürücü `--ojdbc6` ile seçilir. Geçiş Merkezi → Ön koşullar → **Kurulacak bileşenler** CLI'nin son denetimini, sunucuda
+  çalıştırılacak komutu (root / pms, kopyala düğmesiyle) ve zamanlayıcı çalışmıyorsa bunu ilk satırda gösterir. `pms:health` aynı
+  parçaları denetler. Testler gerçek süreçle yapıldı (H2 sürücüsü ve sahte Oracle dinleyicisi): büyük sonuç, Türkçe, null, zaman aşımı,
+  şifre sızıntısı, kill -9. Belgeler: docs/06 §6.6, 15, 18, 28. (M.U)
 - **Fidelio göçleri yarıda kalınca kaldığı yerden sürer**: 2026_12_27_110000 ve sonraki göçlerde her sütun, tablo, dizin ve yabancı
   anahtar ayrı adım (`MigrationSteps`: hasTable / hasColumn / hasIndex / yabancı anahtar denetimi); doldurmalar yeniden çalıştırılabilir,
   down() yarımdan çalışır. Her ara adımdan sürdürme testi (SQLite ve MariaDB). (M.U)
