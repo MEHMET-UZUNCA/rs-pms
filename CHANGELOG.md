@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio profil kodları** (otelin verisi): dil tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it, bilinmeyen dil kodu eksik kod olarak
+  raporlanır; KKTC ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; migration + seeder); belge türü IDC uyruğa göre KKTC / TC kimliği
+  (geçerli TC, TCIDNO ile tek kayıt), PAS pasaport; cinsiyet 3 bilinmiyor. Kod eklenip yeniden okununca boş alan dolar (personelin
+  değişikliği korunur). kolon-kolon.md: CARDROLE → pms_membership_types.role. (M.U)
 - **Fidelio paneli: profil ilerleme kartı ve son partiler** (otel 5): parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti
   saati, tahmini bitiş; son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma ve toplam sn, sonuç).
   Rezervasyon ve folyo aktarımı ikinci yayına dek "Hazırlanıyor": panelden başlatılamaz, zamanlayıcı çalıştırmaz. TR / EN, e2e. (M.U)

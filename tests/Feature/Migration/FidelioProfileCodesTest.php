@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Feature\Migration;
+
+use App\Domain\Migration\FidelioImporter;
+use App\Models\User;
+use App\Support\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/**
+ * Profil ADAY'ı, otelin Fidelio kodları: tek harfli dil (T/E/R/G/F/I), KKTC uyruğu (KK), belge türü IDC / PAS (uyruğa göre KKTC / TC
+ * kimliği, TCIDNO ile çift yazılmaz), cinsiyet 3 (bilinmiyor). Bilinmeyen kod boş kalır ve eksik kod raporlanır; kod eklenip yeniden
+ * okununca personel değiştirmediyse dolar. Veriler uydurmadır.
+ */
+class FidelioProfileCodesTest extends DomainTestCase
+{
+    private const TC = '10000000146';   // sağlaması geçerli örnek TC numarası
+
+    private function row(string $id, array $extra = []): array
+    {
+        return array_merge(['PROFILE_ID' => $id, 'NAME1' => 'AD'.$id, 'NAME2' => 'TEST', 'PROFILE_INTERNALCATEGORY' => '4',
+            'CREATIONDATE' => '2024-01-15 10:00:00', 'NATION' => 'TR', 'COUNTRY' => 'TR', 'ACTIVE_STATUS' => '1'], $extra);
+    }
+
+    private function import(array $rows): array
+    {
+        return app(FidelioImporter::class)->importFrom('profiles', $this->property, $rows, 'test:profiles');
+    }
+
+    private function profile(string $id): object
+    {
+        return DB::table('pms_profiles')->where('legacy_system', 'fidelio')->where('legacy_id', $id)->first();
+    }
+
+    /** @return array<string, string> numara → tür */
+    private function documents(string $id): array
+    {
+        return DB::table('pms_profile_identities')->where('profile_id', $this->profile($id)->id)->pluck('document_type', 'document_number')->all();
+    }
+
+    public function test_single_letter_languages_and_unknown_codes_are_reported(): void
+    {
+        $result = $this->import([
+            $this->row('1', ['PROFILELANGUAGE' => 'T']), $this->row('2', ['PROFILELANGUAGE' => 'E']), $this->row('3', ['PROFILELANGUAGE' => 'R']),
+            $this->row('4', ['PROFILELANGUAGE' => 'G']), $this->row('5', ['PROFILELANGUAGE' => 'F']), $this->row('6', ['PROFILELANGUAGE' => 'I']),
+            $this->row('7', ['PROFILELANGUAGE' => 'GER']), $this->row('8', ['PROFILELANGUAGE' => 'XYZ']), $this->row('9', ['PROFILELANGUAGE' => 'QQ']),
+            $this->row('10', ['PROFILELANGUAGE' => 'de']),
+        ]);
+        $this->assertSame(['tr', 'en', 'ru', 'de', 'fr', 'it', 'de', null, null, 'de'],
+            array_map(fn ($i) => $this->profile((string) $i)->language_code, range(1, 10)));
+        $this->assertSame(['XYZ' => 1, 'QQ' => 1], $result['missing_codes']['languages']);
+    }
+
+    public function test_kktc_nationality_and_id_card_types(): void
+    {
+        $this->assertSame('KK', DB::table('pms_countries')->where('fidelio_code', 'KK')->value('code'), 'KKTC satırı (KK)');
+        $this->assertNull(DB::table('pms_countries')->where('code', 'KK')->value('iso3'));
+        $this->import([
+            $this->row('1', ['NATION' => 'KK', 'COUNTRY' => 'KK', 'PERSONAL_DOC_TYPE' => 'IDC', 'PERSONAL_DOC_NUMBER' => '123456']),
+            $this->row('2', ['NATION' => 'TR', 'PERSONAL_DOC_TYPE' => 'IDC', 'PERSONAL_DOC_NUMBER' => self::TC, 'TCIDNO' => self::TC]),
+            $this->row('3', ['NATION' => 'TR', 'PERSONAL_DOC_TYPE' => 'IDC', 'PERSONAL_DOC_NUMBER' => '12345678901']),   // sağlama tutmuyor
+            $this->row('4', ['NATION' => 'DE', 'PERSONAL_DOC_TYPE' => 'PAS', 'PERSONAL_DOC_NUMBER' => 'C01X00T47']),
+            $this->row('5', ['NATION' => 'DE', 'PERSONAL_DOC_TYPE' => 'IDC', 'PERSONAL_DOC_NUMBER' => 'L01X00T47', 'SEX' => '3']),
+        ]);
+        $this->assertSame('KK', $this->profile('1')->nationality_code);
+        $this->assertSame('KK', DB::table('pms_profile_addresses')->where('profile_id', $this->profile('1')->id)->value('country_code'));
+        $this->assertSame(['123456' => 'kktc_id'], $this->documents('1'));
+        $this->assertSame('KK', DB::table('pms_profile_identities')->where('profile_id', $this->profile('1')->id)->value('issuing_country'));
+        $this->assertSame([self::TC => 'tc_id'], $this->documents('2'), 'IDC ile TCIDNO aynı numara: tek TC kimliği');
+        $this->assertSame(['12345678901' => 'id_card'], $this->documents('3'));
+        $this->assertSame(['C01X00T47' => 'passport'], $this->documents('4'));
+        $this->assertSame(['L01X00T47' => 'id_card'], $this->documents('5'));
+        $this->assertNull($this->profile('5')->gender, 'SEX 3: bilinmiyor');
+        $this->assertTrue(FidelioImporter::validTc(self::TC));
+    }
+
+    public function test_added_code_fills_on_reimport_unless_staff_changed_it(): void
+    {
+        $first = $this->import([$this->row('1', ['NATION' => 'QZ']), $this->row('2', ['NATION' => 'QZ'])]);
+        $this->assertSame(['QZ' => 2], $first['missing_codes']['countries']);
+        $this->assertNull($this->profile('1')->nationality_code);
+
+        // Personel 2'nin uyruğunu elle girdi
+        $this->actingAs(User::create(['username' => 'FO1', 'name' => 'Ön büro', 'email' => 'fo1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]));
+        $id = (int) $this->profile('2')->id;
+        DB::table('pms_profiles')->where('id', $id)->update(['nationality_code' => 'DE']);
+        Audit::record('profile', $id, 'updated', ['nationality_code' => null], ['nationality_code' => 'DE'], null, $this->property);
+
+        // Kod eklenir (uydurma QZ), yeniden okunur
+        DB::table('pms_countries')->updateOrInsert(['code' => 'QZ'], ['name_tr' => 'Deneme', 'name_en' => 'Test', 'fidelio_code' => 'QZ']);
+        $again = $this->import([$this->row('1', ['NATION' => 'QZ']), $this->row('2', ['NATION' => 'QZ'])]);
+        $this->assertArrayNotHasKey('countries', $again['missing_codes']);
+        $this->assertSame('QZ', $this->profile('1')->nationality_code);
+        $this->assertSame('DE', $this->profile('2')->nationality_code, 'personelin değişikliği korunur');
+    }
+}

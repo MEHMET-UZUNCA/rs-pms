@@ -129,7 +129,7 @@ Toplam **13 view, 391 kolon**.
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
 | 1 | PROFILE_ID | pms_profile_memberships.profile_id |
-| 2 | CARDROLE | pms_profile_memberships.role |
+| 2 | CARDROLE | pms_membership_types.role (1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 kurum kimliği; başkası other) |
 | 3 | SHORTDESC | pms_membership_types.code |
 | 4 | LONGDESC | pms_membership_types.name |
 | 5 | CARDVALUE | pms_profile_memberships.number |
@@ -170,8 +170,8 @@ Toplam **13 view, 391 kolon**.
 | 9 | NAME3 | pms_profiles.middle_name |
 | 10 | ADDRESSGREETING | pms_profiles.salutation |
 | 11 | LETTERGREETING | pms_profiles.letter_greeting |
-| 12 | SEX | pms_profiles.gender |
-| 13 | PROFILELANGUAGE | pms_profiles.language_code |
+| 12 | SEX | pms_profiles.gender (1 erkek, 2 kadın; 3 ve başkası bilinmiyor → boş) |
+| 13 | PROFILELANGUAGE | pms_profiles.language_code (tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it; üç harfli ve geçerli iki harfli kod; bilinmeyen boş + eksik kod) |
 | 14 | BIRTHDATE | pms_profiles.birth_date |
 | 15 | WEDDINGDAY | pms_profiles.wedding_date |
 | 16 | STREET1 | pms_profile_addresses.line1 |
@@ -204,7 +204,7 @@ Toplam **13 view, 391 kolon**.
 | 43 | PRIMARY_CONTACT_ID | pms_profiles.primary_contact_profile_id |
 | 44 | MERGEDTO_PROFILE_ID | pms_profiles.merged_into_id |
 | 45 | MERGETIME | pms_profiles.merged_at |
-| 46 | PERSONAL_DOC_TYPE | pms_profile_identities.document_type |
+| 46 | PERSONAL_DOC_TYPE | pms_profile_identities.document_type (PAS pasaport; IDC: uyruk KK → KKTC kimliği, uyruk TR ve geçerli TC → TC kimliği (TCIDNO ile tek kayıt), başkası kimlik kartı) |
 | 47 | PERSONAL_DOC_NUMBER | pms_profile_identities.document_number |
 | 48 | TCIDNO | pms_profile_identities.document_number (tc_id) |
 | 49 | OCCUPATION | pms_profiles.occupation |

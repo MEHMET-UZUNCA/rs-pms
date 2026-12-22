@@ -59,7 +59,14 @@ class FidelioImporter
         'ESP' => 'es', 'HEB' => 'he', 'ARA' => 'ar', 'GRE' => 'el', 'ELL' => 'el', 'DUT' => 'nl', 'NLD' => 'nl', 'POL' => 'pl', 'UKR' => 'uk',
         'PER' => 'fa', 'FAS' => 'fa', 'AZE' => 'az', 'KAZ' => 'kk', 'SWE' => 'sv', 'NOR' => 'no', 'DAN' => 'da', 'FIN' => 'fi', 'CHI' => 'zh',
         'ZHO' => 'zh', 'JPN' => 'ja', 'KOR' => 'ko', 'POR' => 'pt', 'RUM' => 'ro', 'RON' => 'ro', 'BUL' => 'bg', 'HUN' => 'hu', 'CZE' => 'cs',
+        // Otelin Fidelio'sundaki tek harfli dil kodları (PROFILELANGUAGE)
+        'T' => 'tr', 'E' => 'en', 'R' => 'ru', 'G' => 'de', 'F' => 'fr', 'I' => 'it',
     ];
+
+    /** Geçerli iki harfli dil kodları (ISO 639-1); başka iki harfli kod eksik kod olarak raporlanır */
+    private const ISO_LANGUAGES = ['aa', 'ab', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca', 'cs', 'cy', 'da', 'de', 'el', 'en', 'eo', 'es', 'et', 'eu',
+        'fa', 'fi', 'fr', 'ga', 'gl', 'he', 'hi', 'hr', 'hu', 'hy', 'id', 'is', 'it', 'ja', 'ka', 'kk', 'km', 'ko', 'ku', 'ky', 'lb', 'lt', 'lv', 'mk', 'mn',
+        'ms', 'mt', 'nb', 'nl', 'nn', 'no', 'pl', 'ps', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'tg', 'th', 'tk', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh'];
 
     private int $propertyId;
 
@@ -461,9 +468,9 @@ class FidelioImporter
         // Kimlik belgeleri (düz, docs/27 §27.9; aynı numara ikinci kez eklenmez, özetle bulunur)
         $documents = [];
         if ($number = $this->s($row, 'PERSONAL_DOC_NUMBER')) {
-            $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE')), $number];
+            $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE'), $data['nationality_code'], $number), $number];
         }
-        if ($number = $this->s($row, 'TCIDNO')) {
+        if (($number = $this->s($row, 'TCIDNO')) && ! in_array($number, array_column($documents, 1), true)) {   // IDC ile aynı TC iki kez yazılmaz
             $documents[] = ['tc_id', $number];
         }
         $same = ! $created && $documents && (count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
@@ -471,7 +478,9 @@ class FidelioImporter
             || DB::table('pms_profile_identities')->where('profile_id', $id)->pluck('document_number')->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan numara onarılır
         if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
-                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
+                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => match ($docType) {
+                    'tc_id' => 'TR', 'kktc_id' => 'KK', default => $data['nationality_code']
+                }]);
             }
             $this->marks->save($id, 'documents');
         }
@@ -859,9 +868,20 @@ class FidelioImporter
         DB::table('pms_profile_stats')->whereIn('profile_id', array_diff($members, [$target]))->delete();
     }
 
-    private function documentType(?string $value): string
+    /**
+     * Fidelio belge türü (PERSONAL_DOC_TYPE: IDC, PAS …) → RS PMS türü. Kimlik kartı (IDC) uyruğa göre ayrılır: KKTC uyruklu → KKTC
+     * kimliği; Türk uyruklu ve geçerli 11 haneli TC kimlik numarası → TC kimliği; başkası kimlik kartı.
+     */
+    private function documentType(?string $value, ?string $nationality = null, ?string $number = null): string
     {
         $v = Str::upper((string) $value);
+        if ($v === 'IDC' || $v === 'ID') {
+            return match (true) {
+                $nationality === 'KK' => 'kktc_id',
+                $nationality === 'TR' && self::validTc((string) $number) => 'tc_id',
+                default => 'id_card',
+            };
+        }
 
         return match (true) {
             str_contains($v, 'PAS') => 'passport',
@@ -870,6 +890,19 @@ class FidelioImporter
             str_contains($v, 'TC') => 'tc_id',
             default => 'id_card',
         };
+    }
+
+    /** TC kimlik numarası denetimi (11 hane, ilk hane 0 değil, 10. ve 11. hane sağlaması). */
+    public static function validTc(string $n): bool
+    {
+        if (! preg_match('/^[1-9]\d{10}$/', $n)) {
+            return false;
+        }
+        $d = array_map('intval', str_split($n));
+        $odd = $d[0] + $d[2] + $d[4] + $d[6] + $d[8];
+        $even = $d[1] + $d[3] + $d[5] + $d[7];
+
+        return (($odd * 7 - $even) % 10 + 10) % 10 === $d[9] && array_sum(array_slice($d, 0, 10)) % 10 === $d[10];
     }
 
     // ---------------------------------------------------------------- rezervasyonlar
@@ -1548,14 +1581,23 @@ class FidelioImporter
         return $found;
     }
 
+    /**
+     * Fidelio dil kodu → iki harfli dil: eslesme.json `languages` önce, sonra tek / üç harfli kodlar ve geçerli iki harfli kod.
+     * Bilinmeyen kod boş kalır ve eksik kod olarak raporlanır (kod eklenip yeniden okununca dolar).
+     */
     private function language(?string $code): ?string
     {
         if ($code === null) {
             return null;
         }
-        $code = Str::upper($code);
+        $mapped = Str::upper((string) ($this->map['languages'][$code] ?? $code));
+        $found = self::LANGUAGES[$mapped] ?? (in_array(Str::lower($mapped), self::ISO_LANGUAGES, true) ? Str::lower($mapped) : null);
+        if ($found === null) {
+            $this->report['missing_codes']['languages'][$code] = ($this->report['missing_codes']['languages'][$code] ?? 0) + 1;
+            $this->issues[] = ['languages', 'unknown_code', $code];
+        }
 
-        return strlen($code) === 2 ? Str::lower($code) : (self::LANGUAGES[$code] ?? null);
+        return $found;
     }
 
     /** Satırdan değer (boş → $default). */
