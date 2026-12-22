@@ -614,6 +614,7 @@ agent_profile_id     FK            null
 source_profile_id    FK            null
 group_profile_id     FK            null
 block_id             FK            null      — Allotman / grup bloğu
+uses_block_rate      BOOLEAN def true        — Üye blok gece fiyatında mı; "Blok fiyatını uygula" işaretlenmeden bağlananda false
 share_group_id       BIGINT        null      — Aynı odayı paylaşan rezervasyonlar ‹F: SHARENUMBER›
 booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 -- Tarih
@@ -811,7 +812,7 @@ Kurallar (Suite8 davranışı):
   geri alma (reinstate), erken çıkış, paylaşım. Odayı paylaşan üyeler **bir oda** sayılır; dolu kotada paylaşımdan ayrılma reddedilir. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
-  doluysa bloğun fiyat kodundaki üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
+  doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
   Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
 - **Kapasite (otel kararı):** müsaitlikten düşen kesin blokta bir gecede bir oda tipi için tutulan oda (kota − bırakılan), otelin satılabilir odasını
   (`available` + overbooking sınırı, bloğun kendi odası hariç) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak onaylar
@@ -829,7 +830,8 @@ Kurallar (Suite8 davranışı):
   - Oda kotadan düşer (alınan artar). **Kota yetmezse uyarır, kaydeder** (SORU-36 gibi); kota sayısı kendiliğinden artmaz, alınan kotayı aşar.
     Kotadan alım ve üyenin sonraki tarih / tip değişikliği yukarıdaki HATA-107 kuralında kalır.
   - Fiyat kodu, geceler, pazar ve acenta değişmez. *Blok fiyatını uygula* işaretlenirse rezervasyon bloğun fiyat koduna geçer, gelmemiş geceler
-    blok gece fiyatıyla yeniden fiyatlanır (elle fiyatlı gece kalır). Blok gece fiyatı yalnız bloğun fiyat kodundaki üyeye uygulanır.
+    blok gece fiyatıyla yeniden fiyatlanır (elle fiyatlı gece kalır). İşaretlenmezse sonraki tarih / kişi değişikliğinde de blok gece
+    fiyatına geçmez (`uses_block_rate` = false; fiyat kodu bloğunkiyle aynı olsa bile). Kotadan alınan ve göçten önceki üyeler true.
   - Kesin blokta opsiyonlu rezervasyon kesinleşir (HATA-109). Kota karşılamıyorsa otel kapasitesi denetlenir.
   - Çıkarılınca oda bloğun kotasına döner (bırakılmış gecede otele), ana hesaba yönlendirmesi kalkar, fiyat değişmez. Kesin blok odayı geri
     ayırdığından otel bir oda daha tutar: yer yoksa overbooking yetkisiyle geçilir.

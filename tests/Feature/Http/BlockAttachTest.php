@@ -40,7 +40,7 @@ class BlockAttachTest extends ReservationFixtureTestCase
 
         $this->get("/reservations/{$r->id}")->assertOk()->assertSee('data-block-attach', false)->assertSee('KONGRE · Kongre · 10.12.2026–12.12.2026');
         $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error')->assertSessionHas('status');
-        $this->assertStringNotContainsString('Warning', (string) session('status'));
+        $this->assertSame([], session('warning'));
         $r = $r->fresh();
         $this->assertSame([$block->id, (int) $block->group_profile_id, 2000.0], [(int) $r->block_id, (int) $r->group_profile_id, (float) $r->total_room_amount]);
         $this->assertSame([1, 1, 0], $this->state($block));
@@ -83,6 +83,35 @@ class BlockAttachTest extends ReservationFixtureTestCase
         $this->assertSame(700.0, (float) $same->fresh()->total_room_amount);
     }
 
+    /** Blok fiyatında olma bilgisi fiyat kodundan tahmin edilmez: bloğun fiyat kodu değişse de üye anlaşmalı fiyatta kalır, işaretsiz bağlanan hiç geçmez. */
+    public function test_block_rate_membership_is_kept_both_ways(): void
+    {
+        $this->actingAs($this->user());
+        DB::table('pms_rooms')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'number' => 'DBL3']);
+        [$with, $without] = [$this->book('2026-12-10', '2026-12-11'), $this->book('2026-12-10', '2026-12-11')];   // fiyat kodu bloğunkiyle aynı
+        $block = $this->block(3, ['status' => 'tentative', 'block_status' => 'TEN']);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['rate_override' => 700]);
+        $this->post("/reservations/{$with->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->post("/reservations/{$without->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        app(BlockService::class)->pickUp($block->fresh(), $this->type, 1, [], ['reservation_type_id' => $with->reservation_type_id, 'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-11'], null);
+        $picked = Reservation::query()->where('block_id', $block->id)->whereNotIn('id', [$with->id, $without->id])->firstOrFail();
+        $this->assertSame([true, false, true], [(bool) $with->fresh()->uses_block_rate, (bool) $without->fresh()->uses_block_rate, (bool) $picked->uses_block_rate]);
+
+        DB::table('pms_blocks')->where('id', $block->id)->update(['rate_code_id' => $this->rateCode('YENI')]);
+        foreach ([$with, $without, $picked] as $r) {
+            $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12');
+            $this->svc->update($r->fresh(), ['adults' => 1]);
+        }
+        $this->assertSame([1400.0, 1600.0, 1400.0], array_map(fn ($r) => (float) $r->fresh()->total_room_amount, [$with, $without, $picked]));   // 2 × 700 · 2 × 800 (tek kişi) · 2 × 700
+
+        // Çıkıp işaretleyerek yeniden bağlanınca blok fiyatına geçer
+        DB::table('pms_blocks')->where('id', $block->id)->update(['rate_code_id' => $this->rate]);
+        $this->delete("/reservations/{$without->id}/block")->assertSessionMissing('error');
+        $this->assertSame(1600.0, (float) $without->fresh()->total_room_amount);
+        $this->post("/reservations/{$without->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->assertSame(1400.0, (float) $without->fresh()->total_room_amount);
+    }
+
     public function test_short_allotment_warns_and_saves(): void
     {
         $this->actingAs($this->user());
@@ -91,8 +120,8 @@ class BlockAttachTest extends ReservationFixtureTestCase
         $this->post("/reservations/{$a->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
         $this->get("/reservations/{$b->id}")->assertOk()->assertSee('0 left');
         $this->post("/reservations/{$b->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
-        $this->assertStringContainsString('10.12.2026', (string) session('status'));
-        $this->assertStringNotContainsString('11.12.2026', (string) session('status'));
+        $this->assertStringContainsString('10.12.2026', implode(' ', session('warning')));
+        $this->assertStringNotContainsString('11.12.2026', implode(' ', session('warning')));
         $this->assertSame([$block->id, [0, 2, 0]], [(int) $b->fresh()->block_id, $this->state($block)]);
         $this->assertSame(['2026-12-10'], json_decode(DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'block_attached')->value('new_values'), true)['over_quota']);
         // Kota aşılmışken üyenin başka değişikliği ve kesine çevirme engellenmez; kotadan alım yine reddedilir

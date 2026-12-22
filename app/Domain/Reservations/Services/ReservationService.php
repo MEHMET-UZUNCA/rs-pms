@@ -1150,9 +1150,9 @@ class ReservationService
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
         $belowPackage = [];   // HATA-100
-        // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz. Yalnız bloğun fiyat
-        // kodundaki üyeye: bağlanırken kendi fiyat kodunu koruyan rezervasyonun fiyatı sonraki tarih / kişi değişikliğinde de değişmez
-        $blockRates = $reservation->block_id && (int) DB::table('pms_blocks')->where('id', $reservation->block_id)->value('rate_code_id') === (int) $reservation->rate_code_id ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
+        // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz. Bağlanırken
+        // kendi fiyatını koruyan üye (uses_block_rate = false) sonraki tarih / kişi değişikliğinde de blok fiyatına geçmez
+        $blockRates = $reservation->block_id && DB::table('pms_reservations')->where('id', $reservation->id)->value('uses_block_rate') ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
             ->whereNotNull('rate_override')->get(['date', 'rate_override'])->mapWithKeys(fn ($r) => [substr((string) $r->date, 0, 10) => (float) $r->rate_override])->all() : [];
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {

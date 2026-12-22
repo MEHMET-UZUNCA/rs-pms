@@ -399,10 +399,10 @@ class BlockService
 
     /**
      * Var olan bireysel rezervasyonu bloğa bağlar (Suite8): oda blok kotasından düşer. Kota yetmezse kaydeder ve uyarır (otel kararı, SORU-36
-     * gibi). Fiyat, pazar, acenta değişmez; yalnız $useRate ile bloğun fiyat kodu ve gece fiyatları gelmemiş gecelere uygulanır (elle fiyatlı
+     * gibi). Fiyat, pazar, acenta değişmez (uses_block_rate = false: sonraki değişiklikte de); yalnız $useRate ile bloğun fiyat kodu ve gece fiyatları gelmemiş gecelere uygulanır (elle fiyatlı
      * gece korunur). Kesin blokta opsiyonlu rezervasyon kesinleşir (HATA-109).
      *
-     * @return list<string> uyarılar
+     * @return list<string> kota uyarısı
      */
     public function attach(Reservation $reservation, int $blockId, bool $useRate, ?int $userId): array
     {
@@ -421,7 +421,8 @@ class BlockService
             }
             self::recount($blockId, true);
             $before = $this->nightsOf($block, $reservation);
-            $reservation->update(['block_id' => $block->id, 'group_profile_id' => $reservation->group_profile_id ?: $block->group_profile_id, 'updated_by' => $userId]);
+            $reservation->update(['block_id' => $block->id, 'uses_block_rate' => $useRate,
+                'group_profile_id' => $reservation->group_profile_id ?: $block->group_profile_id, 'updated_by' => $userId]);
             $confirmed = $block->status === 'definite' ? self::confirmMembers($block, $userId, onlyId: (int) $reservation->id) > 0 : false;
             self::recount($blockId, true);
             // Kota yetmeyen geceler: bu rezervasyonla alınan arttı ama kalan oda yoktu (odayı paylaşan üye yeni oda almaz)
@@ -432,8 +433,8 @@ class BlockService
             if ($confirmed && ($short || ! $this->deducts($block))) {
                 app(BookingRules::class)->assertCapacity($reservation->fresh());   // kesinleşen opsiyon kotadan karşılanmıyor: otelden oda düşer
             }
-            if ($useRate && $block->rate_code_id) {
-                $this->reservations->useBlockRate($reservation->fresh(), (int) $block->rate_code_id, $userId);
+            if ($useRate) {
+                $this->reservations->useBlockRate($reservation->fresh(), (int) ($block->rate_code_id ?: $reservation->rate_code_id), $userId);
             }
             Audit::record('reservation', (int) $reservation->id, 'block_attached', null, ['block' => $block->code] + ($short ? ['over_quota' => $short] : []),
                 null, (int) $reservation->property_id);
@@ -465,7 +466,7 @@ class BlockService
                 ->orderBy('date')->pluck('available', 'date')->mapWithKeys(fn ($n, $d) => [substr((string) $d, 0, 10) => (int) $n]);
             $this->availability->rebuild((int) $reservation->property_id, $from, $to);
             $before = $free();
-            $reservation->update(['block_id' => null, 'updated_by' => $userId]
+            $reservation->update(['block_id' => null, 'uses_block_rate' => true, 'updated_by' => $userId]
                 + ($block->group_profile_id && (int) $reservation->group_profile_id === (int) $block->group_profile_id ? ['group_profile_id' => null] : []));
             self::recount((int) $block->id);
             $this->availability->rebuild((int) $reservation->property_id, $from, $to);
