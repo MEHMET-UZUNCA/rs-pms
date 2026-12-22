@@ -11,22 +11,24 @@ use Illuminate\Support\Facades\DB;
  */
 class CurrencyIso
 {
-    /** @var array<int, array<string, string>> */
-    private static array $cache = [];
+    /**
+     * Kod → ISO karşılığı haritası; önbellek yok (uzun yaşayan kuyruk sürecinde kural değişikliği hemen görünsün). Dışa aktarım başına
+     * bir kez okunur.
+     *
+     * @return array<string, string>
+     */
+    public static function map(int $propertyId): array
+    {
+        return DB::table('pms_exchange_rate_rules')->where('property_id', $propertyId)->whereNotNull('source_currency_code')
+            ->pluck('source_currency_code', 'currency_code')->map(fn ($v) => (string) $v)->all();
+    }
 
-    public static function code(int $propertyId, ?string $code): ?string
+    public static function code(int $propertyId, ?string $code, ?array $map = null): ?string
     {
         if ($code === null || $code === '') {
             return $code;
         }
-        self::$cache[$propertyId] ??= DB::table('pms_exchange_rate_rules')->where('property_id', $propertyId)->whereNotNull('source_currency_code')
-            ->pluck('source_currency_code', 'currency_code')->map(fn ($v) => (string) $v)->all();
 
-        return self::$cache[$propertyId][$code] ?? $code;
-    }
-
-    public static function flush(): void
-    {
-        self::$cache = [];
+        return ($map ?? self::map($propertyId))[$code] ?? $code;
     }
 }

@@ -32,6 +32,10 @@
   değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
   kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
   (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
+- **CurrencyIso önbelleksiz**: uzun yaşayan kuyruk sürecinde kur kuralı değişince eski karşılık kalmaz; Logo dışa aktarımı haritayı
+  aktarım başına bir kez okur. (M.U)
+- **Testler MariaDB'de de yeşil**: görünen ad uzunluk testi kolonun gerçek uzunluğuna (MariaDB 250) bakar; okuma süresi testindeki
+  yavaşlatma MariaDB'nin ters tırnaklı SQL'ini de tanır. (M.U)
 - **EUP / USP ödeme dövizleri ayrı satır**: "Pay Euro" (EUP) ve "Pay US Dollar" (USP), 2 hane, `legacy_id` yazılabilir; EUR / USD'ye
   çevrilmez (yeniden çalıştırılabilir migration + seeder). Kur kuralında bankadaki karşılık EUR / USD (elle kur); Logo XML'inde
   `CURR_TRANS` ISO karşılığıyla yazılır (`CurrencyIso`). (M.U)
