@@ -1348,4 +1348,94 @@ class FidelioReviewFixesTest extends DomainTestCase
             @unlink($script);
         }
     }
+
+    /** Otel 1: şema varsayılanı PROISV (çalışan sorgular orada); kayıtlı ayar korunur. */
+    public function test_schema_defaults_to_proisv_and_a_saved_schema_is_kept(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $this->assertSame('PROISV', $sync->settings($this->property)['schema']);
+        $this->assertStringContainsString('FROM PROISV.PRO_ISV_PROFILEINFO', (new OdbcFidelioSource($sync->settings($this->property)))->maxIdSql('profiles'));
+        $sync->save($this->property, ['schema' => 'V8LIVE'], null);
+        $this->assertSame('V8LIVE', $sync->settings($this->property)['schema']);
+    }
+
+    /**
+     * Otel 2: profil 5 dakikada bir 1000'er (kendiliğinden büyümez, aralık kısalmaz); öteki varlıklar 100'den. Yeni imleçte pencere en az
+     * 2 × parti; ekranda başlangıç / üst sınır değişince pencere uyar, elle verilen genişlik korunur. Aralık tek yerden (Geçiş Merkezi).
+     * Rezervasyon ve folyo 500'den, üst sınır 1000.
+     */
+    public function test_profile_cursor_defaults_and_span_follow_the_batch(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $c = $sync->cursors($this->property);
+        $this->assertSame([1000, 1000, 1000, 5, 5, 2000], [(int) $c['profiles']->start_batch, (int) $c['profiles']->batch_size, (int) $c['profiles']->max_batch,
+            (int) $c['profiles']->every_minutes, (int) $c['profiles']->min_every_minutes, (int) $c['profiles']->span]);
+        $this->assertSame([500, 500, 1000, 5, 1000], [(int) $c['reservations']->start_batch, (int) $c['reservations']->batch_size, (int) $c['reservations']->max_batch,
+            (int) $c['reservations']->every_minutes, (int) $c['reservations']->span]);
+        $this->assertSame(5, (int) $sync->settings($this->property)['every_minutes'], 'Geçiş Merkezi satırı aynı aralığı gösterir');
+
+        $form = fn (object $c, array $v) => $v + collect(FidelioSyncService::ENTITY_FIELDS)->mapWithKeys(fn ($k) => [$k => $c->{$k} ?? null])->all();
+        $sync->configure($this->property, 'reservations', $form($c['reservations'], ['start_batch' => 600, 'max_batch' => 1500]));
+        $this->assertSame(1200, (int) $sync->cursor($this->property, 'reservations')->span, 'pencere partiye uyar');
+        $sync->configure($this->property, 'reservations', $form($sync->cursor($this->property, 'reservations'), ['span' => 700]));
+        $sync->configure($this->property, 'reservations', $form($sync->cursor($this->property, 'reservations'), ['start_batch' => 800]));
+        $this->assertSame(700, (int) $sync->cursor($this->property, 'reservations')->span, 'elle verilen genişlik korunur');
+    }
+
+    /**
+     * Otel 3: küçülme Fidelio okumasına bakar. Yazma uzun sürse de (okuma hızlı) parti küçülmez; okuma hedefi aşınca küçülür. Toplam süre
+     * için yavaş parti koruması kalır.
+     */
+    public function test_batch_shrinks_on_fidelio_read_time_not_on_write_time(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(200));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($v);
+        $set(['batch_size' => 40, 'start_batch' => 40, 'min_batch' => 20, 'max_batch' => 40, 'span' => 1000, 'adaptive' => true, 'target_seconds' => 1, 'slow_seconds' => 60, 'strategy' => 'id']);
+        DB::listen(function ($q) {   // yazma yavaş: her profil eklemesi 40 ms (40 profil 1,6 sn > hedef 1 sn)
+            if (str_contains($q->sql, 'insert into "pms_profiles"')) {
+                usleep(40_000);
+            }
+        });
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertGreaterThan(1000, (int) $c->last_duration_ms, 'toplam süre hedefi aştı');
+        $this->assertSame(40, (int) $c->batch_size, 'okuma hızlı: küçülmez');
+        $this->source->sleepMs = 1200;   // Fidelio yavaş
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(30, (int) $c->batch_size, 'okuma hedefi aştı: ×0,75');
+        $batches = DB::table('pms_fidelio_sync_batches')->where('property_id', $this->property)->orderBy('id')->get();
+        $this->assertCount(2, $batches);
+        $this->assertLessThan(1000, (int) $batches[0]->read_ms);
+        $this->assertGreaterThanOrEqual(1200, (int) $batches[1]->read_ms);
+    }
+
+    /** Otel (5 dk): parti aralıktan uzun sürerse ikincisi başlamaz (kilit); bitince sıradaki dakikada başlar (aralık başlangıçtan sayılır). */
+    public function test_long_batch_blocks_the_next_and_the_next_starts_the_minute_after(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(20));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->save($this->property, ['auto' => true], null);
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', '<>', 'profiles')->update(['status' => 'stopped']);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['status' => 'active', 'batch_size' => 5, 'start_batch' => 5, 'adaptive' => false, 'every_minutes' => 5]);
+        FidelioSyncService::$isolate = false;
+        $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 600);
+        $this->assertTrue($lock->get());   // 7 dakikalık parti sürüyor
+        $this->assertNull($sync->runDue($this->property), 'ikinci parti başlamaz');
+        $this->assertSame(0, $this->source->read);
+        $lock->release();
+        // Parti 7 dakika sürdü, 30 sn önce bitti: aralık başlangıçtan (7,5 dk önce) sayılır, hemen başlar
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['last_run_at' => now()->subSeconds(30), 'last_duration_ms' => 7 * 60 * 1000]);
+        $this->assertNotNull($sync->runDue($this->property), 'bitince sıradaki dakikada başlar');
+        // Kısa parti (10 sn) 1 dk önce bitti: 5 dakika dolmadı, beklenir
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['last_run_at' => now()->subMinute(), 'last_duration_ms' => 10_000]);
+        $this->assertNull($sync->runDue($this->property));
+    }
 }

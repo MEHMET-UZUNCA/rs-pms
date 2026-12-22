@@ -99,7 +99,7 @@ SELECT RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY,
        TO_CHAR(RATECODEAMOUNT, 'FM9999999990.00') AS TUTAR,
        COUNT(*) AS ADET,
        TO_CHAR(FOREIGNRATECODEAMOUNT, 'FM9999999990.00') AS TUTAR_DOVIZ
-FROM V8LIVE.PRO_ISV_RESERVATIONINFO
+FROM PROISV.PRO_ISV_RESERVATIONINFO
 WHERE DETAIL_DATE >= DATE '2026-01-01' AND DETAIL_DATE < DATE '2027-01-01'
   AND RATECODE IS NOT NULL AND RATECODEAMOUNT > 0
   AND RESERVATIONSTATUS NOT IN (12, 13)
@@ -137,14 +137,14 @@ farklıysa ya da döngü kurulacaksa kural atlanır, uyarı verilir.
 CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
 gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyonun üzerine yazılmaz.
 
-| Sıra | Ne | Kaynak (V8LIVE.…) | Sıra (yeniden eskiye) |
+| Sıra | Ne | Kaynak (PROISV.…) | Sıra (yeniden eskiye) |
 |---|---|---|---|
 | 1 | Profiller (tür, ad, adres, iletişim, kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Kimlik penceresi: `PROFILE_ID` büyükten küçüğe (tarih penceresi seçilirse `CREATIONDATE DESC`, sonra tarihi boşlar) |
 | 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Önce içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8), kimlik sırasıyla sayfalı; sonra `RESERVATION_ID` penceresi (ya da `ARRIVALDATE` penceresi) |
 | 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Parti yok: geçiş gecesi tek sefer |
 
 **Parti aktarımı.** Fidelio veritabanı yavaş ve yüklüdür. Bu yüzden her varlık küçük partilerle, en yeni kayıttan en eskiye doğru aktarılır
-(Varsayılan (Suite8): 10 dakikada bir 100 kayıt). Personelin en çok baktığı yeni kayıtlar önce gelir.
+(otelin kararı: profil 5 dakikada bir 1000 kayıt; rezervasyon ve folyo 500'den, en çok 1000). Personelin en çok baktığı yeni kayıtlar önce gelir.
 
 - **İmleç:** varlık başına bir satır (`pms_fidelio_sync_cursors`). Satırda şunlar tutulur:
   - adım (`phase`: `in_house`, `id`, `dated`, `undated`), sıradaki pencerenin üstü (`last_id`), ulaşılan en eski tarih (`last_key`);
@@ -214,10 +214,16 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);
-  - başlangıç büyüklüğü 100, artış adımı 10, en küçük 20, en büyük 2000 (kayıt arşivinde 5000; mutlak sınırlar 5–5000);
-  - hedef süre (varsayılan 20 sn) ve yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı);
-  - aralık (varsayılan 10 dk) ve en kısa aralık (varsayılan 2 dk);
-  - pencere stratejisi (kimlik aralığı / tarih penceresi), *Başlangıç ID*, kimlik penceresi genişliği (200), *Başlangıç tarihi*, tarih penceresi (7 gün);
+  - başlangıç büyüklüğü: profil 1000 (en büyük 1000: kendiliğinden büyümez, yavaşlarsa küçülür ve 1000'e geri büyür), rezervasyon ve
+    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000);
+  - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
+    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
+    süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
+  - aralık tek yerden: Geçiş Merkezi'ndeki aktarım aralığı (varsayılan 5 dk) bütün varlıklara yazılır; en kısa aralık profilde 5 dk
+    (aralık kısalmaz), öteki varlıklarda 2 dk. Aralık partinin **başından** sayılır: aralıktan uzun süren parti sürerken ikincisi
+    başlamaz (kilit), bitince sıradaki dakikada başlar;
+  - pencere stratejisi (kimlik aralığı / tarih penceresi), *Başlangıç ID*, kimlik penceresi genişliği (yeni imleçte en az 2 × parti;
+    başlangıç / en büyük parti değişince uyar, elle verilen genişlik korunur), *Başlangıç tarihi*, tarih penceresi (7 gün);
   - en eski tarih (daha eskisi okunmaz);
   - saat penceresi (ör. yalnız gece 22:00–07:00).
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
@@ -228,7 +234,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     üçüncüde varlık duraklar (uyarlama kapalıyken de);
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
-  - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 100 → 110 (8 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
+  - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 1000 → 750 (toplam 31 sn, Fidelio okuma 24 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
   - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı ve tekrarlayan hata koruma için yarıya indirir.
   - *En yeniden başla* büyüklüğü başlangıca döndürür.
 - **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
@@ -392,14 +398,15 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 ### Operatör kılavuzu (kısa)
 
 1. Sunucuya ODBC sürücüsünü ve DSN'i kurun (aşağıda). Ekranın üstünde sürücü uyarısı kalmamalı.
-2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `V8LIVE` girilir; *Kaydet*, sonra *Bağlantıyı dene*.
+2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `PROISV` (varsayılan; kayıtlı ayar değişmez) girilir; *Kaydet*, sonra *Bağlantıyı dene*.
    Sayım yapılmaz (Fidelio yorulmasın); toplam gerekirse *Toplamı say* ile bir kez sayılır.
    *Deneme partisi* en yeni 100 profili gerçek aktarım yolundan (profil, kimlik, bağ, kart, istatistik) geçirir ve hepsini geri alır:
    okunan, yeni, güncellenen, korunan (profil ya da alt kaydı RS PMS'te değişmiş), kesilen (alan uzunluğunu aşan) ve hatalı sayısı ile
    ilk hatalar gösterilir. Kayıt, imleç, veri farkı ya da aktarım kaydı kalmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz (aynı kilit).
 3. **Profiller → Başlat**, üstte *Otomatik aktarımı aç*. Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
    İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
-4. **Düşük başlayın, sistem kendisi hızlanır.** Parti 100'den başlar; hızlı ve dolu her partiden sonra 10 artar, yavaşlarsa küçülür.
+4. **İlk gün sırası: deneme 100 → sonuç kontrolü → 1000 ile başlat.** *Deneme partisi* (100 profil, iz bırakmaz) sonucu temizse
+   *Başlat*; profil 1000'er, 5 dakikada bir gider. Fidelio okuması yavaşlarsa parti küçülür, sonra 1000'e geri büyür.
    Şimdiki parti, yönü (↑ / ↓ / =), son parti süresi, saatlik hız ve tahmini bitiş ekrandadır.
 5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
    Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).

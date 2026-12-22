@@ -65,6 +65,20 @@ class FidelioSyncService
     /** Varlığın üst sınır varsayılanı (Varsayılan (Suite8): profil / rezervasyon 2000, kayıt arşivi 5000) */
     public const DEFAULT_MAX = ['profiles' => 2000, 'reservations' => 2000, 'postings' => 5000];
 
+    /**
+     * Varlığa özgü yeni imleç varsayılanları (otelin kararı): profil 1000'er, kendiliğinden büyümez (üst sınır 1000), aralığı kısalmaz
+     * (en kısa aralık 5); Fidelio yavaşlarsa küçülür, sonra 1000'e geri büyür. Rezervasyon ve folyo 500'den, üst sınır 1000. Aralık tek yerden: Geçiş
+     * Merkezi'ndeki aktarım aralığı (ayarlar every_minutes, varsayılan 5) bütün imleçlere yazılır.
+     */
+    public const ENTITY_DEFAULTS = ['profiles' => ['start_batch' => 1000, 'batch_size' => 1000, 'max_batch' => 1000, 'min_every_minutes' => 5],
+        'reservations' => ['start_batch' => 500, 'batch_size' => 500, 'max_batch' => 1000], 'postings' => ['start_batch' => 500, 'batch_size' => 500, 'max_batch' => 1000]];
+
+    /** Yeni imleçte ve parti büyüklüğü değişince kimlik penceresi en az bu kadar × parti (boşuna küçük pencere okunmaz) */
+    public const SPAN_PER_BATCH = 2;
+
+    /** Son partiler listesinde varlık başına tutulan satır */
+    public const BATCH_LOG_KEEP = 500;
+
     /** Hızlı ve üst sınırdaki art arda bu kadar partiden sonra aralık bir dakika kısalır (en kısa aralığa dek) */
     public const FAST_STREAK = 3;
 
@@ -88,8 +102,8 @@ class FidelioSyncService
     public const STALE_MINUTES = 30;
 
     /** @var array<string, mixed> */
-    public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'V8LIVE', 'encoding' => 'auto',
-        'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 10, 'last_run_at' => null,
+    public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'PROISV', 'encoding' => 'auto',
+        'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null,
         'fidelio_closed_date' => null, 'missing_views' => [], 'heartbeat_at' => null];
 
     /** Zamanlayıcı nabzı bundan eskiyse ekran uyarır (istekler sırada bekler) */
@@ -128,7 +142,9 @@ class FidelioSyncService
         }
         if (in_array('every_minutes', $changed, true)) {   // Geçiş Merkezi aralığı: bütün varlıklara
             $this->cursors($propertyId);
-            DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->update(['every_minutes' => max(1, min(1440, (int) $new['every_minutes'])), 'updated_at' => now()]);
+            $every = max(1, min(1440, (int) $new['every_minutes']));
+            DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->update(['every_minutes' => $every, 'updated_at' => now()]);
+            DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('min_every_minutes', '>', $every)->update(['min_every_minutes' => $every]);
         }
         $new['password'] = $new['password'] ? Crypt::encryptString((string) $new['password']) : null;
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY],
@@ -151,8 +167,12 @@ class FidelioSyncService
     {
         $every = max(1, (int) $this->settings($propertyId)['every_minutes']);
         foreach (static::ENTITIES as $entity) {
-            DB::table('pms_fidelio_sync_cursors')->insertOrIgnore(['property_id' => $propertyId, 'entity' => $entity, 'phase' => self::firstPhase($entity),
-                'every_minutes' => $every, 'max_batch' => self::DEFAULT_MAX[$entity] ?? 2000, 'created_at' => now(), 'updated_at' => now()]);
+            $own = self::ENTITY_DEFAULTS[$entity] ?? [];
+            $start = (int) ($own['start_batch'] ?? 100);
+            DB::table('pms_fidelio_sync_cursors')->insertOrIgnore(array_replace(['property_id' => $propertyId, 'entity' => $entity, 'phase' => self::firstPhase($entity),
+                'every_minutes' => $every, 'max_batch' => self::DEFAULT_MAX[$entity] ?? 2000, 'start_batch' => $start, 'batch_size' => $start,
+                'span' => max(200, self::SPAN_PER_BATCH * $start), 'created_at' => now(), 'updated_at' => now()], $own,
+                ['min_every_minutes' => min($every, (int) ($own['min_every_minutes'] ?? 2))]));
         }
 
         return DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->whereIn('entity', static::ENTITIES)->get()
@@ -192,6 +212,11 @@ class FidelioSyncService
             $size = (int) ($values['start_batch'] ?? $c->start_batch);
         }
         $values['batch_size'] = max($min, min($max, $size));
+        // Pencere partiye uyar (en az 2 × parti); elle verilen genişlik korunur
+        $auto = (int) $c->span === max(200, self::SPAN_PER_BATCH * (int) $c->start_batch);   // şimdiki genişlik kendiliğinden verilmişti
+        if (array_intersect(['start_batch', 'max_batch'], $changed) && ! in_array('span', $changed, true) && $auto) {
+            $values['span'] = max((int) ($values['span'] ?? $c->span), self::SPAN_PER_BATCH * max((int) ($values['start_batch'] ?? $c->start_batch), $values['batch_size']));
+        }
         // Strateji değişirse konum baştan; başlangıç kimliği / tarihi değişirse pencere oradan
         if (in_array('strategy', $changed, true)) {
             $values += ['phase' => self::firstPhase($entity, (string) $values['strategy']), 'last_key' => null, 'last_id' => null, 'window_to' => null];
@@ -341,7 +366,9 @@ class FidelioSyncService
         }
         $this->releaseStale($propertyId);
         foreach ($this->cursors($propertyId) as $c) {
-            $due = ! $c->last_run_at || CarbonImmutable::parse($c->last_run_at)->lte(now()->subMinutes(max(1, (int) $c->every_minutes)));
+            // Aralık partinin başından sayılır: aralıktan uzun süren parti bitince sıradaki dakikada başlar (sürerken kilit ikincisini engeller)
+            $began = $c->last_run_at ? CarbonImmutable::parse($c->last_run_at)->subMilliseconds((int) $c->last_duration_ms) : null;
+            $due = ! $began || $began->lte(now()->subMinutes(max(1, (int) $c->every_minutes))->addSeconds(20));
             if ($c->status === 'active' && $due && self::inWindow($c->quiet_from, $c->quiet_to)) {
                 return $this->runIsolated($propertyId, $c->entity, $userId);
             }
@@ -546,7 +573,9 @@ class FidelioSyncService
             $before = $c->status === 'running' ? 'active' : $c->status;
             DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['status' => 'running', 'running_since' => now(), 'updated_at' => now()]);
             $started = hrtime(true);
+            $startedAt = now();
             $update = [];
+            [$this->readMs, $this->range] = [0, [null, null]];
             try {
                 $update = $this->batch($propertyId, $c, $userId);
                 $update += ['failures_in_row' => 0, 'last_error' => null,
@@ -559,7 +588,8 @@ class FidelioSyncService
             }
             $ms = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['last_duration_ms' => $ms, 'duration_ms_total' => (int) $c->duration_ms_total + $ms, 'last_run_at' => now(), 'running_since' => null, 'updated_at' => now()];
-            $update += $this->resize($c, $ms, ! isset($update['failures_in_row']) || $update['failures_in_row'] === 0, (int) ($update['last_rows'] ?? 0), (int) ($update['failures_in_row'] ?? 0));
+            $ok = ! isset($update['failures_in_row']) || $update['failures_in_row'] === 0;
+            $update += $this->resize($c, $ms, $ok, (int) ($update['last_rows'] ?? 0), (int) ($update['failures_in_row'] ?? 0), $this->readMs);
             // Parti sürerken duraklatıldıysa duraklatılmış kalır
             if (($update['status'] ?? null) === 'active' && DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->value('status') === 'stopped') {
                 $update['status'] = 'stopped';
@@ -570,7 +600,9 @@ class FidelioSyncService
                 DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['running_since' => null, 'last_run_at' => now(), 'updated_at' => now(),
                     'status' => $now->status === 'running' ? ($before === 'stopped' ? 'stopped' : 'active') : $now->status,
                     'last_note' => __('pms.fidelio_sync.discarded')]);
+                $ok = null;
             }
+            $this->logBatch($propertyId, $c, $startedAt, $update, $ms, $ok);
             $this->remember($propertyId, ['last_run_at' => now()->toDateTimeString()]);
 
             return DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
@@ -589,8 +621,9 @@ class FidelioSyncService
      *
      * @return array<string, mixed> imleç güncellemesi
      */
-    private function resize(object $c, int $ms, bool $ok, int $rows, int $failures = 0): array
+    private function resize(object $c, int $ms, bool $ok, int $rows, int $failures = 0, ?int $readMs = null): array
     {
+        $read = $readMs ?? $ms;   // hedef Fidelio okumasıyla karşılaştırılır (yazma süresi Fidelio'ya yük değil); yavaş parti sınırı toplamla
         $n = (int) $c->batch_size;
         $min = max(self::MIN_BATCH, (int) $c->min_batch);
         $max = max($min, min(self::MAX_BATCH, (int) $c->max_batch));
@@ -602,9 +635,9 @@ class FidelioSyncService
         // Hata: ilk seferde aynı büyüklükle yeniden denenir, tekrarında yarıya (satır tavanı / zaman aşımı küçük partide geçer)
         if ((! $ok && $failures >= 2) || $ms > (int) $c->slow_seconds * 1000) {
             $to = intdiv($n, 2);
-        } elseif ($adaptive && $ms > $target) {
+        } elseif ($adaptive && $read > $target) {
             $to = (int) round($n * 0.75);
-        } elseif ($adaptive && $ok && $ms < $target && $rows >= $n && $c->phase !== 'in_house') {
+        } elseif ($adaptive && $ok && $read < $target && $rows >= $n && $c->phase !== 'in_house') {
             $to = $n + max(1, (int) $c->step);
             if ($n >= $max && ($streak = (int) $c->fast_streak + 1) >= self::FAST_STREAK && $every > (int) $c->min_every_minutes) {
                 $every--;
@@ -618,7 +651,7 @@ class FidelioSyncService
         $seconds = round($ms / 1000, 1);
         $notes = [];
         if ($to !== $n) {
-            $notes[] = __('pms.fidelio_sync.resized', ['from' => $n, 'to' => $to, 'seconds' => $seconds]);
+            $notes[] = __('pms.fidelio_sync.resized', ['from' => $n, 'to' => $to, 'seconds' => $seconds, 'read' => round($read / 1000, 1)]);
             Log::notice('Fidelio aktarımı: '.$c->entity.' partisi '.$seconds.' sn; parti '.$n.' → '.$to);
         }
         if ($every !== (int) $c->every_minutes) {
@@ -629,6 +662,51 @@ class FidelioSyncService
         }
 
         return $out;
+    }
+
+    /** Bu partide Fidelio (Oracle) okumalarına geçen süre (ms): küçülme kararı buna bakar */
+    private int $readMs = 0;
+
+    /** @var array{0: ?string, 1: ?string} bu partinin kimlik aralığı (en küçük, en büyük) */
+    private array $range = [null, null];
+
+    /** Oracle okumasını ölçer (okuma süresi toplamına ekler). @template T @param \Closure(): T $read @return T */
+    private function reading(\Closure $read): mixed
+    {
+        $started = hrtime(true);
+        try {
+            return $read();
+        } finally {
+            $this->readMs += (int) round((hrtime(true) - $started) / 1_000_000);
+        }
+    }
+
+    /**
+     * Son partiler listesi: parti başına bir satır (saat, kimlik aralığı, sayılar, Fidelio okuma ve toplam süre, sonuç). Varlık başına son
+     * BATCH_LOG_KEEP satır tutulur.
+     *
+     * @param  array<string, mixed>  $update
+     */
+    private function logBatch(int $propertyId, object $c, \DateTimeInterface $startedAt, array $update, int $ms, ?bool $ok): void
+    {
+        $id = DB::table('pms_fidelio_sync_batches')->insertGetId(['property_id' => $propertyId, 'entity' => $c->entity, 'phase' => $c->phase,
+            'started_at' => $startedAt, 'finished_at' => now(), 'id_from' => $this->range[0], 'id_to' => $this->range[1], 'batch_size' => (int) $c->batch_size,
+            'rows_read' => (int) ($update['last_rows'] ?? 0),
+            'created' => max(0, (int) ($update['created'] ?? $c->created) - (int) $c->created), 'updated' => max(0, (int) ($update['updated'] ?? $c->updated) - (int) $c->updated),
+            'failed' => max(0, (int) ($update['failed'] ?? $c->failed) - (int) $c->failed), 'read_ms' => $this->readMs, 'total_ms' => $ms,
+            'result' => $ok === null ? 'discarded' : ($ok ? 'ok' : 'failed'),
+            'note' => $ok === false ? Str::limit((string) ($update['last_error'] ?? ''), 490, '') : (isset($update['last_note']) ? Str::limit((string) $update['last_note'], 490, '') : null)]);
+        $keepFrom = DB::table('pms_fidelio_sync_batches')->where('property_id', $propertyId)->where('entity', $c->entity)
+            ->orderByDesc('id')->skip(self::BATCH_LOG_KEEP)->value('id');
+        if ($keepFrom !== null) {
+            DB::table('pms_fidelio_sync_batches')->where('property_id', $propertyId)->where('entity', $c->entity)->where('id', '<=', $keepFrom)->delete();
+        }
+    }
+
+    /** @return Collection<int, object> varlığın son partileri (yeniden eskiye) */
+    public function recentBatches(int $propertyId, string $entity, int $limit = 20): Collection
+    {
+        return DB::table('pms_fidelio_sync_batches')->where('property_id', $propertyId)->where('entity', $entity)->orderByDesc('id')->limit($limit)->get();
     }
 
     /** @var array{ids: list<string>, carry: list<string>}|null bu partinin yazma izi (beginWrite / endWrite) */
@@ -733,6 +811,8 @@ class FidelioSyncService
             $rows[] = $row;
         }
         $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
+        $this->readMs += $windowMs;
+        $this->range = $this->idRange($c->entity, $rows);
         $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
         $this->beginWrite($propertyId, $c, $rows);
@@ -740,7 +820,7 @@ class FidelioSyncService
         // Bir alt okuma (kimlik, bağ, kart, ek misafir, istatistik) ya da satır tavanı hata verirse hiçbir şey yazılmaz, imleç ilerlemez;
         // parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
         [$stats, $details] = match ($c->entity) {
-            'profiles' => $this->writePlan($propertyId, $this->readProfilePage($propertyId, $source, $rows), $label, $userId),
+            'profiles' => $this->writePlan($propertyId, $this->reading(fn () => $this->readProfilePage($propertyId, $source, $rows)), $label, $userId),
             'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
@@ -817,15 +897,19 @@ class FidelioSyncService
             $started = hrtime(true);
             $ids = $source->inHouseIds((int) $c->in_house_days, $this->inHouseReference($propertyId, $source));
             $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
+            $this->readMs += $windowMs;
             $update += ['in_house_ids' => json_encode(array_values($ids)), 'last_window_ms' => $windowMs,
                 'window_ms_total' => (int) $c->window_ms_total + $windowMs, 'windows' => (int) $c->windows + 1];
         }
         $rest = array_values(array_filter($ids, fn ($id) => $c->last_id === null || (int) $id < (int) $c->last_id));
         $take = array_slice($rest, 0, $limit);
         $rows = [];
-        foreach ($take ? $source->rowsByIds('reservations', $take) : [] as $row) {
-            $rows[] = $row;
-        }
+        $this->reading(function () use ($take, $source, &$rows) {
+            foreach ($take ? $source->rowsByIds('reservations', $take) : [] as $row) {
+                $rows[] = $row;
+            }
+        });
+        $this->range = $this->idRange('reservations', $rows);
         $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
         $this->beginWrite($propertyId, $c, $rows);
         [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
@@ -840,6 +924,18 @@ class FidelioSyncService
         return count($rest) > $limit
             ? ['last_id' => (string) end($take)] + $update
             : ['phase' => self::firstPhase('profiles', (string) $c->strategy), 'last_id' => null, 'last_key' => null, 'in_house_ids' => null] + $update;
+    }
+
+    /** @param list<array<string, mixed>> $rows @return array{0: ?string, 1: ?string} */
+    private function idRange(string $entity, array $rows): array
+    {
+        $ids = array_filter(array_map(fn ($r) => $r[self::COLUMNS[$entity][0]] ?? null, $rows), fn ($v) => $v !== null && $v !== '');
+        if (! $ids) {
+            return [null, null];
+        }
+        usort($ids, fn ($a, $b) => (int) $a <=> (int) $b);
+
+        return [(string) reset($ids), (string) end($ids)];
     }
 
     /**
@@ -1150,7 +1246,7 @@ class FidelioSyncService
      */
     public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = []): array
     {
-        $plan = $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep);
+        $plan = $this->reading(fn () => $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep));
         [$stats, $details] = $this->writePlan($propertyId, $plan, $label, $userId);
         $details['nights'] = $stats['nights'] ?? 0;
         $details['cutoff'] = $plan['cutoff'];

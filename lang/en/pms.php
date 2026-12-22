@@ -1145,7 +1145,7 @@ Müller, Anna
         'target_seconds' => 'Target duration (seconds)',
         'every_minutes' => 'Interval (minutes)',
         'min_every_minutes' => 'Shortest interval (minutes)',
-        'resized' => 'Batch size :from → :to (:seconds s).',
+        'resized' => 'Batch size :from → :to (total :seconds s, Fidelio read :read s).',
         'interval_shortened' => 'Interval :from → :to min.',
         'strategy' => 'Window',
         'strategies' => ['id' => 'ID range', 'date' => 'Date window'],

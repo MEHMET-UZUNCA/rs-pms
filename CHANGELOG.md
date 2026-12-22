@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı otelin ölçümüne göre** (otel kararı): şema varsayılanı `PROISV` (kayıtlı ayar değişmez). Profil 5 dakikada bir
+  1000'er (en büyük 1000, aralık kısalmaz; yavaşlarsa küçülür, 1000'e geri büyür); rezervasyon ve folyo 500'den, en çok 1000. Aralık
+  tek yerden (Geçiş Merkezi, varsayılan 5 dk) ve partinin başından sayılır: uzun parti sürerken ikincisi başlamaz, bitince sıradaki
+  dakikada başlar. Yeni imleçte kimlik penceresi en az 2 × parti, parti değişince uyar (elle verilen korunur). Küçülme kararı Fidelio
+  okuma süresine bakar (yazma hariç); yavaş parti sınırı toplamla. Parti başına kayıt `pms_fidelio_sync_batches` (son partiler). (M.U)
 - **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
   paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
   kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)

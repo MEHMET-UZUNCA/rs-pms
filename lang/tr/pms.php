@@ -1145,7 +1145,7 @@ Kaya, Ayşe
         'target_seconds' => 'Hedef süre (saniye)',
         'every_minutes' => 'Aralık (dakika)',
         'min_every_minutes' => 'En kısa aralık (dakika)',
-        'resized' => 'Parti boyu :from → :to (:seconds sn).',
+        'resized' => 'Parti boyu :from → :to (toplam :seconds sn, Fidelio okuma :read sn).',
         'interval_shortened' => 'Aralık :from → :to dk.',
         'strategy' => 'Pencere',
         'strategies' => ['id' => 'Kimlik aralığı', 'date' => 'Tarih penceresi'],

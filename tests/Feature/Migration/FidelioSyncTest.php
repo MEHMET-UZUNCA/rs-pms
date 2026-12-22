@@ -80,8 +80,17 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame('done', $this->cursor($entity)->status);
     }
 
+    /** Uyarlama davranışı testleri genel varsayılanlarla (100'den, üst sınır 2000, pencere 200); profilin otel varsayılanı ayrı test edilir. */
+    private function genericProfileCursor(): void
+    {
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['start_batch' => 100, 'batch_size' => 100, 'max_batch' => 2000, 'min_every_minutes' => 2, 'span' => 200]);
+    }
+
     public function test_profiles_highest_id_first_in_id_windows_exactly_n_per_batch(): void
     {
+        $this->genericProfileCursor();
         $this->batchSize('profiles', 2);
         $this->sync->control($this->property, 'profiles', 'start');
         $seen = [];
@@ -283,6 +292,7 @@ class FidelioSyncTest extends DomainTestCase
     {
         $this->source = new FakeFidelioSource(self::many(440));
         $this->app->instance(FidelioSource::class, $this->source);
+        $this->genericProfileCursor();
         $this->sync->configure($this->property, 'profiles', ['max_batch' => 120]);
         $c = $this->cursor('profiles');
         $this->assertSame([100, 100, 10, 20, 120, 20, 60, true], [(int) $c->batch_size, (int) $c->start_batch, (int) $c->step, (int) $c->min_batch, (int) $c->max_batch,
@@ -309,7 +319,7 @@ class FidelioSyncTest extends DomainTestCase
     public function test_adaptive_batch_shrinks_on_slow_batches_and_errors_never_below_min(): void
     {
         $this->source->sleepMs = 2;
-        $this->sync->cursors($this->property);
+        $this->genericProfileCursor();
         $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update($v);
         $set(['target_seconds' => 0]);   // hedef aşıldı: ×0,75
         $this->assertSame([75, 'down'], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, $c->trend]);
@@ -325,6 +335,7 @@ class FidelioSyncTest extends DomainTestCase
 
     public function test_no_growth_on_partial_batch_and_fixed_size_when_adaptive_is_off(): void
     {
+        $this->genericProfileCursor();
         $c = $this->sync->runBatch($this->property, 'profiles');   // 6 profil < 100: pencere bitti, büyümez
         $this->assertSame([6, 100, 'same'], [(int) $c->last_rows, (int) $c->batch_size, $c->trend]);
 
