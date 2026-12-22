@@ -2,7 +2,8 @@
 # Canlı sunucuda güncelleme (docs/15). pms kullanıcısıyla, proje klasöründen çalıştırılır:
 #   su -s /bin/bash - pms
 #   cd /home/pms/rs-pms && bash scripts/guncelle.sh
-# Sırası: yedek → bakım modu → git pull → paketler → veritabanı → tanımlar → ekranlar → önbellek → arka plan işlerini yeniden başlat → aç.
+# Sırası: yedek → bakım modu → git pull → paketler → veritabanı → tanımlar → ekranlar → Fidelio köprüsü → önbellek → arka plan işlerini
+# yeniden başlat → aç.
 # Yedek alınamazsa hiçbir şey yapmadan durur (site açık kalır); bilerek yedeksiz devam etmek için: bash scripts/guncelle.sh --yedeksiz
 # Veritabanı göçünden önceki bir adım hata verirse site eski kodla yeniden açılır; göç başladıktan sonraki hatada site BAKIM MODUNDA
 # kalır (yarım şemayla açılmaz): sebebi giderip betiği yeniden çalıştırın, göçler kaldığı yerden devam eder (docs/15 §15.7).
@@ -84,6 +85,11 @@ npm ci --no-audit --no-fund
 # CWP hesaplarında işlem / iş parçacığı sınırı var; Vite (rolldown) varsayılan olarak çekirdek sayısı kadar iş parçacığı açar
 # ve "Resource temporarily unavailable" ile düşer. Az iş parçacığıyla derlenir, olmazsa tek iş parçacığıyla yeniden denenir.
 RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 npm run build || RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=1 npm run build
+
+echo "== Fidelio köprüsü (sürücü kuruluysa ve köprü kaynağı değiştiyse yeniden derlenir; indirme yok)"
+# Başarısızlık güncellemeyi durdurmaz: Fidelio aktarımı / bağlantı denemesi "köprü eski" der, Geçiş Merkezi komutu gösterir (docs/06 §6.6)
+bash scripts/fidelio-surucu.sh --derle \
+    || echo "UYARI: Fidelio köprüsü derlenemedi; güncelleme sürüyor. Sonra elle: bash scripts/fidelio-surucu.sh (docs/06 §6.6)." >&2
 
 echo "== Önbellek"
 php artisan optimize:clear

@@ -117,6 +117,9 @@ final class BridgeRuntime
         $cp = array_merge([$this->classDir()], $this->jars(), $this->extraClasspath);
 
         return array_values(array_filter([$this->java() ?? 'java', '-Xmx256m', '-Xss1m', '-XX:+UseSerialGC', '-Dfile.encoding=UTF-8',
+            // Oturum saat dilimi: sürücü bağlanırken JVM'in saat dilimi adını Oracle'a yollar; 19c sunucunun tanımadığı bir ad ORA-01882 verir.
+            // UTC her sürümde tanınır. Tarihler zaten UTC takvimle, dönüşümsüz okunur (FidelioBridge::value), bu yüzden değerler değişmez.
+            '-Duser.timezone=UTC',
             $this->testMode ? '-Dfidelio.bridge.test=1' : null, '-cp', implode(PATH_SEPARATOR, $cp), 'FidelioBridge']));
     }
 
