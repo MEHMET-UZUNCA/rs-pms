@@ -140,7 +140,8 @@ ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bank
   geceler, iki onay numarası; `DoubleOccupancy`). Yalnız gelecek ve içerideki konaklayan + konaklayan uyarıdır; günübirlik + konaklayan,
   ortak paylaşım grubu, geçmiş ya da iptal gece uyarı değildir (Varsayılan (Suite8)). Canlı eşitleme sonra gelen yeni içerideki misafiri
   "oda dolu" diye bekletir, beklenenin girişini işlemez: sonuç hata değil `waiting` ("oda bekliyor"); her turda yeniden denenir, kayıt
-  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor", oda boşalınca
+  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor"
+  (son başarılı turda bekleyen rezervasyonlar, her biri bir kez; Değişiklik kaydı özeti de aynı sayı), oda boşalınca
   kendiliğinden işlenir, kayıt kaybolmaz. Günübirlik istisnası (`checkInLocked`) yalnız eşitleme bağlamında (SyncContext) geçerlidir:
   ekran, blok girişi ve öteki girişler dolu odaya giriş yapamaz.
 
@@ -630,8 +631,8 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
   rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
   SQLite ~0,4 sn.
-  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
-  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin,
+  ona birleştirilmiş bütün profillerin ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan

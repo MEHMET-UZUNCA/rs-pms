@@ -3,10 +3,12 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Migration\DoubleOccupancy;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
@@ -457,5 +459,80 @@ class ParallelPeriodFixesTest extends DomainTestCase
     private function cancelReason(): int
     {
         return (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+    }
+
+    /** "Oda bekliyor" sayacı: ilk turda da sayılır, eşitleme aralığına uyar, rezervasyon başına bir; uzun süren bekleme özette kalır. */
+    public function test_waiting_counter_counts_from_the_first_run_once_per_reservation_and_ignores_its_age(): void
+    {
+        $this->travelTo(now()->startOfMinute());
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property,
+            'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        MigrationSettings::for($this->property)->update(['live_sync' => ['enabled' => true, 'every_minutes' => 60, 'days_ahead' => 3]], null);
+        $room = $this->room('DBL1');
+        $number = (string) DB::table('pms_rooms')->where('id', $room)->value('number');
+        $first = $this->rows('8801', $this->d(-1), $this->d(2), 2, $number);
+        $second = $this->rows('8802', $this->bd, $this->d(2), 2, $number);
+        $this->source->live = $this->source->reservations = $first;
+        $this->sync();
+        $this->travel(60)->minutes();
+        $this->source->live = $this->source->reservations = array_merge($first, $second);
+        $this->sync();
+        $center = app(MigrationCenter::class);
+        $row = fn () => DB::table('pms_migration_changes')->where('legacy_id', '8802')->where('result', 'waiting');
+        $this->assertSame([1, 1], [$row()->count(), (int) $row()->value('repeat_count')]);
+        $this->assertNotNull($row()->value('last_seen_at'), 'ilk tur');
+        $this->assertSame(1, $center->waiting($this->property), 'ilk turda da sayılır');
+
+        $this->travel(59)->minutes();
+        $this->assertSame(1, $center->waiting($this->property), 'aralık 60 dk: turlar arasında 0 olmaz');
+        MigrationSettings::remember($this->property, 'live_sync', ['last_run_at' => now()->toDateTimeString()]);
+        $this->assertSame(1, $center->waiting($this->property), 'tur sürerken önceki turun sayısı');
+
+        // Aynı rezervasyonun ikinci satırı (başka alan) ayrı kayıt değildir
+        DB::table('pms_migration_changes')->insert(['property_id' => $this->property, 'legacy_id' => '8802', 'field' => 'room', 'result' => 'waiting',
+            'created_at' => now(), 'last_seen_at' => now()]);
+        $this->assertSame([2, 1], [$row()->count(), $center->waiting($this->property)]);
+        $row()->where('field', 'room')->delete();
+
+        // Bir günden uzun süren bekleme: satır eski, bekleme sürüyor; özet ve sayaç aynı
+        $this->travel(2)->days();
+        $this->sync();
+        $this->assertTrue(CarbonImmutable::parse($row()->value('created_at'))->lt(now()->subDay()));
+        $this->assertSame(1, $center->waiting($this->property));
+        $this->assertSame(1, (int) $this->actingAs($this->user)->get(route('setup.migration.changes'))->assertOk()->viewData('counts')['waiting']);
+
+        // Oda boşaldı: sonraki turda sayımdan çıkar, satır geçmişte kalır
+        $this->travel(60)->minutes();
+        $this->source->live = $this->source->reservations = array_merge($this->rows('8801', $this->d(-1), $this->bd, 6, $number), $second);
+        $this->sync();
+        $this->assertSame('in_house', $this->res('8802')?->status);
+        $this->assertSame([1, 0], [$row()->count(), $center->waiting($this->property)]);
+        $this->assertSame(0, (int) $this->get(route('setup.migration.changes'))->viewData('counts')['waiting']);
+    }
+
+    /** Büyük CSV: id listesi parçalara bölünür; üyeleri ayrı parçada kalan çift bir kez ve doğru gece sayısıyla gelir. */
+    public function test_double_occupancy_splits_a_large_id_list(): void
+    {
+        $rate = (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->value('id');
+        $room = $this->room('DBL2');
+        $a = $this->reservation($this->type, $rate, $this->bd, 2);
+        $b = $this->reservation($this->type, $rate, $this->bd, 2);
+        foreach ([$a, $b] as $r) {
+            DB::table('pms_reservation_nights')->where('reservation_id', $r)->update(['room_id' => $room]);
+        }
+        $expected = DoubleOccupancy::find($this->property, $this->bd, [$a, $b]);
+        $conf = fn (int $id) => (string) DB::table('pms_reservations')->where('id', $id)->value('confirmation_number');
+        $this->assertSame([[2, $conf($a), $conf($b)]], array_map(fn ($d) => [$d['nights'], $d['a'], $d['b']], $expected));
+
+        $ids = array_merge([$a], range(1_000_000, 1_034_999), [$b]);
+        $bindings = [];
+        DB::listen(function ($q) use (&$bindings) {
+            $bindings[] = count($q->bindings);
+        });
+        $this->assertSame($expected, DoubleOccupancy::find($this->property, $this->bd, $ids));
+        $this->assertCount(36, $bindings);
+        $this->assertLessThan(2100, max($bindings));
+        $this->assertSame($expected, DoubleOccupancy::find($this->property, $this->bd), 'null: hepsi');
+        $this->assertSame([], DoubleOccupancy::find($this->property, $this->bd, []));
     }
 }

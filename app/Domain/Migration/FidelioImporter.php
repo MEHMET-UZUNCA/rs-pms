@@ -550,7 +550,8 @@ class FidelioImporter
                 if ($known !== null) {
                     $this->lockProfile($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
                 }
-                if ($known !== null && $this->anonymized([$known])) {
+                // Birleştirildiği profil anonimse de: aynı kişi, ham verisi geri gelmez
+                if ($known !== null && $this->anonymizedLocked(array_filter([$known, $this->current($legacy)]))) {
                     $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
                     $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
 

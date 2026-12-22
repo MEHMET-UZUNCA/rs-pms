@@ -34,7 +34,7 @@ class ProfileAnonymizer
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
         DB::transaction(function () use ($profile, $userId, $reason) {
-            ProfileMergeService::lockWithReservations([$profile->id]);
+            ProfileMergeService::lockWithReservations(ProfileMergeService::chainIds($profile->id));   // birleştirilmişler de: ham verileri silinir
             if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
                 throw new RuntimeException(__('pms.kvkk.has_active'));
             }
@@ -56,21 +56,25 @@ class ProfileAnonymizer
     }
 
     /**
-     * Eski PMS veri farkı raporundaki ham değerler (docs/06 §6.8): profilin ve rezervasyonlarının pms_legacy_extras.data değerleri silinir
+     * Eski PMS veri farkı raporundaki ham değerler (docs/06 §6.8): profilin, ona birleştirilmiş profillerin ve rezervasyonlarının
+     * ham kaydı ile pms_legacy_extras.data değerleri silinir
      * (fark listesi ve "görüldü" izi kalır, sayım değişmez), bu değerler pms_legacy_field_gaps.examples'tan çıkarılır.
      */
     private function scrubLegacyRaw(Profile $profile): void
     {
         $refs = [];
-        if ($profile->legacy_system && $profile->legacy_id) {
-            $refs[] = ['profiles', (string) $profile->legacy_id];
+        $chain = ProfileMergeService::chainIds($profile->id);   // aynı kişi: Fidelio numarası birleştirilen profilde kalır
+        $legacyIds = [];
+        foreach (DB::table('pms_profiles')->whereIn('id', $chain)->whereNotNull('legacy_system')->whereNotNull('legacy_id')->get(['legacy_system', 'legacy_id']) as $p) {
+            $legacyIds[(string) $p->legacy_system][] = (string) $p->legacy_id;
+            $refs[] = ['profiles', (string) $p->legacy_id];
         }
-        foreach (DB::table('pms_reservations')->where('profile_id', $profile->id)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
+        foreach (DB::table('pms_reservations')->whereIn('profile_id', $chain)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
             $refs[] = ['reservations', preg_replace('/-\d+$/', '', (string) $legacy)];
         }
         // RS PMS'e alınmamış (geçmiş, çıkmış, no-show, iptal) rezervasyonların yalnız ham kaydı vardır: misafir profilinden bulunur
-        if ($profile->legacy_system && $profile->legacy_id) {
-            foreach (LegacyRawRecords::reservationsOf((int) $profile->property_id, [(string) $profile->legacy_id], (string) $profile->legacy_system) as $legacy) {
+        foreach ($legacyIds as $system => $ids) {
+            foreach (LegacyRawRecords::reservationsOf((int) $profile->property_id, $ids, (string) $system) as $legacy) {
                 $refs[] = ['reservations', $legacy];
             }
         }
