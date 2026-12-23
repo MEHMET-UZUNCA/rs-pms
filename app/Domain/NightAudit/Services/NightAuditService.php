@@ -716,8 +716,7 @@ class NightAuditService
         $common = ['source' => $source, 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
 
         // HATA-160: başka rezervasyona / ana folyoya yönlenen satırda kaynak rezervasyon, folyo ve misafir yazılır (yalnız bilgi: hedefin bakiyesi aynı)
-        $origin = fn (Folio $target) => (int) $target->reservation_id === (int) $reservation->id ? [] : ['origin_reservation_id' => $reservation->id,
-            'origin_folio_id' => $window1->id, 'origin_profile_id' => $window1->payee_profile_id ?? $reservation->profile_id];
+        $origin = fn (Folio $target) => PostingService::originFor($target, (int) $reservation->id, $window1);
 
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;

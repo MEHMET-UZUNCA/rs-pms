@@ -152,8 +152,9 @@ class CommissionService
     public function base(int $reservationId, string $basis): float
     {
         $q = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            // Elle aktarılan harcama ilk sahibinin; yönlendirilmiş gece satırı (reservation_night_id dolu, HATA-160) folyonun rezervasyonunun sayılır
-            ->whereRaw('CASE WHEN p.reservation_night_id IS NULL THEN COALESCE(p.origin_reservation_id, p.reservation_id) ELSE p.reservation_id END = ?', [$reservationId])->where('t.type', 'revenue');
+            // Aktarılan / yönlendirilen kayıt ilk sahibinin (konaklayanın) sayılır, hedefinkinde sayılmaz. Kaynağı yazılmamış eski yönlendirme
+            // folyonun rezervasyonunda kalır: önceden hesaplanmış komisyon yeniden hesaplanınca değişmez
+            ->whereRaw('COALESCE(p.origin_reservation_id, p.reservation_id) = ?', [$reservationId])->where('t.type', 'revenue');
         if ($basis !== 'total_net') {
             $q->where('t.revenue_bucket', 'room');
         }

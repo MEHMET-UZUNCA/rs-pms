@@ -51,7 +51,9 @@ class PostingService
             throw new PostingException(__('pms.err.payment_as_charge', ['code' => $code->code]));
         }
         if (empty($attributes['no_routing']) && ($routed = $this->routedFolio($folio, $code))) {
-            $folio = $routed;   // Routing: fatura talimatı / departman kodu kuralı kaydı hedef pencereye, rezervasyona ya da hesaba götürür
+            // Routing: fatura talimatı / departman kodu kuralı kaydı hedef pencereye, rezervasyona ya da hesaba götürür; kaynağı kayıtta kalır (HATA-160)
+            $attributes += self::originFor($routed, (int) $folio->reservation_id, $folio);
+            $folio = $routed;
         }
         unset($attributes['no_routing']);
         if ($folio->no_post) {
@@ -69,6 +71,33 @@ class PostingService
 
             return $posting;
         }, self::ATTEMPTS);
+    }
+
+    /**
+     * HATA-160: başka rezervasyona / ana folyoya yazılan kaydın kaynak alanları (rezervasyon, folyo, profil). Kaynağın kendi penceresinde boş.
+     *
+     * @return array<string, int|null>
+     */
+    public static function originFor(Folio $target, int $reservationId, ?Folio $source = null): array
+    {
+        if (! $reservationId || (int) $target->reservation_id === $reservationId) {
+            return [];
+        }
+
+        return ['origin_reservation_id' => $reservationId, 'origin_folio_id' => $source?->id,
+            'origin_profile_id' => $source?->payee_profile_id ?? DB::table('pms_reservations')->where('id', $reservationId)->value('profile_id')];
+    }
+
+    /**
+     * Kaydın karşı kaydına (ters, aktarım çıkışı, bölme, düzeltme, indirim, hak) taşınan kaynak alanları: kaynağın toplamı (komisyon esası) net
+     * kalsın diye. Kaynağı yazılmamış eski kayıtta boş — tahmin edilmez.
+     *
+     * @return array<string, int|null>
+     */
+    public static function originOf(Posting $posting): array
+    {
+        return $posting->origin_reservation_id ? ['origin_reservation_id' => $posting->origin_reservation_id, 'origin_folio_id' => $posting->origin_folio_id,
+            'origin_profile_id' => $posting->origin_profile_id] : [];
     }
 
     /** charge() bu tutarla folyoya ne kadar yazar (vergi hariç kodda vergi dahil toplam; muaf folyoda verginsiz): kredi limiti, proforma. */
@@ -194,7 +223,7 @@ class PostingService
                     'note' => $note, 'posted_by' => $userId, 'stay_date' => $original->stay_date, 'outlet_id' => $original->outlet_id,
                     'market_segment_id' => $original->market_segment_id, 'skip_tax' => true, 'tax_from' => $original,
                     'cashier_shift_id' => $this->counterShift($original, $userId),
-                ] + self::foreignOf($original, -1));
+                ] + self::originOf($original) + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
@@ -241,7 +270,7 @@ class PostingService
                 'Aktarıldı: '.$original->description, [
                     'kind' => 'transfer', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId,
                     'stay_date' => $original->stay_date, 'skip_tax' => true, 'tax_from' => $original,
-                ] + self::foreignOf($original, -1));
+                ] + self::originOf($original) + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $out->id]);
 
             $moved = $this->write($target, $original->transactionCode, (float) $original->amount, (float) $original->quantity, $original->description, [
@@ -392,7 +421,7 @@ class PostingService
         return $this->write($posting->folio, $posting->transactionCode, round($amount, 2), 1, $description, $attributes + [
             'kind' => 'adjustment', 'ledger' => $posting->ledger, 'adjustment_of_id' => $posting->id, 'stay_date' => $posting->stay_date,
             'outlet_id' => $posting->outlet_id, 'market_segment_id' => $posting->market_segment_id, 'skip_tax' => true, 'tax_from' => $posting,
-        ] + self::foreignOf($posting, (float) $posting->amount != 0.0 ? $amount / (float) $posting->amount : 0));
+        ] + self::originOf($posting) + self::foreignOf($posting, (float) $posting->amount != 0.0 ? $amount / (float) $posting->amount : 0));
     }
 
     /**
@@ -478,7 +507,7 @@ class PostingService
         $out = $this->write($original->folio, $code, -(float) $original->amount, (float) $original->quantity, 'Bölündü: '.$original->description, [
             'kind' => 'split', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId, 'stay_date' => $original->stay_date,
             'skip_tax' => true, 'tax_from' => $original,
-        ] + $shift + self::foreignOf($original, -1));
+        ] + $shift + self::originOf($original) + self::foreignOf($original, -1));
         $original->update(['reversed_by_id' => $out->id]);
 
         $total = (float) $original->amount;

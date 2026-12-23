@@ -33,10 +33,10 @@ class RebateService
     public function __construct(private readonly PostingService $postings) {}
 
     /** Harcama kaydı yazıldıktan sonra (PostingService::charge) çağrılır. */
-    public function apply(Posting $charge, ?int $userId = null): ?Posting
+    public function apply(Posting $charge, ?int $userId = null, ?int $ownerId = null): ?Posting
     {
-        // HATA-160: yönlendirilmiş gece satırının kaynağı yalnız bilgidir; indirim kuralı eskisi gibi folyonun rezervasyonuna bakar
-        $reservationId = $charge->reservation_id ?? ($charge->reservation_night_id ? null : $charge->origin_reservation_id);
+        // İndirim kuralı folyonun rezervasyonuna bakar (yönlendirilen kaydın kaynağı yalnız bilgidir, HATA-160); $ownerId: attach()'ta aktarılmış kaydın ilk sahibi
+        $reservationId = $charge->reservation_id ?? $ownerId;
         if (! $reservationId || $charge->kind !== 'charge' || (float) $charge->amount <= 0) {
             return null;
         }
@@ -73,7 +73,7 @@ class RebateService
                 'kind' => 'discount', 'amount_is_gross' => true, 'discount_of_id' => $charge->id, 'rebate_code_id' => $link->rebate_code_id, 'no_routing' => true, 'posted_by' => $userId,
                 'stay_date' => $charge->stay_date, 'outlet_id' => $charge->outlet_id, 'note' => $rule->type === 'free_count' ? self::FREE_NOTE : null,
                 'reservation_night_id' => $charge->reservation_night_id,
-            ]);
+            ] + PostingService::originOf($charge));
         }
 
         return null;
@@ -146,7 +146,7 @@ class RebateService
                 return 0;
             }
             $count = 0;
-            $charges = Posting::query()->where(fn ($q) => $q->where('reservation_id', $reservation->id)->orWhere(fn ($o) => $o->where('origin_reservation_id', $reservation->id)->whereNull('reservation_night_id')))
+            $charges = Posting::query()->where(fn ($q) => $q->where('reservation_id', $reservation->id)->orWhere(fn ($o) => $o->where('origin_reservation_id', $reservation->id)->whereNotNull('transfer_from_id')))
                 ->where('kind', 'charge')->where('amount', '>', 0)->whereNull('reversed_by_id')->whereNull('invoice_id')
                 ->whereHas('folio', fn ($q) => $q->where('status', 'open'))->orderBy('id')->get();
             foreach ($charges as $charge) {
@@ -155,7 +155,7 @@ class RebateService
 
                     continue;
                 }
-                $count += $this->apply($charge, $userId) ? 1 : 0;
+                $count += $this->apply($charge, $userId, (int) $reservation->id) ? 1 : 0;
             }
 
             return $count;

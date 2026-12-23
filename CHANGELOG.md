@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-160 devamı: yönlendirilen bütün harcamalarda kaynak "oda no · misafir"** (minibar, Simphony, telefon, sabit ücret, elle kayıt); ters
+  kayıt, bölme, aktarma, düzeltme, indirim ve faturada korunur. Kaynağı yazılmamış eski kayıtta boş kalır. **Ana folyoya yönlenen oda ücreti
+  artık konaklayan rezervasyonun acenta komisyonuna sayılır** (Varsayılan (Suite8)), hedef rezervasyonda sayılmaz; aktarılmış kaydın yeniden
+  aktarılması ya da çevrilmesi komisyon esasını şişirmez. Eski kayıtlar ve hesaplanmış komisyonlar değişmez. docs/03, docs/20. Test:
+  `RoutedChargeSourceTest`. (M.U)
 - **SORU-48: profil birleştirme ayrı yetki** (`profiles.merge`; Varsayılan (Suite8)): başlangıçta SUP, IT1, FOM ve varsa rezervasyon müdürü rolü;
   ön büro çalışanında yok. Cari hesabı olan profilde A/R yetkisi de gerekir. Onay penceresi taşınacak kayıtları sayar. docs/27. Test:
   `ProfileScreenTest`. (M.U)

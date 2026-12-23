@@ -85,7 +85,7 @@ class AllowanceService
                 'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => $line->source, 'outlet_id' => $line->outlet_id,
                 'posted_by' => $userId, 'reference' => $line->reference, 'pos_check_number' => $line->pos_check_number,
                 'idempotency_key' => 'allowance:'.$line->id.':'.$row->id,
-            ]);
+            ] + PostingService::originOf($line));
             DB::table('pms_reservation_allowances')->where('id', $row->id)->update(['used' => round((float) $row->used + $sign * $take, 2), 'updated_at' => now()]);
             $total = round($total + $sign * $take, 2);
         }
@@ -132,7 +132,7 @@ class AllowanceService
                     $postingId = $this->postings->charge($folio, $code, -$unused, 1, __('pms.allowance.unused_credit', ['code' => $code->code]), [
                         'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => 'allowance', 'posted_by' => $userId,
                         'stay_date' => $row->stay_date, 'idempotency_key' => 'allowance-settle:'.$row->id,
-                    ])->id;
+                    ] + PostingService::originFor($folio, (int) $row->reservation_id))->id;
                 }
             }
             DB::table('pms_reservation_allowances')->where('id', $row->id)->update(['status' => 'settled', 'settled_amount' => $unused,
