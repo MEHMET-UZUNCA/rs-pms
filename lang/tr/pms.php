@@ -722,7 +722,7 @@ Kaya, Ayşe
             'concierge' => 'Concierge', 'spa' => 'Spa', 'guest_relations' => 'Misafir ilişkileri', 'security' => 'Güvenlik'],
         'statuses' => ['open' => 'Açık', 'in_progress' => 'İşlemde', 'done' => 'Tamam', 'cancelled' => 'İptal'],
         'none' => 'İstek yok.', 'new' => 'Yeni istek / şikâyet', 'guest_hint' => 'Boşsa odadaki misafirden alınır',
-        'created' => 'İstek kaydedildi.', 'status_saved' => 'Durum: :status.', 'note_saved' => 'Not eklendi.', 'note' => 'Not', 'note_hint' => 'Not (isteğe bağlı)', 'add_note' => 'Not ekle',
+        'err_past' => 'Tarih iş gününden (:date) önce olamaz.', 'err_closed_res' => ':no numaralı rezervasyon kapanmış (:status): yeni istek / trace açılamaz.', 'created' => 'İstek kaydedildi.', 'status_saved' => 'Durum: :status.', 'note_saved' => 'Not eklendi.', 'note' => 'Not', 'note_hint' => 'Not (isteğe bağlı)', 'add_note' => 'Not ekle',
         'start' => 'Başla', 'complete' => 'Tamamlandı', 'cancel' => 'İsteği iptal et', 'reopen' => 'Yeniden aç', 'closed' => 'Bu istek kapalı; önce yeniden açın.',
         'no_room' => ':room numaralı oda bulunamadı.', 'badge' => ':count geciken istek',
     ],

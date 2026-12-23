@@ -63,13 +63,25 @@ class GuestRequestController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $p = app(Property::class);
-        $date = BusinessDateInput::parse((string) $request->input('due_date'), now()->toImmutable()) ?? now()->toImmutable();
+        $bd = $p->current_business_date->toImmutable();
+        $today = now()->toImmutable()->lt($bd) ? $bd : now()->toImmutable();   // takvim günü iş gününden gerideyse (gece kapanışı erken) iş günü
+        $date = BusinessDateInput::parse((string) $request->input('due_date'), $today) ?? $today;
         $data = $request->validate([
             'reservation_no' => ['nullable', 'string', 'max:30', Rule::exists('pms_reservations', 'confirmation_number')->where('property_id', $p->id)],
             'room' => ['nullable', 'string', 'max:10'], 'guest_name' => ['nullable', 'string', 'max:150'],
             'kind' => ['required', Rule::in(GuestRequestService::KINDS)], 'department' => ['required', Rule::in(GuestRequestService::DEPARTMENTS)],
             'priority' => ['required', Rule::in(['normal', 'high'])], 'due_time' => ['required', 'date_format:H:i'], 'message' => ['required', 'string', 'max:1000'],
         ], [], ['reservation_no' => __('pms.res.conf_no'), 'message' => __('pms.req.message'), 'due_time' => __('pms.req.due')]);
+        // Yeni kayıt: iş gününden önceki tarihe ve kapanmış (iptal / no-show / çıkış yapmış) rezervasyona açılmaz. Var olan kayıtlar ve
+        // Fidelio'dan gelenler (eşitleme bu yoldan geçmez) etkilenmez.
+        if ($date->toDateString() < $bd->toDateString()) {
+            return back()->withInput()->with('error', __('pms.req.err_past', ['date' => $bd->format('d.m.Y')]));
+        }
+        $closed = filled($data['reservation_no'] ?? null) ? Reservation::query()->where('property_id', $p->id)->where('confirmation_number', $data['reservation_no'])
+            ->whereIn('status', ['cancelled', 'no_show', 'checked_out'])->first(['status']) : null;
+        if ($closed) {
+            return back()->withInput()->with('error', __('pms.req.err_closed_res', ['no' => $data['reservation_no'], 'status' => __('pms.res.statuses.'.$closed->status)]));
+        }
         try {
             $reservationId = filled($data['reservation_no'] ?? null)
                 ? (int) Reservation::query()->where('property_id', $p->id)->where('confirmation_number', $data['reservation_no'])->value('id') : null;

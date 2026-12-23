@@ -172,7 +172,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Rate Query | Fiyat Sorgulama | Geliş, gece, yetişkin, çocuk, fiyat kategorisi → fiyat kodu × oda tipi: konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), tip başına konaklama boyunca en az boş oda; kısıtlı hücre kırmızı, boş oda yok / kişi fazla soluk; fiyatı olmayan kod listelenmez; hücre kartı dolu açar (`/rate-query`) |
 | Billing | Folyo | Alt+F folyo yazdır, Alt+I fatura kes; ödemede döviz seçimi |
 | Close Cashier | Kasa Kapanışı | Açık vardiyanın ödeme toplamları, sayılan tutar, F10 kapat, Alt+R rapor |
-| Guest Requests | Misafir İstekleri | Alt+1–5 sekmeler, Alt+N yeni (F10 kaydet), alt panelde durum ve not |
+| Guest Requests | Misafir İstekleri | Alt+1–5 sekmeler, Alt+N yeni (F10 kaydet), alt panelde durum ve not. Yeni istek / trace iş gününden önceki tarihe ve onay no ile kapanmış (iptal, no-show, çıkış yapmış) rezervasyona açılmaz (anlaşılır ileti); var olan kayıtlar ve Fidelio'dan gelenler etkilenmez, onlara not / durum girilir. Tarih boşsa bugün (takvim günü iş gününden gerideyse iş günü) |
 | Room Rack | Oda Planı | Odalar × günler; sürükle-bırak oda değiştir, uzat, kısalt; giriş/çıkış, OOO |
 | Floor Plan | Kat Planı | Katlara göre oda kutuları; durum renkleri |
 | Room Search | Oda Arama | Özellik, kat, tip, durum filtreleri |

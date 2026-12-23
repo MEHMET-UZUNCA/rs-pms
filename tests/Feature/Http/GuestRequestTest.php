@@ -69,6 +69,28 @@ class GuestRequestTest extends DomainTestCase
         $this->post('/requests', $data + ['reservation_no' => 'YOK-1'])->assertSessionHasErrors('reservation_no');
     }
 
+    /** Onay no ile yeni trace: kapanmış rezervasyona (iptal / no-show / çıkış) ve iş gününden önceki tarihe reddedilir; var olan kayıt etkilenmez. */
+    public function test_new_trace_rejected_for_closed_reservation_or_past_date(): void
+    {
+        $data = ['kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_date' => '05.12.2026', 'due_time' => '18:00', 'message' => 'Odaya meyve'];
+        $r = Reservation::query()->where('property_id', $this->property)->where('status', 'confirmed')->orderBy('id')->firstOrFail();
+        $this->actingAs($this->user)->post('/requests', $data + ['reservation_no' => $r->confirmation_number])->assertSessionHas('status');
+        $existing = DB::table('pms_traces')->sole();
+        foreach (['cancelled', 'no_show', 'checked_out'] as $status) {
+            DB::table('pms_reservations')->where('id', $r->id)->update(['status' => $status]);
+            $this->post('/requests', $data + ['reservation_no' => $r->confirmation_number])
+                ->assertSessionHas('error', __('pms.req.err_closed_res', ['no' => $r->confirmation_number, 'status' => __('pms.res.statuses.'.$status)]));
+        }
+        $this->assertSame(1, DB::table('pms_traces')->count(), 'yeni kayıt yok');
+        $this->post("/requests/{$existing->id}/notes", ['note' => 'Var olana not eklenir'])->assertSessionHas('status');
+        DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'confirmed']);
+        // İş günü 01.12.2026: önceki tarih reddedilir, iş günü kabul
+        $this->post('/requests', ['due_date' => '30.11.2026'] + $data + ['reservation_no' => $r->confirmation_number])
+            ->assertSessionHas('error', __('pms.req.err_past', ['date' => '01.12.2026']));
+        $this->post('/requests', ['due_date' => '01.12.2026'] + $data)->assertSessionHas('status');
+        $this->assertSame(2, DB::table('pms_traces')->count());
+    }
+
     public function test_permission(): void
     {
         $acc = User::create(['username' => 'MUH', 'name' => 'Muhasebe', 'email' => 'm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

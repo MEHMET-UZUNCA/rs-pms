@@ -722,7 +722,7 @@ Müller, Anna
             'concierge' => 'Concierge', 'spa' => 'Spa', 'guest_relations' => 'Guest relations', 'security' => 'Security'],
         'statuses' => ['open' => 'Open', 'in_progress' => 'In progress', 'done' => 'Done', 'cancelled' => 'Cancelled'],
         'none' => 'No requests.', 'new' => 'New request / complaint', 'guest_hint' => 'Filled from the in-house guest of the room if empty',
-        'created' => 'Request saved.', 'status_saved' => 'Status: :status.', 'note_saved' => 'Note added.', 'note' => 'Note', 'note_hint' => 'Note (optional)', 'add_note' => 'Add a note',
+        'err_past' => 'The date cannot be before the business date (:date).', 'err_closed_res' => 'Reservation :no is closed (:status): no new request / trace can be added.', 'created' => 'Request saved.', 'status_saved' => 'Status: :status.', 'note_saved' => 'Note added.', 'note' => 'Note', 'note_hint' => 'Note (optional)', 'add_note' => 'Add a note',
         'start' => 'Start', 'complete' => 'Done', 'cancel' => 'Cancel request', 'reopen' => 'Reopen', 'closed' => 'This request is closed; reopen it first.',
         'no_room' => 'Room :room not found.', 'badge' => ':count late requests',
     ],

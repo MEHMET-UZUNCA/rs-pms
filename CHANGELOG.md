@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Misafir istekleri / trace: onay no ile kapanmış (iptal, no-show, çıkış yapmış) rezervasyona ve iş gününden önceki tarihe yeni kayıt anlaşılır iletiyle reddediliyor; var olan kayıtlar ve Fidelio'dan gelenler etkilenmiyor (docs/07). (M.U)
 - P4329 fiyat farkı ayrıntılı: genel ve ara toplamda kod fiyatı, fiyat ve fark yalnız kod fiyatı olan gecelerden toplanıyor (Fiyat − Kod fiyatı = Fark); kod fiyatı olmayan geceler için altta "Kod fiyatı olmayan n gece toplama girmedi" notu (docs/10 RT5). (M.U)
 - HATA-158: Navigatörde odasız girişin oda penceresi, bugün çıkacak ama misafiri hâlâ içeride olan odayı artık boş gibi başa koymuyor; oda en sonda "Dolu · çıkış bekleniyor" diye pasif. Kartın oda listesi değişmedi (docs/07). (M.U)
 - **Fidelio folyo arşivi ve tamamlama: yavaş view'da pencere / parti süre bütçesine sığar:** kimlik aşamalarında 450 sn'yi aşan pencere
