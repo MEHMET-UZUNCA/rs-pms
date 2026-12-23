@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **HATA-156 — aynı adlı acentalar raporlarda birleşmiyor:** gruplu raporlar (4589 komisyon, kasa, departman, 4609, P4329) kaydın kimliğine göre gruplanıyor; aynı adlı iki acenta iki grup, başlıkta profil no. P4333 acenta / şirket özeti ve P4326 indirimler de profil başına (indirimlerde aynı adlılar birleşiyordu). CSV ve eski gece kapanışı paketleri değişmedi (docs/10 §10.3). (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.

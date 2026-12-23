@@ -149,6 +149,49 @@ class ReportTest extends DomainTestCase
         $this->assertStringContainsString('-30,00', $m[1] ?? '', 'rezervasyon ara toplamı: fark −10 −20');
     }
 
+    /**
+     * HATA-156: gruplama ve toplama kaydın kimliğine göre — aynı adlı iki acenta 4589'da iki grup, P4333'te iki satır; başlıkta / adda profil no
+     * ayırt eder. Gizli grup anahtarı CSV'ye girmez; anahtarsız eski arşiv paketi görünen ada göre gruplanır.
+     */
+    public function test_same_named_agents_stay_apart_in_grouped_and_summed_reports(): void
+    {
+        $code = DB::table('pms_commission_codes')->insertGetId(['property_id' => $this->property, 'code' => 'TA10', 'name' => 'Acenta %10', 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
+        $agent = fn () => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'company_name' => 'Aynı Tur', 'display_name' => 'Aynı Tur',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        [$a1, $a2] = [$agent(), $agent()];
+        $res = Reservation::query()->where('property_id', $this->property)->whereIn('status', ['confirmed', 'in_house', 'checked_out'])->orderBy('id')->limit(2)->get();
+        foreach ([$a1, $a2] as $i => $id) {
+            $res[$i]->forceFill(['agent_profile_id' => $id, 'departure_date' => '2026-12-1'.($i + 5)])->saveQuietly();
+            DB::table('pms_commissions')->insert(['property_id' => $this->property, 'reservation_id' => $res[$i]->id, 'agent_profile_id' => $id, 'commission_code_id' => $code,
+                'basis' => 'room_net', 'percent' => 10, 'nights' => 2, 'base_amount' => 1000 * ($i + 1), 'commission_amount' => 100 * ($i + 1), 'calculated_amount' => 100 * ($i + 1),
+                'currency_code' => 'TRY', 'status' => 'calculated', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $q = ['r' => 'commission', 'show' => 1, 'from' => '01.12.2026', 'to' => '31.12.2026'];
+        $html = $this->actingAs($this->user)->get('/reports?'.http_build_query($q))->assertOk()->getContent();
+        foreach ([$a1, $a2] as $i => $id) {
+            $label = 'Aynı Tur · '.__('pms.reports.profile_no', ['id' => $id]);
+            $this->assertStringContainsString('data-report-group="'.e($label).'" data-report-group-key="'.$id.'"', $html);
+            preg_match('/data-report-subtotal="'.preg_quote(e($label), '/').'">(.*?)<\/tr>/s', $html, $m);
+            $this->assertStringContainsString(number_format(100 * ($i + 1), 2, ',', '.'), $m[1] ?? '', 'her acentanın kendi ara toplamı');
+        }
+        $csv = $this->actingAs($this->user)->get('/reports?'.http_build_query(['format' => 'csv'] + $q))->streamedContent();
+        $this->assertStringNotContainsString('_group', $csv);
+        $this->assertStringNotContainsString(__('pms.reports.profile_no', ['id' => $a1]), $csv, 'CSV düz: ad olduğu gibi');
+
+        // P4333 acenta / şirket özeti: profil başına satır
+        $acg = collect(app(ReportBuilder::class)->run('acg_summary', Property::query()->findOrFail($this->property),
+            ['from' => \Carbon\CarbonImmutable::parse('2026-01-01'), 'to' => \Carbon\CarbonImmutable::parse('2027-12-31')])['rows'])->pluck('agent_company');
+        $this->assertContains('Aynı Tur · '.__('pms.reports.profile_no', ['id' => $a1]), $acg);
+        $this->assertContains('Aynı Tur · '.__('pms.reports.profile_no', ['id' => $a2]), $acg);
+
+        // Anahtarsız eski paket (HATA-156 öncesi arşiv): görünen ada göre, bozulmadan
+        $old = ['columns' => [['agent', 'text'], ['commission', 'money']], 'rows' => [['agent' => 'X', 'commission' => 1.0], ['agent' => 'X', 'commission' => 2.0], ['agent' => 'Y', 'commission' => 4.0]],
+            'totals' => null, 'group' => ['by' => 'agent', 'sum' => ['commission']]];
+        $old = view('reports._table', ['result' => $old])->render();
+        $this->assertSame(2, substr_count($old, 'data-report-subtotal='));
+        $this->assertMatchesRegularExpression('/data-report-subtotal="X">.*?3,00/s', $old);
+    }
+
     /** Suite8 4589 Simple Commission: acentaya göre gruplu; rezervasyon satırı, acenta başına esas, komisyon ve gece toplamı; iptal edilen satır yok. */
     public function test_simple_commission_report_groups_by_agent(): void
     {

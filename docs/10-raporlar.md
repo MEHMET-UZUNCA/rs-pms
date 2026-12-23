@@ -131,6 +131,11 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
   (para birimine göre; gelir yalnız para birimi içinde toplanır), cari yaşlandırma türe göre (4609), basit komisyon (acentaya göre, 4589).
   Gelişler ve içeridekiler oda sırasıyla düz kalır (resepsiyonun okuma sırası; Suite8 P4001 / P4002 şablonu elimizde yok).
   CSV düzdür (Suite8 "yalnız veri" Excel çıktısı gibi): grup kolonu yerinde, ara toplam satırı yok.
+- **Grup kaydın kimliğine göredir, ada göre değil (HATA-156):** satırda gizli grup anahtarı (acenta / profil no, kullanıcı, hesap türü,
+  rezervasyon, departman türü) vardır; aynı adlı iki acenta iki ayrı grup olur, başlıklarına "· Profil 123" eklenir. Profil üzerinden toplayan
+  düz raporlarda da (P4333 acenta / şirket özeti, P4326 indirimler) satır profil başınadır, adı tekrar eden profilin yanında profil no yazılır.
+  Gizli anahtar CSV'ye girmez; anahtarı olmayan eski gece kapanışı paketleri görünen ada göre gruplanır (bozulmaz). Segment / kaynak ve
+  fiyat kodu raporları koda göre toplar (kod tesiste tekil); kasa raporu kullanıcı kimliğine göre.
 
 ## 10.6 Rapor numaraları (Fidelio)
 

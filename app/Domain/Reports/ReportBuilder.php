@@ -561,7 +561,7 @@ class ReportBuilder
         $revenue = $rows->where('type', 'revenue');
 
         return $this->result([['code', 'text'], ['name', 'text'], ['type', 'text'], ['count', 'int'], ['quantity', 'int'], ['net', 'money'], ['tax_amount', 'money'], ['gross', 'money']],
-            $rows->map(fn ($r) => ['code' => $r->code, 'name' => $r->name, 'type' => __('pms.dc.types.'.$r->type), 'count' => (int) $r->cnt, 'quantity' => (int) round((float) $r->qty),
+            $rows->map(fn ($r) => ['_group' => $r->type, 'code' => $r->code, 'name' => $r->name, 'type' => __('pms.dc.types.'.$r->type), 'count' => (int) $r->cnt, 'quantity' => (int) round((float) $r->qty),
                 'net' => round((float) $r->net, 2), 'tax_amount' => round((float) $r->tax, 2), 'gross' => round((float) $r->gross, 2)]),
             ['code' => __('pms.reports.revenue_total'), 'count' => (int) $revenue->sum('cnt'), 'net' => round($revenue->sum('net'), 2), 'tax_amount' => round($revenue->sum('tax'), 2), 'gross' => round($revenue->sum('gross'), 2)],
             ['by' => 'type', 'sum' => ['count', 'quantity', 'net', 'tax_amount', 'gross']]);
@@ -619,19 +619,19 @@ class ReportBuilder
     {
         $rows = $this->postings()->whereIn('t.type', ['payment', 'deposit', 'paid_out'])->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
             ->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
-            ->groupBy('u.username', 't.code', 't.name', 'p.foreign_currency')->orderBy('u.username')->orderByRaw('CAST(t.code AS UNSIGNED)')
-            ->selectRaw('u.username, t.code, t.name, p.foreign_currency, COUNT(*) AS cnt, SUM(-p.amount) AS base, SUM(-COALESCE(p.foreign_amount, p.amount)) AS fx')->get();
+            ->groupBy('u.id', 'u.username', 't.code', 't.name', 'p.foreign_currency')->orderBy('u.username')->orderByRaw('CAST(t.code AS UNSIGNED)')
+            ->selectRaw('u.id AS user_id, u.username, t.code, t.name, p.foreign_currency, COUNT(*) AS cnt, SUM(-p.amount) AS base, SUM(-COALESCE(p.foreign_amount, p.amount)) AS fx')->get();
         // Cari hesap (A/R) tahsilatları
         $ar = DB::table('pms_ar_payments as a')->join('pms_transaction_codes as t', 't.id', '=', 'a.transaction_code_id')->leftJoin('pms_users as u', 'u.id', '=', 'a.posted_by')
             ->where('a.property_id', $this->property->id)->whereBetween('a.business_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
             ->when($this->f['user'], fn ($q, $u) => $q->where('a.posted_by', $u))
-            ->groupBy('u.username', 't.code', 't.name')
-            ->selectRaw('u.username, t.code, t.name, NULL AS foreign_currency, COUNT(*) AS cnt, SUM(a.amount) AS base, SUM(a.amount) AS fx')->get()
+            ->groupBy('u.id', 'u.username', 't.code', 't.name')
+            ->selectRaw('u.id AS user_id, u.username, t.code, t.name, NULL AS foreign_currency, COUNT(*) AS cnt, SUM(a.amount) AS base, SUM(a.amount) AS fx')->get()
             ->each(fn ($r) => $r->name .= ' (A/R)');
         $rows = $rows->concat($ar)->sortBy(fn ($r) => ($r->username ?? '').sprintf('%010d', (int) $r->code))->values();
 
         return $this->result([['user', 'text'], ['code', 'text'], ['name', 'text'], ['currency', 'text'], ['count', 'int'], ['amount_fx', 'money'], ['amount_base', 'money']],
-            $rows->map(fn ($r) => ['user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,
+            $rows->map(fn ($r) => ['_group' => $r->user_id ? 'u'.$r->user_id : 'system', 'user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,
                 'count' => (int) $r->cnt, 'amount_fx' => round((float) $r->fx, 2), 'amount_base' => round((float) $r->base, 2)]),
             ['user' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'amount_base' => round($rows->sum('base'), 2)],
             ['by' => 'user', 'sum' => ['count', 'amount_base']]);   // Suite8 kasiyer raporu: kasiyer başına grup ve toplam (döviz tutarı karışık para biriminde toplanmaz)
@@ -676,8 +676,8 @@ class ReportBuilder
         $rows = DB::table('pms_ar_accounts as a')->leftJoin('pms_ar_account_types as t', 't.id', '=', 'a.ar_account_type_id')
             ->where('a.property_id', $this->property->id)->whereNull('a.deleted_at')
             ->when($byType, fn ($q) => $q->orderByRaw('CASE WHEN t.code IS NULL THEN 1 ELSE 0 END')->orderBy('t.code'))->orderBy('a.name')
-            ->get(['a.id', 'a.account_number', 'a.name', 'a.credit_limit', 't.code as type_code', 't.name as type_name'])
-            ->map(fn ($a) => ['account' => $a->account_number, 'name' => $a->name, 'account_type' => $a->type_code ? $a->type_code.' '.$a->type_name : '']
+            ->get(['a.id', 'a.account_number', 'a.name', 'a.credit_limit', 't.id as type_id', 't.code as type_code', 't.name as type_name'])
+            ->map(fn ($a) => ['_group' => (string) $a->type_id, 'account' => $a->account_number, 'name' => $a->name, 'account_type' => $a->type_code ? $a->type_code.' '.$a->type_name : '']
                 + $ar->aging((int) $a->id, $asOf) + ['credit_limit' => $a->credit_limit !== null ? (float) $a->credit_limit : null])
             ->filter(fn ($r) => abs($r['total']) >= 0.005)->values();
         $sum = fn (string $k) => round($rows->sum($k), 2);
@@ -685,7 +685,7 @@ class ReportBuilder
 
         return $this->result(array_merge([['account', 'text'], ['name', 'text']], $byType ? [['account_type', 'text']] : [],
             array_map(fn ($k) => [$k, 'money'], $money), [['credit_limit', 'money']]),
-            $rows->map(fn ($r) => array_intersect_key($r, array_flip(array_merge(['account', 'name', 'account_type', 'credit_limit'], $money)))),
+            $rows->map(fn ($r) => array_intersect_key($r, array_flip(array_merge($byType ? ['_group', 'account_type'] : [], ['account', 'name', 'credit_limit'], $money)))),
             ['account' => __('pms.reports.total'), 'name' => $rows->count()] + array_combine($money, array_map($sum, $money)),
             $byType ? ['by' => 'account_type', 'sum' => $money] : null);
     }
@@ -702,12 +702,12 @@ class ReportBuilder
             ->where('c.property_id', $this->property->id)->where('c.status', '!=', 'cancelled')
             ->whereBetween('r.departure_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
             ->orderBy('ag.display_name')->orderBy('ag.id')->orderBy('r.departure_date')->orderBy('r.confirmation_number')
-            ->get(['ag.display_name as agent', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'c.nights', 'r.nights as res_nights',
+            ->get(['c.agent_profile_id', 'ag.display_name as agent', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'c.nights', 'r.nights as res_nights',
                 'rm.number as room', 'c.percent', 'c.amount_per_night', 'c.base_amount', 'c.commission_amount', 'c.status']);
 
         return $this->result([['agent', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room', 'text'],
             ['commission_pct', 'pct'], ['commission_base', 'money'], ['commission', 'money'], ['status', 'text']],
-            $rows->map(fn ($r) => ['agent' => $r->agent, 'confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date,
+            $rows->map(fn ($r) => ['_group' => $r->agent_profile_id, '_group_hint' => __('pms.reports.profile_no', ['id' => $r->agent_profile_id]), 'agent' => $r->agent, 'confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date,
                 'departure' => $r->departure_date, 'nights' => (int) ($r->nights ?: $r->res_nights), 'room' => $r->room,
                 'commission_pct' => $r->percent !== null ? (float) $r->percent : null, 'commission_base' => round((float) $r->base_amount, 2),
                 'commission' => round((float) $r->commission_amount, 2), 'status' => __('pms.comm.statuses.'.$r->status)]),
@@ -871,7 +871,7 @@ class ReportBuilder
             $code = $quote->amount !== null ? round((float) $quote->amount, 2) : null;
             $amount = round((float) $r->amount, 2);
 
-            return ['reservation' => trim(($r->room ? $r->room.' · ' : '').$r->guest.' · '.$r->confirmation_number), 'date' => substr((string) $r->stay_date, 0, 10),
+            return ['_group' => $r->id, 'reservation' => trim(($r->room ? $r->room.' · ' : '').$r->guest.' · '.$r->confirmation_number), 'date' => substr((string) $r->stay_date, 0, 10),
                 'rate_code' => $r->rate_code, 'rate_code_amount' => $code, 'rate' => $amount, 'difference' => $code !== null ? round($amount - $code, 2) : null,
                 'currency' => $r->currency_code, 'source' => $r->override_source ? __('pms.reports.override_sources.'.$r->override_source) : '', 'reason' => $r->reason];
         });
@@ -965,8 +965,9 @@ class ReportBuilder
         $this->noteMissingRates($stays(), true);
         $rows = $stays()->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.group_profile_id)'))
             ->groupBy('a.id', 'a.display_name', 'a.type')
-            ->selectRaw('a.display_name, a.type, COUNT(*) AS res, SUM(r.nights) AS nights, SUM(r.adults + r.children) AS persons, SUM('.$this->stayRevenue().') AS revenue')
+            ->selectRaw('a.id AS pid, a.display_name, a.type, COUNT(*) AS res, SUM(r.nights) AS nights, SUM(r.adults + r.children) AS persons, SUM('.$this->stayRevenue().') AS revenue')
             ->orderByDesc('revenue')->get();
+        $rows = self::profileLabels($rows);
 
         return $this->result([['agent_company', 'text'], ['type', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']],
             $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'type' => $r->type ? ProfileService::typeName($r->type) : '',
@@ -995,8 +996,9 @@ class ReportBuilder
     {
         $rows = $this->postings()->where('t.is_discount', true)->leftJoin('pms_reservations as r', 'r.id', '=', 'p.reservation_id')
             ->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.source_profile_id)'))
-            ->groupBy('a.display_name', 't.code', 't.name')
-            ->selectRaw('a.display_name, t.code, t.name, COUNT(*) AS cnt, SUM(p.net_amount) AS net, SUM(p.amount) AS gross')->orderBy('a.display_name')->orderBy('t.code')->get();
+            ->groupBy('a.id', 'a.display_name', 't.code', 't.name')   // HATA-156: kayda göre (aynı adlı iki acenta birleşmez)
+            ->selectRaw('a.id AS pid, a.display_name, t.code, t.name, COUNT(*) AS cnt, SUM(p.net_amount) AS net, SUM(p.amount) AS gross')->orderBy('a.display_name')->orderBy('a.id')->orderBy('t.code')->get();
+        $rows = self::profileLabels($rows);
 
         return $this->result([['agent_company', 'text'], ['code', 'text'], ['name', 'text'], ['count', 'int'], ['net', 'money'], ['gross', 'money']],
             $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'code' => $r->code, 'name' => $r->name, 'count' => (int) $r->cnt,
@@ -1179,6 +1181,22 @@ class ReportBuilder
                 'folio' => $r->folio_number, 'bill_to' => $r->bill_to_name, 'net' => round((float) $r->total_net, 2), 'tax_amount' => round((float) $r->total_tax, 2),
                 'gross' => round((float) $r->total_gross, 2), 'currency' => $r->currency_code, 'user' => $r->username]),
             ['date' => __('pms.reports.total'), 'invoice_no' => $rows->count(), 'net' => $sum('total_net'), 'tax_amount' => $sum('total_tax'), 'gross' => $sum('total_gross')]);
+    }
+
+    /**
+     * HATA-156: profile göre toplanan satırlarda aynı adlı ayrı profiller (pid) birleşmez; adı tekrar eden profilin adına "Profil no" eklenir.
+     *
+     * @param  Collection<int, object>  $rows  display_name ve pid alanlı satırlar
+     */
+    private static function profileLabels(Collection $rows): Collection
+    {
+        $ids = $rows->filter(fn ($r) => $r->pid !== null)->groupBy('display_name')->map(fn ($g) => $g->pluck('pid')->unique()->count());
+
+        return $rows->each(function ($r) use ($ids) {
+            if ($r->pid !== null && ($ids[$r->display_name] ?? 0) > 1) {
+                $r->display_name .= ' · '.__('pms.reports.profile_no', ['id' => $r->pid]);
+            }
+        });
     }
 
     /**

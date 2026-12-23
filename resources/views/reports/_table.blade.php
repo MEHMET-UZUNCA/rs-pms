@@ -1,12 +1,26 @@
 {{-- Rapor tablosu (ekran ve yazdırma ortak). $result: columns [[kolon, tür]], rows, totals; isteğe bağlı group: ['by' => kolon, 'sum' => [kolonlar]].
      Gruplu raporda (Suite8 Crystal düzeni: grup başlığı, ayrıntı satırları, grup toplamı) grup kolonu ayrıntıdan çıkar, başlık satırına
-     yazılır; her grubun altında "Ara toplam" (sum kolonları), en altta genel toplam (totals). Satırlar grup sırasıyla gelir (ReportBuilder). --}}
+     yazılır; her grubun altında "Ara toplam" (sum kolonları), en altta genel toplam (totals). Satırlar grup sırasıyla gelir (ReportBuilder).
+     HATA-156: gruplama satırın gizli anahtarıyla (_group: kaydın kimliği), adla değil; aynı adlı iki grubun başlığına _group_hint eklenir
+     (ör. profil no). Anahtarı olmayan eski arşiv paketleri görünen değere göre gruplanır. Gizli anahtarlar kolon olmadığı için CSV'ye girmez. --}}
 @php
     $num = fn ($c) => in_array($c[1], ['money', 'int', 'pct', 'row'], true);
     $group = $result['group'] ?? null;
     $cols = $group ? array_values(array_filter($result['columns'], fn ($c) => $c[0] !== $group['by'])) : $result['columns'];
     $byLabel = $group ? __('pms.reports.col.'.$group['by']) : null;
-    $sections = $group ? collect($result['rows'])->groupBy(fn ($r) => (string) ($r[$group['by']] ?? ''))->all() : ['' => $result['rows']];
+    $sections = $group ? collect($result['rows'])->groupBy(fn ($r) => (string) ($r['_group'] ?? $r[$group['by']] ?? ''))->all() : ['' => $result['rows']];
+    $labels = [];
+    if ($group) {
+        foreach ($sections as $key => $rows) {
+            $labels[$key] = (string) (collect($rows)->first()[$group['by']] ?? '');
+        }
+        $seen = array_count_values($labels);
+        foreach ($sections as $key => $rows) {
+            if ($seen[$labels[$key]] > 1) {   // aynı adlı ayrı kayıtlar: ayırt edici ek
+                $labels[$key] .= ' · '.(collect($rows)->first()['_group_hint'] ?? $key);
+            }
+        }
+    }
     $subtotal = function ($rows) use ($group, $cols) {
         $row = [];
         foreach ($group['sum'] as $k) {
@@ -29,10 +43,11 @@
 @endphp
 <table class="{{ $class ?? '' }}" data-report-table @if ($group) data-report-grouped="{{ $group['by'] }}" @endif>
     <thead><tr>@foreach ($cols as $c)<th @class(['r text-right' => $num($c)])>{{ __('pms.reports.col.'.$c[0]) }}</th>@endforeach</tr></thead>
-    @forelse ($sections as $name => $rows)
+    @forelse ($sections as $key => $rows)
+        @php $name = $labels[$key] ?? ''; @endphp
         <tbody>
         @if ($group)
-            <tr class="report-group" data-report-group="{{ $name }}"><td colspan="{{ count($cols) }}"><span class="report-group-label">{{ $byLabel }}:</span> {{ $name !== '' ? $name : '—' }}</td></tr>
+            <tr class="report-group" data-report-group="{{ $name }}" data-report-group-key="{{ $key }}"><td colspan="{{ count($cols) }}"><span class="report-group-label">{{ $byLabel }}:</span> {{ $name !== '' ? $name : '—' }}</td></tr>
         @endif
         @forelse ($rows as $row)
             <tr>@foreach ($cols as $c)<td @class($td($c))>@include('reports._cell', ['col' => $c, 'row' => $row])</td>@endforeach</tr>
