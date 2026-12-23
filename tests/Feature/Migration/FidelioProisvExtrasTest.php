@@ -102,6 +102,27 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertSame($before, $count());
     }
 
+    /** HATA-150: eşitleme gecenin DETAIL_ID'sini değiştirirse sonraki tamamlama eski kimliğin promosyonunu işaretler, toplam iki kez sayılmaz. */
+    public function test_changed_detail_id_marks_the_old_promotion_on_the_next_completion(): void
+    {
+        $promo = fn ($night, $rule, $local) => ['RESDETAIL_ID' => $night, 'RESDETAIL_DATE' => '2026-10-01', 'PROM_SHORTDESC' => 'LNG', 'PROM_LONGDESC' => 'LNG',
+            'RULE_SHORTDESC' => $rule, 'RULE_LONGDESC' => null, 'RULE_TYPE' => '1', 'LOCAL_AMOUNT' => $local, 'FOREIGN_AMOUNT' => null];
+        $this->source->promotions = [$promo('800001', 'R1', '245')];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $this->runUntilDone($completion);
+        $live = fn () => DB::table('pms_reservation_night_promotions')->whereNull('removed_at')->pluck('amount', 'rule_code')->map(fn ($v) => (float) $v)->all();
+        $this->assertSame(['R1' => 245.0], $live());
+
+        DB::table('pms_reservation_nights')->where('legacy_id', '800001')->update(['legacy_id' => '990001']);   // Fidelio geceyi yeniden açtı
+        $this->source->promotions = [$promo('990001', 'R2', '200')];
+        $completion->control($this->property, 'restart');
+        $this->runUntilDone($completion);
+        $this->assertSame(['R2' => 200.0], $live());
+        $this->assertSame(2, DB::table('pms_reservation_night_promotions')->count(), 'eski satır silinmez');
+        $this->assertSame([200.0], DB::table('PRO_ISV_PROMOTIONS')->pluck('LOCAL_AMOUNT')->map(fn ($v) => (float) $v)->all());
+    }
+
     public function test_past_inventory_is_written_only_before_the_first_own_day_and_never_over_rs_pms(): void
     {
         // RS PMS'in ilk kendi günü: ilk gece kapanışı 2026-11-20 (iş günü 2026-12-01)
