@@ -89,7 +89,8 @@ class ReportController extends Controller
     /** @param array{columns: list<array{0: string, 1: string}>, rows: list<array<string, mixed>>, totals: ?array<string, mixed>} $result */
     private function csv(string $key, array $result): StreamedResponse
     {
-        $name = 'rapor-'.$key.'-'.now()->format('Ymd-Hi').'.csv';
+        $no = ReportCatalog::FIDELIO[$key][0] ?? null;   // Suite8 gibi dosya adında rapor (numarası), tarih ve saat
+        $name = 'rapor-'.($no ? $no.'-' : '').$key.'-'.now()->format('Ymd-Hi').'.csv';
 
         return response()->streamDownload(fn () => print (self::csvText($result)), $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

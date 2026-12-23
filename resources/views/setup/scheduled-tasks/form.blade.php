@@ -14,7 +14,7 @@
             <b class="col-span-2 text-[13px]">{{ __('pms.tasks.section_report') }}</b>
             <div class="col-span-2"><label class="field-label" for="name">{{ __('pms.tasks.name') }} *</label><input id="name" name="name" value="{{ $v('name') }}" maxlength="100" class="input" required autofocus></div>
             <div class="col-span-2"><label class="field-label" for="report">{{ __('pms.tasks.report') }}</label>
-                <select id="report" name="report" class="input">@foreach ($reports as $k)<option value="{{ $k }}" @selected($v('report') === $k)>{{ __('pms.reports.r.'.$k) }}</option>@endforeach</select></div>
+                <select id="report" name="report" class="input">@foreach ($reports as $k)<option value="{{ $k }}" @selected($v('report') === $k)>{{ \App\Domain\Reports\ReportCatalog::label($k) }}</option>@endforeach</select></div>
             <div><label class="field-label" for="date_mode">{{ __('pms.tasks.date_mode') }}</label>
                 <select id="date_mode" name="date_mode" class="input">@foreach (\App\Domain\Reports\ScheduledTaskService::DATE_MODES as $m)<option value="{{ $m }}" @selected($v('date_mode') === $m)>{{ __('pms.tasks.date_modes.'.$m) }}</option>@endforeach</select></div>
             <div><label class="field-label" for="range_days">{{ __('pms.tasks.range_days') }}</label><input id="range_days" name="range_days" value="{{ $v('range_days') }}" inputmode="numeric" class="input" placeholder="14"></div>

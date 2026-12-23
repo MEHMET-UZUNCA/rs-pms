@@ -41,6 +41,36 @@ class ReportTest extends DomainTestCase
         }
     }
 
+    /**
+     * Suite8 gibi rapor numarası (otelin Fidelio ekranından; uydurulmaz): ağaçta ve başlıkta numara önde, numarayla aranır; basılı
+     * raporda numara, parametre satırı ve sayfa n / m; CSV adında numara.
+     */
+    public function test_fidelio_report_numbers_in_tree_print_and_csv(): void
+    {
+        $numbers = array_merge(...array_values(ReportCatalog::FIDELIO));
+        $this->assertSame($numbers, array_values(array_unique($numbers)), 'numara tekil');
+        foreach (ReportCatalog::FIDELIO as $key => $list) {
+            $this->assertArrayHasKey($key, ReportCatalog::REPORTS);
+            foreach ($list as $no) {
+                $this->assertMatchesRegularExpression('/^[CP]\d{4}$/', $no);
+            }
+        }
+        $this->assertSame('C8900 / P4706 '.__('pms.reports.r.manager'), ReportCatalog::label('manager'));
+        $this->assertSame(__('pms.reports.r.departures'), ReportCatalog::label('departures'), 'numarası bilinmeyen raporda numara yok');
+
+        $tree = $this->actingAs($this->user)->get('/reports?r=in_house')->assertOk()->assertSee(ReportCatalog::label('in_house'))->getContent();
+        $this->assertMatchesRegularExpression('/<span class="font-mono text-\[12px\] text-muted" data-report-number>P4001<\/span> '.preg_quote(e(__('pms.reports.r.in_house')), '/').'<\/a>/', $tree);
+        $type = DB::table('pms_room_types')->where('property_id', $this->property)->orderBy('id')->first();
+        $print = $this->actingAs($this->user)->get('/reports?r=in_house&format=print&from=t&room_type='.$type->id)->assertOk()
+            ->assertSee('<span data-report-number>P4001</span> · '.e(__('pms.reports.r.in_house')), false)
+            ->assertSee('data-report-params', false)->assertSee(__('pms.reports.col.room_type').' '.$type->code)
+            ->assertSee('content: "'.__('pms.reports.page').' " counter(page) " / " counter(pages)', false)->getContent();
+        $this->assertStringContainsString(__('pms.reports.params'), $print);
+        $this->actingAs($this->user)->get('/reports?r=departures&format=print')->assertOk()->assertDontSee('data-report-number', false);
+        $csv = $this->actingAs($this->user)->get('/reports?r=in_house&format=csv');
+        $this->assertStringStartsWith('attachment; filename=rapor-P4001-in_house-', (string) $csv->headers->get('content-disposition'));
+    }
+
     public function test_in_house_and_forecast_match_reservations(): void
     {
         $inHouse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();

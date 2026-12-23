@@ -114,6 +114,37 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
   Hizmetleri** rapor grubunu görür (boş odalar, oda durumu, OOO / OOS, uyuşmazlıklar); geliş / ayrılış listeleri ön büro grubunda, finans
   raporları kapalı. Yetkisi olmayan bir raporun adresi açılırsa 403.
 - Gece kapanışında üretilen günün raporları (`report_pack`) tarihle geri açılır; sonradan değişmez.
+- **Rapor numarası (§10.6):** Suite8'de numara rapor adının başındadır ("730900 Confirmation …", dosya `FCR_PMS_<no>_<ad>`; Suite8 How To
+  Manual 8.9, Appendix C). Ağaçta, başlıkta, zamanlanmış görevlerde ve e-posta konusunda numara önde ("P4001 İçerideki misafirler");
+  aramaya numara yazılabilir ("4001"). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
+- **Basılı düzen:** üstte logo ve otel adı (Suite8 `SP_HOTELNAME`), sağda numara · rapor adı ve tarih / aralık; altında **parametre satırı**
+  (raporun süzgeçleri: tarih, oda tipi, kullanıcı, işaretler; "Tümü" de yazılır); altta otel, basım zamanı ve yazdıran (`SP_PRINTUSER`),
+  sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun / ara toplam düzenini anlatmaz
+  (Crystal / RTF şablonunun içindedir); rapor başına düzen otelin örnek çıktısından alınır.
+
+## 10.6 Rapor numaraları (Fidelio)
+
+Kural: numara yalnız otelin Fidelio ekranından (zamanlanmış görevler §10.x, fiyat raporları §10.1) ya da Suite8 resmî kılavuzundan alınır;
+uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin numaralarındaki C / P harfinin anlamı kılavuzlarda yok.
+
+| Rapor | Anahtar | Fidelio no | Kaynak |
+|---|---|---|---|
+| Gelecek misafirler (FO1) | arrivals | P4002 | Otel, zamanlanmış görevler |
+| İçerideki misafirler (FO3) | in_house | P4001 | Otel, zamanlanmış görevler |
+| No-show / iptaller (FO4) | cancellations | C4506 | Otel, zamanlanmış görevler |
+| Uyruğa göre (FO5) | nationality | P4707 | Otel, zamanlanmış görevler |
+| Boş odalar (HK1) | free_rooms | C4401 | Otel, zamanlanmış görevler |
+| Yönetici raporu (OC3) | manager | C8900 / P4706 | Otel, zamanlanmış görevler (iki sürümün farkı bilinmiyor) |
+| Departman kodu toplamları (FI1) | department_totals | C4700 | Otel, zamanlanmış görevler |
+| Günlük gelir (FI2) | daily_revenue | P4520 | Otel, zamanlanmış görevler |
+| Kasa raporu (FI5) | cashier | C4504 | Otel, zamanlanmış görevler |
+| RT1–RT9 | by_rate_code, forecast_segment, acg_summary, rate_discrepancy, rate_changes, rate_distribution, discounts, blocks_by_type | C4330, P4473 / C4473, P4333, P4324, P4341, P4039, P4326, P4375 | Otel, fiyat raporları (26.11.2026) |
+
+Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
+departman toplamları; bizde ayrı rapor değil); P4329 (ayrıntılı fiyat farkı, yok). Suite8 kılavuzunda numarasıyla geçen ama otelin
+kullandığı bilinmeyen standart raporlar: 4415 HSK Rooms per Search, 4420 HSK Rooms per Attendant (Rooms Management / Setup Manual),
+4501 Trial Balance Sep VAT (How To Manual), 4589 Simple Commission (Miscellaneous Manual), 4609 / 4610 AR Aging 30 by type / alpha (Cashier
+Manual). Otelin kullandığı numara listesi gelince eksikler aynı numarayla eklenir.
 
 ## 10.4 Otelden beklenen
 
