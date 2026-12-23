@@ -554,7 +554,9 @@ zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere
 ### Paralel dönem
 
 §28.7 adım 11–12. Profil ve rezervasyon imleçleri *Bitti*'dedir; yeni kayıtlar canlı eşitlemeyle gelir. Gerekirse rezervasyonlarda
-*Yenileri al*. Tamamlama ve folyo arşivi bitmiş kalır.
+*Yenileri al*. Tamamlama ve folyo arşivi bitmiş kalır. Tamamlamanın geçtiği aşamadan sonra gelen kayıtlar (eksik kod açılıp *Yeniden
+başlat*, *Yenileri al*, canlı eşitlemenin yeni rezervasyonu) o turda işlenmez: kart *Bitti* derken "… profil ve … rezervasyon geldi" satırını
+gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** ile) işlenir. Veri kaybı değildir, bekler.
 
 ### Adım 7 — Geçiş gecesi (Fidelio kapandıktan sonra, bu sırayla)
 
@@ -577,3 +579,7 @@ zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere
 4. ~~Elle duraklatılan kartın sürdürme düğmesi de *Tekrar dene* yazıyordu.~~ Düzeltildi: elle duraklatılan kart *Sürdür*, üst üste hatayla
    duran kart *Tekrar dene* (profil, rezervasyon, tamamlama, folyo arşivi).
 5. ~~Tamamlamanın envanteri ilk boş 31 günlük dilimde bitiyordu.~~ Düzeltildi (proisv-tam): Fidelio'nun en eski gününe kadar gider.
+6. ~~Geçiş provası (20 000 profil, 3 000 rezervasyon): tamamlama bittikten sonra gelen rezervasyonlar işlenmiyor, kart yine "Bitti · 137 /
+   145" diyordu.~~ Düzeltildi: kart kaç kaydın sonradan geldiğini ve ne zaman işleneceğini yazar (paralel dönem paragrafı).
+7. ~~Rezervasyonlar kartı yalnız eksik VIP / kanal kodu varken de kırmızı "bu kodlu rezervasyonlar aktarılmaz" diyordu.~~ Düzeltildi:
+   durdurmayan türler ayrı bilgi satırında.

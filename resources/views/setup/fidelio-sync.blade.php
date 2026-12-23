@@ -339,12 +339,22 @@
                     <div class="font-semibold text-[13px]">{{ __('pms.fidelio_completion.title') }}
                         <span class="{{ $completion['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_completion.states.'.$completion['status']) }}</span></div>
                     <p class="text-[12px] text-muted">{{ __('pms.fidelio_completion.hint') }}</p>
-                    <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $completionProgress['total'] - $completionProgress['left'],
-                        'total' => $completionProgress['total'], 'filled' => $completion['filled'], 'tc' => $completion['tc_added'], 'links' => $completion['links_added'],
-                        'cards' => $completion['cards_added']]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
-                    <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $completionProgress['reservations'] - $completionProgress['reservations_left'],
-                        'total' => $completionProgress['reservations'], 'promotions' => $completion['promotions_added'], 'virtual' => $completion['virtual_added'],
-                        'inventory' => $completion['inventory_written'], 'days' => $completion['days_read']]) }}</p>
+                    <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $fmt($completionProgress['total'] - $completionProgress['left']),
+                        'total' => $fmt($completionProgress['total']), 'filled' => $fmt($completion['filled']), 'tc' => $fmt($completion['tc_added']), 'links' => $fmt($completion['links_added']),
+                        'cards' => $fmt($completion['cards_added'])]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
+                    <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $fmt($completionProgress['reservations'] - $completionProgress['reservations_left']),
+                        'total' => $fmt($completionProgress['reservations']), 'promotions' => $fmt($completion['promotions_added']), 'virtual' => $fmt($completion['virtual_added']),
+                        'inventory' => $fmt($completion['inventory_written']), 'days' => $fmt($completion['days_read'])]) }}</p>
+                    @php
+                        // Geçiş provası: tamamlama bir aşamayı geçtikten / bittikten sonra gelen kayıtlar (Yenileri al, Yeniden başlat, canlı eşitleme)
+                        // bu turda işlenmez; kart "Bitti" derken kaç kaydın beklediği ve ne zaman işleneceği yazar
+                        $behindProfiles = ($completion['status'] === 'done' || $completion['phase'] !== 'profiles') ? (int) $completionProgress['left'] : 0;
+                        $behindReservations = ($completion['status'] === 'done' || in_array($completion['phase'], ['history', 'inventory'], true)) ? (int) $completionProgress['reservations_left'] : 0;
+                    @endphp
+                    @if ($completion['status'] !== 'idle' && ($behindProfiles > 0 || $behindReservations > 0))
+                        <p class="text-[12px] text-amber-800" data-completion-behind="{{ $behindProfiles }}/{{ $behindReservations }}">{{ __('pms.fidelio_completion.behind',
+                            ['profiles' => $fmt($behindProfiles), 'reservations' => $fmt($behindReservations)]) }}</p>
+                    @endif
                     <p class="text-[12px]" data-completion-history>{{ __('pms.fidelio_completion.progress_history', ['count' => $completion['history_processed']]) }}</p>
                     @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
                         <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>

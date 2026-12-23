@@ -1366,7 +1366,7 @@ Müller, Anna
         'show' => 'Show',
         'promote_invalid_rows' => ':count values were too long or of the wrong type and were skipped:',
     ],
-    'fidelio_completion' => ['title' => 'Completion (identity reports, links, cards, promotions, virtual extensions, past inventory)',
+    'fidelio_completion' => ['behind' => ':profiles profiles and :reservations reservations arrived after completion passed them in this round (Fetch new ones, Start again, live sync): their identity reports, links, cards, promotions and virtual extensions are not there yet. They are processed in the last round on cutover night (docs/28 step 7.4) or now with Start.', 'title' => 'Completion (identity reports, links, cards, promotions, virtual extensions, past inventory)',
         'hint' => 'Adds the linked views to profiles and reservations already imported, without reading them again: identity reports, profile links, membership cards, night promotions, virtual extensions; then the room / OOO / OOS inventory of the days before RS PMS\'s first own day. Fields filled in RS PMS and existing inventory are never overwritten; running again creates no duplicates. The scheduler runs a batch every minute.',
         'progress' => ':done / :total profiles · fields filled :filled · ID numbers :tc · links :links · cards :cards',
         'progress_reservations' => ':done / :total reservations · night promotions :promotions · virtual extensions :virtual · past inventory :inventory rows (:days days)',

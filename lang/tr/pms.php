@@ -1369,7 +1369,7 @@ Kaya, Ayşe
         'show' => 'Göster',
         'promote_invalid_rows' => ':count değer uzun ya da türü uymadığı için atlandı:',
     ],
-    'fidelio_completion' => ['title' => 'Tamamlama (kimlik bildirimi, bağ, kart, promosyon, sanal numara, geçmiş envanter)',
+    'fidelio_completion' => ['behind' => 'Tamamlama bu turda geçtikten sonra :profiles profil ve :reservations rezervasyon geldi (Yenileri al, Yeniden başlat, canlı eşitleme): bunların kimlik bildirimi, bağ, kart, promosyon ve sanal numarası henüz yok. Geçiş gecesinin son turunda (docs/28 adım 7.4) ya da şimdi Başlat ile işlenir.', 'title' => 'Tamamlama (kimlik bildirimi, bağ, kart, promosyon, sanal numara, geçmiş envanter)',
         'hint' => 'Aktarılmış profillere ve rezervasyonlara, onları yeniden okumadan yalnız bağlı view\'lar eklenir: kimlik bildirimi, profil bağları, üyelik kartları, gece promosyonları, sanal dahili numaralar; sonra RS PMS\'in ilk kendi gününden önceki günlerin oda / OOO / OOS envanteri. RS PMS\'te dolu alanın ve var olan envanterin üstüne yazılmaz; tekrar çalışınca çift kayıt olmaz. Partileri zamanlayıcı her dakika çalıştırır.',
         'progress' => ':done / :total profil · doldurulan alan :filled · TC :tc · bağ :links · kart :cards',
         'progress_reservations' => ':done / :total rezervasyon · gece promosyonu :promotions · sanal numara :virtual · geçmiş envanter :inventory satır (:days gün)',
