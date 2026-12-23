@@ -223,6 +223,7 @@ return [
     'billing' => [
         'unread_messages' => 'Misafirin teslim edilmemiş :count mesajı var.', 'check_out_to_account' => 'Açık bakiye (:amount) yeni bir hesaba (FA) aktarılıp misafirin çıkışı yapılacak. Devam edilsin mi?', 'checked_out_to_account' => ':name çıkış yaptı; bakiye :number numaralı hesapta.',
         'limit_confirm' => 'Tutar kayıt uyarı sınırının (:limit) üstünde. Yine de yazılsın mı?',
+        'source_room' => 'Ücretin geldiği oda ve misafir',
         'no_rate' => 'Bugün için :currency kuru yok; Ayarlar → Döviz kurlarından girin.', 'currency_hint' => 'Tutar seçilen dövizdedir; bugünün kuruyla çevrilir (nakitte efektif kur).',
         'title' => 'Folyo', 'fa_title' => 'Folyo — :name', 'window' => ':n. pencere', 'empty_window' => 'Bu pencerede kayıt yok.',
         'total_balance' => 'Toplam bakiye', 'balance' => 'Bakiye', 'date' => 'Tarih', 'code' => 'Kod', 'description' => 'Açıklama', 'qty' => 'Adet',

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-160: ana folyoya yönlendirilen oda ücretinde "oda no · misafir"** Billing ekranında, folyo baskısında ve faturada görünüyor (Suite8).
+  Yeni kayıtlarda kaynak rezervasyon, folyo ve profil alanları dolar; eski kayıtlar değiştirilmeden gece bağından gösterilir. Bakiye, vergi, Logo,
+  komisyon ve indirim kuralı aynı; PROISV `POSTING_ORG_*` sütunları bu satırlarda artık dolu. docs/03. Test: `RoutedChargeSourceTest`. (M.U)
 - **HATA-159: dövizli fiyat kodunda paket tutarı artık kendi para biriminde** (Suite8 Packages → Currency). Ayarlar → Paketler'de elemanın para
   birimi var (yeni elemanda otelin parası); 100 EUR fiyat + 500 TRY kahvaltı, kur 37 → 3.200 oda + 500 kahvaltı, folyo toplamı aynı. Var olan
   elemanların anlamı değişmez (para birimi boş = fiyatın dövizi); etkilenen paket, fiyat kodu ve gece sayısı ekranda listelenir, seçim yalnız

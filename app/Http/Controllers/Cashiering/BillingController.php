@@ -17,6 +17,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\RefundCapService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Cashiering\Services\VoucherService;
+use App\Domain\Cashiering\Support\PostingSource;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
@@ -534,6 +535,7 @@ class BillingController extends Controller
 
         return view('cashiering.billing', [
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
+            'sources' => PostingSource::labels($postings->pluck('id')),   // HATA-160: yönlendirilen kaydın odası ve misafiri
             'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'showReversed' => $showReversed,
             'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),

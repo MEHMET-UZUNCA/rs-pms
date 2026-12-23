@@ -223,6 +223,7 @@ return [
     'billing' => [
         'unread_messages' => 'The guest has :count undelivered message(s).', 'check_out_to_account' => 'The open balance (:amount) will be moved to a new financial account and the guest checked out. Continue?', 'checked_out_to_account' => ':name checked out; the balance is on account :number.',
         'limit_confirm' => 'The amount is above the posting warning limit (:limit). Post anyway?',
+        'source_room' => 'Room and guest the charge came from',
         'no_rate' => 'No exchange rate for :currency today; enter it in Setup → Exchange Rates.', 'currency_hint' => 'Amount in the chosen currency; converted with today\'s rate (cash payments: cash rate).',
         'title' => 'Billing', 'fa_title' => 'Billing — :name', 'window' => 'Window :n', 'empty_window' => 'No postings in this window.',
         'total_balance' => 'Total balance', 'balance' => 'Balance', 'date' => 'Date', 'code' => 'Dept.', 'description' => 'Description', 'qty' => 'Qty',

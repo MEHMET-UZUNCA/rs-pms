@@ -973,6 +973,12 @@ credit_limit         DECIMAL(14,2) null
 is_active, created_by, timestamps
 ```
 
+**Yönlendirilen oda ücretinin kaynağı (HATA-160):** gece satırı (oda, pansiyon) başka rezervasyona ya da ana folyoya yönlenince kayda
+`origin_reservation_id`, `origin_folio_id`, `origin_profile_id` yazılır (elle aktarmadaki alanlar; PROISV `POSTING_ORG_*`). Billing ekranı, folyo
+baskısı ve fatura satırın yanında "oda no · misafir" gösterir (`PostingSource`); alanı boş eski kayıtta kaynak `reservation_night_id`'den (aktarılmış
+kopyada aktarım zincirinden) bulunur, kayıt ve fatura satırı metni değişmez. Alanlar yalnız bilgidir: kayıt hedef folyonundur; bakiye, vergi, Logo,
+komisyon ve bağlı indirim kuralı eskisi gibi işler.
+
 ### pms_postings — Folyo kayıtları (sistemin kalbi)
 ```
 id

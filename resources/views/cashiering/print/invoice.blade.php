@@ -46,7 +46,7 @@
     <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.fixed.description') }}</th><th class="r">{{ __('pms.billing.qty') }}</th><th class="r">{{ __('pms.invoice.net') }}</th><th class="r">{{ __('pms.invoice.vat') }}</th><th class="r">{{ __('pms.invoice.gross') }}</th>@if ($fx)<th class="r">{{ $invoice->print_currency_code }}</th>@endif</tr></thead>
     <tbody>
     @foreach ($lines as $l)
-        <tr><td>{{ $l->stay_date ? \Illuminate\Support\Carbon::parse($l->stay_date)->format('d.m.Y') : '' }}</td><td>{{ $l->description }}</td>
+        <tr><td>{{ $l->stay_date ? \Illuminate\Support\Carbon::parse($l->stay_date)->format('d.m.Y') : '' }}</td><td>{{ $l->description }}@isset($sources[$l->posting_id]) <span class="small" data-posting-source>{{ $sources[$l->posting_id] }}</span>@endisset</td>
             <td class="r">{{ rtrim(rtrim(number_format((float) $l->quantity, 2, ',', ''), '0'), ',') }}</td><td class="r">{{ $m($l->net_amount) }}</td><td class="r">{{ $m($l->tax_amount) }}</td><td class="r">{{ $m($l->gross_amount) }}</td>@if ($fx)<td class="r">{{ $m($fxLine($l)) }}</td>@endif</tr>
     @endforeach
     </tbody>

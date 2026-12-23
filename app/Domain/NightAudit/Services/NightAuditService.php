@@ -715,6 +715,10 @@ class NightAuditService
         $key = $keyPrefix ?? "audit:{$bd}:{$night->id}";
         $common = ['source' => $source, 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
 
+        // HATA-160: başka rezervasyona / ana folyoya yönlenen satırda kaynak rezervasyon, folyo ve misafir yazılır (yalnız bilgi: hedefin bakiyesi aynı)
+        $origin = fn (Folio $target) => (int) $target->reservation_id === (int) $reservation->id ? [] : ['origin_reservation_id' => $reservation->id,
+            'origin_folio_id' => $window1->id, 'origin_profile_id' => $window1->payee_profile_id ?? $reservation->profile_id];
+
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
         // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
@@ -747,8 +751,9 @@ class NightAuditService
             }
             $fxAttributes = $foreign($amount);
             $code = TransactionCode::query()->findOrFail($element->transaction_code_id);
-            $line = $this->postings->charge($folioFor($code), $code, $baseAmount, 1, null,
-                array_merge($common, $fxAttributes, ['no_routing' => true, 'package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
+            $target = $folioFor($code);
+            $line = $this->postings->charge($target, $code, $baseAmount, 1, null,
+                array_merge($common, $origin($target), $fxAttributes, ['no_routing' => true, 'package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
             app(AllowanceService::class)->grant($line, $element, $packageId, (int) $reservation->id);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = [$base['room'], $foreign($roomAmount)];
@@ -760,8 +765,9 @@ class NightAuditService
 
             return null;
         }
-        $posting = $this->postings->charge($folioFor($rateCode->roomTransactionCode), $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
-            array_merge($common, $fxAttributes, ['no_routing' => true, 'idempotency_key' => $key.':room']));
+        $target = $folioFor($rateCode->roomTransactionCode);
+        $posting = $this->postings->charge($target, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
+            array_merge($common, $origin($target), $fxAttributes, ['no_routing' => true, 'idempotency_key' => $key.':room']));
         $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + $share + ($fx ? ['exchange_rate' => $fx[1]] : []));
 
         return $posting;

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Cashiering;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\InvoiceService;
+use App\Domain\Cashiering\Support\PostingSource;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Controllers\Controller;
@@ -37,7 +38,7 @@ class InvoiceController extends Controller
         $reservation = $folio->reservation_id ? Reservation::with(['room', 'roomType', 'profile'])->find($folio->reservation_id) : null;
 
         return view('cashiering.print.folio', [
-            'folio' => $folio, 'reservation' => $reservation, 'postings' => $postings, 'billTo' => $this->invoices->defaultBillTo($folio),
+            'folio' => $folio, 'reservation' => $reservation, 'postings' => $postings, 'sources' => PostingSource::labels($postings->pluck('id')), 'billTo' => $this->invoices->defaultBillTo($folio),
             'charges' => $postings->where('amount', '>', 0)->sum('amount'), 'payments' => -$postings->where('amount', '<', 0)->sum('amount'),
             'taxes' => $taxRows->map(fn ($t) => ['rate' => (float) $t->rate, 'base' => round((float) $t->base, 2), 'tax' => round((float) $t->tax, 2)])->all(),
             'currency' => app(Property::class)->base_currency, 'back' => $this->back($folio),
@@ -90,9 +91,11 @@ class InvoiceController extends Controller
         $this->own($row->property_id);
         $folio = Folio::query()->findOrFail($row->folio_id);
 
+        $lines = DB::table('pms_invoice_lines as l')->leftJoin('pms_postings as p', 'p.id', '=', 'l.posting_id')->where('l.invoice_id', $row->id)->orderBy('l.id')
+            ->get(['l.*', 'p.amount as posting_amount', 'p.foreign_currency', 'p.foreign_amount']);   // HATA-121: satırın kendi döviz tutarı
+
         return view('cashiering.print.invoice', [
-            'invoice' => $row, 'folio' => $folio, 'lines' => DB::table('pms_invoice_lines as l')->leftJoin('pms_postings as p', 'p.id', '=', 'l.posting_id')->where('l.invoice_id', $row->id)->orderBy('l.id')
-                ->get(['l.*', 'p.amount as posting_amount', 'p.foreign_currency', 'p.foreign_amount']),   // HATA-121: satırın kendi döviz tutarı
+            'invoice' => $row, 'folio' => $folio, 'lines' => $lines, 'sources' => PostingSource::labels($lines->pluck('posting_id')),   // HATA-160
             'taxes' => $this->invoices->taxSummary($row->id),
             'reservation' => $row->reservation_id ? Reservation::with(['room', 'profile'])->find($row->reservation_id) : null,
             'issuer' => DB::table('pms_users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),

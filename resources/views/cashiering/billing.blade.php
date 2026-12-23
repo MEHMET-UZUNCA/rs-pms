@@ -71,7 +71,7 @@
                             @if ($canPost)<td>@if ($active)<input type="checkbox" name="posting_ids[]" value="{{ $p->id }}" form="transfer-form" aria-label="{{ __('pms.billing.transfer_pick') }}" data-transfer-pick>@endif</td>@endif
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
-                            <td>{{ $p->description }} @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif
+                            <td>{{ $p->description }} @isset($sources[$p->id])<span class="text-muted" title="{{ __('pms.billing.source_room') }}" data-posting-source>{{ $sources[$p->id] }}</span>@endisset @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif
                                 @if ($p->type === 'paid_out' && ! $p->reversal_of_id)<a href="{{ route('billing.receipt', $p->id) }}" class="text-[11px] text-brand-600 hover:underline" data-paid-out-link>{{ __('pms.paid_out.receipt') }}</a>@endif</td>
                             <td class="text-right tabular-nums">{{ rtrim(rtrim(number_format((float) $p->quantity, 2, ',', ''), '0'), ',') }}</td>
                             <td class="text-right tabular-nums">{{ $money($p->amount) }}</td>

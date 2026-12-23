@@ -35,7 +35,8 @@ class RebateService
     /** Harcama kaydı yazıldıktan sonra (PostingService::charge) çağrılır. */
     public function apply(Posting $charge, ?int $userId = null): ?Posting
     {
-        $reservationId = $charge->reservation_id ?? $charge->origin_reservation_id;
+        // HATA-160: yönlendirilmiş gece satırının kaynağı yalnız bilgidir; indirim kuralı eskisi gibi folyonun rezervasyonuna bakar
+        $reservationId = $charge->reservation_id ?? ($charge->reservation_night_id ? null : $charge->origin_reservation_id);
         if (! $reservationId || $charge->kind !== 'charge' || (float) $charge->amount <= 0) {
             return null;
         }
@@ -145,7 +146,7 @@ class RebateService
                 return 0;
             }
             $count = 0;
-            $charges = Posting::query()->where(fn ($q) => $q->where('reservation_id', $reservation->id)->orWhere('origin_reservation_id', $reservation->id))
+            $charges = Posting::query()->where(fn ($q) => $q->where('reservation_id', $reservation->id)->orWhere(fn ($o) => $o->where('origin_reservation_id', $reservation->id)->whereNull('reservation_night_id')))
                 ->where('kind', 'charge')->where('amount', '>', 0)->whereNull('reversed_by_id')->whereNull('invoice_id')
                 ->whereHas('folio', fn ($q) => $q->where('status', 'open'))->orderBy('id')->get();
             foreach ($charges as $charge) {
