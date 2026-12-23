@@ -106,6 +106,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::middleware('permission:housekeeping.view')->prefix('housekeeping')->name('housekeeping.')->group(function () {
         Route::get('/', [HousekeepingController::class, 'index'])->name('index');
         Route::get('/mobile', [HousekeepingController::class, 'mobile'])->name('mobile');
+        Route::get('/print', [HousekeepingController::class, 'print'])->name('print');   // Suite8 4415 HSK Rooms per Search
         Route::post('/status', [HousekeepingController::class, 'status'])->middleware('permission:housekeeping.status')->name('status');
         Route::post('/outages', [HousekeepingController::class, 'outage'])->middleware('permission:housekeeping.outage')->name('outage');
         Route::post('/outages/{outage}/release', [HousekeepingController::class, 'release'])->whereNumber('outage')->middleware('permission:housekeeping.outage')->name('release');

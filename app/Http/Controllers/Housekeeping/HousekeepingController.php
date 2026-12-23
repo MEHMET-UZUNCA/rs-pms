@@ -108,6 +108,37 @@ class HousekeepingController extends Controller
     }
 
     /**
+     * Suite8 4415 HSK Rooms per Search (Rooms Management Manual s.39): ekrandaki aramanın (durum süzgeci, blok, kat) sonucu yazdırılır;
+     * satırlar ve süzgeç ekranla aynı (index). Başlıkta numara, parametre satırında süzgeç.
+     */
+    public function print(Request $request): View
+    {
+        $data = $this->index($request)->getData();
+        $codes = $data['codes']->where('kind', 'status')->keyBy('maps_to');
+        $rows = $data['rooms']->map(fn ($r) => [
+            'room' => $r->number, 'room_type' => $r->type, 'floor' => $r->block.$r->floor, 'fo_status' => __('pms.hk.fo_status.'.$r->fo_status),
+            'hk_status' => trim(($codes[$r->hk_status]->code ?? '').' '.__('pms.hk.hk_status.'.$r->hk_status)),
+            'flag' => implode(' ', array_filter([$r->service_flag ? strtoupper($r->service_flag) : '', (string) $r->hk_flag])),
+            'outage' => $r->outage ? strtoupper($r->outage->type).' '.CarbonImmutable::parse($r->outage->date_from)->format('d.m').'–'.CarbonImmutable::parse($r->outage->date_to)->format('d.m') : '',
+            'guest' => $r->guest, 'persons' => $r->guest ? $r->adults.($r->children ? '+'.$r->children : '') : '',
+            'movement' => implode(' ', array_filter([$r->departing ? __('pms.reports.due_out') : '', $r->arrival ? __('pms.reports.arrival_today').': '.$r->arrival : '',
+                $r->queued ? __('pms.hkscreen.queue') : ''])),
+        ]);
+        $filter = $data['filter'];
+        $params = array_filter([
+            __('pms.reports.hk_filter').': '.($filter ? __($filter === self::QUEUE_FILTER ? 'pms.hkscreen.filters.q' : (in_array($filter, ['mur', 'dnd'], true) ? 'pms.hk2.filters.'.$filter : 'pms.hkscreen.filters.'.$filter)) : __('pms.common.all')),
+            $data['block'] ? __('pms.reports.col.block').': '.$data['blocks']->firstWhere('id', $data['block'])?->name : null,
+            $data['floor'] ? __('pms.hkscreen.floor').': '.$data['floors']->firstWhere('id', $data['floor'])?->name : null,
+        ]);
+
+        return view('housekeeping.print', ['businessDate' => $data['businessDate'], 'params' => $params, 'result' => [
+            'columns' => [['room', 'text'], ['room_type', 'text'], ['floor', 'text'], ['fo_status', 'text'], ['hk_status', 'text'], ['flag', 'text'], ['outage', 'text'],
+                ['guest', 'text'], ['persons', 'text'], ['movement', 'text']],
+            'rows' => $rows->values()->all(), 'totals' => ['room' => __('pms.reports.total'), 'room_type' => $rows->count(), 'guest' => $rows->whereNotNull('guest')->count()],
+        ]]);
+    }
+
+    /**
      * Telefon ekranı (kat görevlisi / teknik servis sahada): büyük oda kartları, kata ve duruma göre süzme, dokunarak durum değiştirme,
      * arıza bildirimi (teknik servise misafir isteği olarak). Misafir adı gösterilmez; yalnız dolu / boş, gelecek / çıkacak.
      */

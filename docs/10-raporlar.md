@@ -64,6 +64,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | HK3 | Out of Order / Out of Service | Kapalı odalar: dönem, sebep, açıklama, giren kullanıcı | Güncel / geçmiş |
 | HK4 | Room Status History | Odanın durum değişiklikleri (kim, ne zaman) | Oda, tarih aralığı |
 | HK5 | Discrepant Rooms | İş gününün skip / sleep / kişi sayısı uyuşmazlıkları: oda, tip, kat, ön büro ve kat durumu, kişi sayıları, misafir, giren, kontrol notu (EKSIK-20; ekran `/room-discrepancies`) | İş günü |
+| HK6 | Kat hizmetleri arama sonucu (Suite8 4415 HSK Rooms per Search) | Kat Hizmetleri ekranında **Yazdır** (`Alt+P`, `/housekeeping/print`): ekrandaki arama (durum süzgeci, blok, kat) aynı satırlarla: oda, tip, kat, ön büro ve kat durumu, işaret (MUR / DND, kat işareti), OOO / OOS dönemi, misafir, kişi, bugün (çıkacak, gelecek, kuyrukta). Parametre satırında süzgeç; rapor ağacında değildir (Suite8'de de ekranın yazdır düğmesi) | Ekrandaki süzgeç |
 
 ### Doluluk (Occupancy)
 | # | Rapor | İçerik | Süzgeç |
@@ -151,6 +152,7 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Cari yaşlandırma 30, alfabetik | ar_aging | 4610 | Suite8 Cashier Manual s.289 (`FCR_PMS_4610_AR_AGING_REPORT_30_ALPHA`): 30 günlük dönemler, hesaplar alfabetik |
 | Cari yaşlandırma 30, hesap türüne göre | ar_aging_by_type | 4609 | Suite8 Cashier Manual s.289 (`FCR_PMS_4609_AR_AGING_REPORT_30_BY_TYPE`): aynı dönemler, türe göre gruplu, tür başına toplam |
 | Basit komisyon (FI14) | commission | 4589 | Suite8 Miscellaneous Manual s.103–105 (`FCR_PMS_4589_SIMPLE_COMMISS`): acenta / kaynak / şirket adı, rezervasyonlar, acenta başına toplam |
+| Kat hizmetleri arama sonucu (HK6) | housekeeping_search | 4415 | Suite8 Rooms Management Manual s.39, Setup Manual s.416 (`FCR_PMS_4415_HSK_ROOMS_PER_SEARCH`): Housekeeping ekranındaki aramanın yazdırılması |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
 departman toplamları; bizde ayrı rapor değil).

@@ -116,7 +116,8 @@
                     <button formaction="{{ route('housekeeping.outage') }}" class="btn btn-primary justify-center">{{ __('pms.hkscreen.save_outage') }}</button>
                 </fieldset>
             @endif
-            <a href="{{ route('rooms.discrepancies') }}" class="btn btn-side mt-auto">{{ __('pms.menu.discrepant_rooms') }}</a>
+            <a href="{{ route('housekeeping.print', array_filter(['f' => $filter, 'floor' => $floor ?: null, 'block' => $block ?: null])) }}" target="_blank" class="btn btn-side mt-auto" data-hotkey="alt+p" data-hk-print>{{ __('pms.res.print') }} <span class="kbd ml-auto">Alt+P</span></a>
+            <a href="{{ route('rooms.discrepancies') }}" class="btn btn-side">{{ __('pms.menu.discrepant_rooms') }}</a>
             <a href="{{ route('housekeeping.mobile') }}" class="btn btn-side">{{ __('pms.menu.hk_mobile') }}</a>
             @if (\App\Support\RouteAccess::allows('housekeeping.minibar'))<a href="{{ route('housekeeping.minibar') }}" class="btn btn-side" data-minibar-link>{{ __('pms.minibar.title') }}</a>@endif
             <a href="{{ route('home') }}" class="btn btn-side" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>

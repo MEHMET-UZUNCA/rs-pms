@@ -6,6 +6,7 @@
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.
   Belge: docs/07. Test: `SetupCatalogTest`. (M.U)
+- Kat Hizmetleri ekranında Yazdır (Alt+P): ekrandaki arama (süzgeç, blok, kat) Suite8 4415 HSK Rooms per Search gibi numaralı rapor olarak basılıyor; parametre satırı ve sayfa n / m var (docs/10 HK6). 4420 (kat görevlisine göre) otelde görevli ataması kullanılmadığı için eklenmedi.
 - Yeni rapor 4589 Basit komisyon (Suite8 Simple Commission): acentaya göre gruplu; rezervasyon başına onay no, misafir, tarihler, gece, oda, komisyon %, esas ve komisyon; acenta başına ara toplam. Kaynak Komisyonlar ekranındaki acenta komisyonları; iptal edilen yok. P4329 raporunun adı dil dosyasına eklendi; her raporun adı iki dilde var mı testte (docs/10 FI14).
 - Yeni rapor P4329 Fiyat farkı ayrıntılı: elle fiyatlı geceler rezervasyona göre gruplu, gece gece fiyat kodunun o geceki fiyatı, yazılan fiyat, fark, elle fiyatın kaynağı ve neden; rezervasyon başına ara toplam (docs/10 RT5).
 - Cari yaşlandırma Suite8 numarasıyla: 4610 (hesaplar alfabetik) ve yeni 4609 (hesap türüne göre gruplu, tür başına ara toplam; Cashier Manual). 4501 Trial Balance Sep VAT bağlanmadı: İsrail'e özel KDV ayrımlı rapor, bizim defter dengesiyle içerik uymuyor (docs/10 §10.6).
