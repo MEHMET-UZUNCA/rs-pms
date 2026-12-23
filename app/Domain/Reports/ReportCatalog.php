@@ -55,6 +55,32 @@ class ReportCatalog
         'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancy', 'landscape' => true],
     ];
 
+    /**
+     * Fidelio Suite8'teki rapor numarası (Suite8'de numara rapor adının başındadır, docs/10 §10.6). Yalnız otelin Fidelio ekranından alınmış
+     * numaralar: zamanlanmış görevler listesi (docs/10 §10.x) ve fiyat raporları (26.11.2026, docs/10 §10.1). Numara uydurulmaz; bilinmeyen
+     * raporun numarası yoktur. Birden çok numara: otelde aynı raporun iki sürümü (ör. yönetici raporu C8900 / P4706).
+     *
+     * @var array<string, list<string>>
+     */
+    public const FIDELIO = [
+        'arrivals' => ['P4002'], 'in_house' => ['P4001'], 'cancellations' => ['C4506'], 'nationality' => ['P4707'], 'free_rooms' => ['C4401'],
+        'manager' => ['C8900', 'P4706'], 'department_totals' => ['C4700'], 'daily_revenue' => ['P4520'], 'cashier' => ['C4504'],
+        'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'],
+        'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
+    ];
+
+    /** Raporun Fidelio numarası ("C8900 / P4706"); yoksa null. */
+    public static function number(string $key): ?string
+    {
+        return isset(self::FIDELIO[$key]) ? implode(' / ', self::FIDELIO[$key]) : null;
+    }
+
+    /** Ekrandaki ad: Suite8 gibi numara önde ("P4001 İçerideki misafirler"). */
+    public static function label(string $key): string
+    {
+        return trim(self::number($key).' '.__('pms.reports.r.'.$key));
+    }
+
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
     public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'trial_balance', 'adjustments', 'deposit_ledger', 'invoice_journal', 'tax', 'no_shows', 'pending_movements', 'room_rate_check',
         'arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status', 'credit_limit'];

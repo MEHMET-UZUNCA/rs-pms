@@ -39,7 +39,7 @@
                     @forelse ($rows as $t)
                         <tr @class(['bg-row-selected' => $selected && $selected->id === $t->id, 'text-muted' => ! $t->is_active]) onclick="location.href='{{ route('setup.tasks.index', ['selected' => $t->id]) }}'" class="cursor-pointer">
                             <td class="font-semibold">{{ $t->name }}</td>
-                            <td>{{ __('pms.reports.r.'.$t->report) }}</td>
+                            <td>{{ \App\Domain\Reports\ReportCatalog::label($t->report) }}</td>
                             <td>{{ __('pms.tasks.destinations.'.$t->destination) }} · {{ __('pms.tasks.formats.'.$t->format) }}</td>
                             <td>{{ $when($t) }}</td>
                             <td class="whitespace-nowrap">{{ $local($t->last_run_at) }} @if ($t->last_status === 'error')<span class="text-danger">✕</span>@elseif ($t->last_status === 'ok')<span class="text-ok">✓</span>@endif</td>

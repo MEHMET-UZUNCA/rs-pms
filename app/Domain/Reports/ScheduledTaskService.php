@@ -67,7 +67,7 @@ class ScheduledTaskService
             $filters = $this->filters($task, $property, $report, $closedDay);
             $result = $this->builder->run($task->report, $property, $filters);
             $rows = count($result['rows']);
-            $title = __('pms.reports.r.'.$task->report);
+            $title = ReportCatalog::label($task->report);
             $stamp = CarbonImmutable::now($property->timezone ?: config('app.timezone'));
             $base = trim(strtr((string) ($task->file_name ?: Str::slug($task->name)), ['{date}' => $stamp->format('Ymd'), '{time}' => $stamp->format('Hi')]));
             $base = preg_replace('/\.(csv|xls|xlsx|html?)$/i', '', $base) ?: 'rapor';

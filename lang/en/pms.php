@@ -1073,7 +1073,7 @@ Müller, Anna
         'actual' => 'Actual', 'forecast_kind' => 'Forecast', 'rate_fields' => ['rate_code_id' => 'Rate code', 'is_rate_overridden' => 'Manual rate', 'total_room_amount' => 'Room total', 'currency_code' => 'Currency'], 'title' => 'Reports', 'search' => 'Search report…', 'pick' => 'Choose a report on the left (type to search, Enter opens the first match).',
         'hint' => 'Set the filters and press F10. Dates: t = business date, +1, 25.11.', 'show' => 'Show', 'total' => 'Total', 'revenue_total' => 'Revenue total',
         'archive' => 'Night audit archive', 'archive_hint' => 'Business date', 'open' => 'Open', 'live' => 'Back to live reports', 'archive_short' => 'Saved at night audit', 'archive_banner' => 'Night audit archive :date — saved :time, as at the close of the day; later corrections do not change it.', 'archive_missing' => 'No completed night audit for :date.', 'archive_no_report' => 'This report was not saved for that day.', 'unassigned' => 'Without room only', 'clean_only' => 'Clean / inspected only', 'due_out' => 'Due out', 'arrival_today' => 'Arrival',
-        'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
+        'params' => 'Parameters', 'page' => 'Page', 'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
         'pending_kind' => ['arrival' => 'Arrival', 'departure' => 'Departure'],   // A2
         'pending_count' => ':arr arr. / :dep dep.',   // A2
         'rate_check' => ['zero' => 'rate 0', 'no_rate_code' => 'no rate code', 'manual' => 'manual rate', 'comp' => 'complimentary', 'house_use' => 'house use'],   // A3
