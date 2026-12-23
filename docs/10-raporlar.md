@@ -49,10 +49,10 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 |---|---|---|---|
 | FO1 | Arrivals | Gelecek misafirler: oda, ad, gece, oda tipi, kişi, fiyat kodu ve tutar, acenta/şirket, not | Tarih, oda tipi, acenta, odası atanmamış |
 | FO2 | Departures | Çıkacak misafirler ve folyo bakiyesi | Tarih |
-| FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye. Geçmiş tarih girilirse o gecenin kaydından (çıkmış misafir dahil; oda, kişi, fiyat gecenin) — HATA-71 | Tarih, blok, kat, uyruk |
+| FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye. Geçmiş tarih girilirse o gecenin kaydından (çıkmış misafir dahil; oda, kişi, fiyat gecenin) — HATA-71. İş gününden sonraki tarih girilirse **beklenen** liste (HATA-157): o gece konaklaması beklenen rezervasyonlar gece satırlarından (iptal / no-show yok, günübirlik yok, opsiyon "· Opsiyon" işaretiyle — doluluk tahminiyle aynı kural); başlıkta ve parametre satırında "Beklenen" | Tarih, blok, kat, uyruk |
 | FO4 | No Show / Cancellations | Günün no-show ve iptalleri, sebep, kullanıcı | Tarih aralığı |
 | FO6 | No Show Report | Gelişi seçili günde olup no-show olanlar: rez. no, ad, geliş-çıkış, gece, oda tipi, kişi, fiyat kodu, rezervasyon tipi (garanti), acenta / şirket, gece kapanışının yazdığı no-show cezası (çevrilmemiş), folyo bakiyesi (depozito eksi, ceza artı), oda geliri. Gece kapanışı paketinde saklanır (A1) | Tarih |
-| FO7 | Pending Arrivals / Departures | Kalan geliş / çıkış: o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ içeride olan rezervasyonlar; tür, oda, ad, tarihler, oda tipi, kişi, fiyat kodu, acenta / şirket, durum, bakiye. Gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete girer, sonra değişmez (A2) | Tarih |
+| FO7 | Pending Arrivals / Departures | Kalan geliş / çıkış: o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ içeride olan rezervasyonlar; tür, oda, ad, tarihler, oda tipi, kişi, fiyat kodu, acenta / şirket, durum, bakiye. Gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete girer, sonra değişmez (A2). İş gününden sonraki tarih (HATA-157): yalnız o günün beklenen gelişleri ve o gün çıkması beklenenler (içeride ya da henüz gelmemiş); bugünün geciken çıkışları oraya yazılmaz; başlıkta "Beklenen" | Tarih |
 | FO8 | Room & Rate Check | O gece konaklayan (içeride / çıkmış) rezervasyonların gece satırlarından dikkat isteyenler: fiyat 0 (ücretsiz / HU değilken), fiyat kodu yok, elle fiyat, ücretsiz (comp), otel kullanımı (HU). Ücretsiz / HU SORU-5 bayraklarıyla (gece işareti ya da fiyat kodunun Complimentary tipi). Sorunsuz geceler listelenmez. Gece kapanışı paketinde (A3) | Tarih, oda tipi |
 | FO5 | Guest list by nationality | Uyruğa göre içerideki misafir ve kişi sayısı | Tarih |
 
@@ -98,7 +98,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | RT2 | P4473 / C4473 Forecast occupancy and price (date period), Individual/Group | Doluluk ve ortalama fiyat tahmini, bireysel / grup ayrımı | Gece satırları + bloklar |
 | RT3 | P4333 Reservations summary info for A/C/G by Arrival / by Departure date period | Acenta / şirket / grup bazında giriş ya da çıkış tarihine göre özet | Rezervasyon + profil bağlantıları |
 | RT4 | P4324 Rate Discrepancy (In House today / date period / creation date) | Fiyat farkı: gece fiyatı fiyat kodundaki fiyattan farklı olanlar | Elle fiyat (`is_rate_overridden`, `manual_amount`) ile hesaplanan fiyat karşılaştırması |
-| RT5 | P4329 Rate Discrepancy Detailed (In house / Arrival / Departure) | Fiyat farkı ayrıntılı (`rate_discrepancy_detailed`): aralıktaki elle fiyatlı geceler rezervasyona göre gruplu (oda · misafir · onay no); gece gece fiyat kodunun o geceki fiyatı (fiyat tablosundan, fiyat oda tipi ve kişi / çocuk kategorisiyle), yazılan fiyat, fark, para birimi, elle fiyatın kaynağı (kart, gece fiyatı, Multiboard, sabit fiyat uzatması, eski PMS) ve neden; rezervasyon başına ara toplam. Kod o gece fiyat vermiyorsa kod fiyatı ve fark boş. Suite8'deki In house / Arrival / Departure seçimi yok: süzgeç gece tarihi aralığı | Gece satırları + `RateCalculator` |
+| RT5 | P4329 Rate Discrepancy Detailed (In house / Arrival / Departure) | Fiyat farkı ayrıntılı (`rate_discrepancy_detailed`): aralıktaki elle fiyatlı geceler rezervasyona göre gruplu (oda · misafir · onay no); gece gece fiyat kodunun o geceki fiyatı (fiyat tablosundan, fiyat oda tipi ve kişi / çocuk kategorisiyle), yazılan fiyat, fark, para birimi, elle fiyatın kaynağı (kart, gece fiyatı, Multiboard, sabit fiyat uzatması, eski PMS) ve neden; rezervasyon başına ara toplam. Kod o gece fiyat vermiyorsa kod fiyatı ve fark boş. Genel toplam: tek para biriminde kod fiyatı, fiyat ve fark toplamı (ve para birimi); karışık para biriminde toplam boş, para birimi başına toplamlar raporun altında not; iki para birimli rezervasyonun ara toplamı da boş (farklı para birimleri toplanmaz). Suite8'deki In house / Arrival / Departure seçimi yok: süzgeç gece tarihi aralığı | Gece satırları + `RateCalculator` |
 | RT6 | P4341 Reservation Rate Changes | Rezervasyonda fiyat değişiklikleri (kim, ne zaman, eski / yeni) | Fiyat değişikliği kaydı gerekiyor (`pms_reservation_rate_changes` — eklenecek) |
 | RT7 | P4039 Guest in House (date period) Rate Distribution | İçerideki misafirlerin fiyat kodu / fiyat dağılımı | Gece satırları |
 | RT8 | P4326 Discount Report for A/C/S (date period) | Acenta / şirket / kaynak bazında indirimler | İndirim kayıtları |
@@ -119,7 +119,8 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
 - Gece kapanışında üretilen günün raporları (`report_pack`) tarihle geri açılır; sonradan değişmez.
 - **Rapor numarası (§10.6):** Suite8'de numara rapor adının başındadır ("730900 Confirmation …", dosya `FCR_PMS_<no>_<ad>`; Suite8 How To
   Manual 8.9, Appendix C). Ağaçta, başlıkta, zamanlanmış görevlerde ve e-posta konusunda numara önde ("P4001 İçerideki misafirler");
-  aramaya numara yazılabilir ("4001"). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
+  aramaya numara yazılabilir ("4001"). Arama iki dilde (Türkçe ekranda "in house" da bulur), Türkçe ek farkı toleranslı. Ekrandan yazdırılan
+  numaralı rapor (4415) ağaçta kendi grubunda "→ ekrandan yazdırılır" satırıyla görünür ve ekrana götürür (yazdırma yetkisi varsa). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
 - **Basılı düzen:** üstte logo ve otel adı (Suite8 `SP_HOTELNAME`), sağda numara · rapor adı ve tarih / aralık; altında **parametre satırı**
   (raporun süzgeçleri: tarih, oda tipi, kullanıcı, işaretler; "Tümü" de yazılır); altta otel, basım zamanı ve yazdıran (`SP_PRINTUSER`),
   sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun düzenini anlatmaz
@@ -131,6 +132,11 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
   (para birimine göre; gelir yalnız para birimi içinde toplanır), cari yaşlandırma türe göre (4609), basit komisyon (acentaya göre, 4589).
   Gelişler ve içeridekiler oda sırasıyla düz kalır (resepsiyonun okuma sırası; Suite8 P4001 / P4002 şablonu elimizde yok).
   CSV düzdür (Suite8 "yalnız veri" Excel çıktısı gibi): grup kolonu yerinde, ara toplam satırı yok.
+- **Grup kaydın kimliğine göredir, ada göre değil (HATA-156):** satırda gizli grup anahtarı (acenta / profil no, kullanıcı, hesap türü,
+  rezervasyon, departman türü) vardır; aynı adlı iki acenta iki ayrı grup olur, başlıklarına "· Profil 123" eklenir. Profil üzerinden toplayan
+  düz raporlarda da (P4333 acenta / şirket özeti, P4326 indirimler) satır profil başınadır, adı tekrar eden profilin yanında profil no yazılır.
+  Gizli anahtar CSV'ye girmez; anahtarı olmayan eski gece kapanışı paketleri görünen ada göre gruplanır (bozulmaz). Segment / kaynak ve
+  fiyat kodu raporları koda göre toplar (kod tesiste tekil); kasa raporu kullanıcı kimliğine göre.
 
 ## 10.6 Rapor numaraları (Fidelio)
 

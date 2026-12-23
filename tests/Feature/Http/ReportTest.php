@@ -142,11 +142,72 @@ class ReportTest extends DomainTestCase
         $this->assertSame([$codePrices[0], $codePrices[1]], $mine->pluck('rate_code_amount')->all());
         $this->assertSame([-10.0, -20.0], $mine->pluck('difference')->all());
         $this->assertSame(__('pms.reports.override_sources.night'), $mine[0]['source']);
+        // Genel toplam: tek para biriminde fiyat / fark toplanır; karışıkta boş, para birimi başına not
+        $rows = collect($result['rows']);
+        if ($rows->pluck('currency')->unique()->count() === 1) {
+            $this->assertSame(round($rows->sum('rate'), 2), $result['totals']['rate']);
+            $this->assertSame(round($rows->sum(fn ($r) => (float) $r['difference']), 2), $result['totals']['difference']);
+        } else {
+            $this->assertArrayNotHasKey('rate', $result['totals']);
+        }
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['currency_code' => 'EUR']);
+        $mixed = app(ReportBuilder::class)->run('rate_discrepancy_detailed', $property, ['from' => \Carbon\CarbonImmutable::parse($from), 'to' => \Carbon\CarbonImmutable::parse($to)]);
+        $this->assertArrayNotHasKey('rate', $mixed['totals'], 'karışık para biriminde toplam yok');
+        $this->assertStringContainsString('EUR: ', $mixed['note']);
+        $this->assertStringContainsString(__('pms.reports.col.difference').' -20,00', $mixed['note']);
+        $html = view('reports._table', ['result' => $mixed])->render();
+        preg_match('/data-report-subtotal="[^"]*'.preg_quote($res->confirmation_number, '/').'">(.*?)<\/tr>/s', $html, $m);
+        $this->assertNotEmpty($m);
+        $this->assertStringNotContainsString(',00', $m[1], 'iki para birimli rezervasyonun ara toplamı boş');
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['currency_code' => $nights[1]->currency_code]);
 
         $html = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => 'rate_discrepancy_detailed', 'show' => 1, 'from' => Carbon::parse($from)->format('d.m.Y'), 'to' => Carbon::parse($to)->format('d.m.Y')]))
             ->assertOk()->assertSee('P4329 '.__('pms.reports.r.rate_discrepancy_detailed'))->getContent();
         preg_match('/data-report-subtotal="'.preg_quote(e($mine[0]['reservation']), '/').'">(.*?)<\/tr>/s', $html, $m);
         $this->assertStringContainsString('-30,00', $m[1] ?? '', 'rezervasyon ara toplamı: fark −10 −20');
+    }
+
+    /**
+     * HATA-156: gruplama ve toplama kaydın kimliğine göre — aynı adlı iki acenta 4589'da iki grup, P4333'te iki satır; başlıkta / adda profil no
+     * ayırt eder. Gizli grup anahtarı CSV'ye girmez; anahtarsız eski arşiv paketi görünen ada göre gruplanır.
+     */
+    public function test_same_named_agents_stay_apart_in_grouped_and_summed_reports(): void
+    {
+        $code = DB::table('pms_commission_codes')->insertGetId(['property_id' => $this->property, 'code' => 'TA10', 'name' => 'Acenta %10', 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
+        $agent = fn () => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'company_name' => 'Aynı Tur', 'display_name' => 'Aynı Tur',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        [$a1, $a2] = [$agent(), $agent()];
+        $res = Reservation::query()->where('property_id', $this->property)->whereIn('status', ['confirmed', 'in_house', 'checked_out'])->orderBy('id')->limit(2)->get();
+        foreach ([$a1, $a2] as $i => $id) {
+            $res[$i]->forceFill(['agent_profile_id' => $id, 'departure_date' => '2026-12-1'.($i + 5)])->saveQuietly();
+            DB::table('pms_commissions')->insert(['property_id' => $this->property, 'reservation_id' => $res[$i]->id, 'agent_profile_id' => $id, 'commission_code_id' => $code,
+                'basis' => 'room_net', 'percent' => 10, 'nights' => 2, 'base_amount' => 1000 * ($i + 1), 'commission_amount' => 100 * ($i + 1), 'calculated_amount' => 100 * ($i + 1),
+                'currency_code' => 'TRY', 'status' => 'calculated', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $q = ['r' => 'commission', 'show' => 1, 'from' => '01.12.2026', 'to' => '31.12.2026'];
+        $html = $this->actingAs($this->user)->get('/reports?'.http_build_query($q))->assertOk()->getContent();
+        foreach ([$a1, $a2] as $i => $id) {
+            $label = 'Aynı Tur · '.__('pms.reports.profile_no', ['id' => $id]);
+            $this->assertStringContainsString('data-report-group="'.e($label).'" data-report-group-key="'.$id.'"', $html);
+            preg_match('/data-report-subtotal="'.preg_quote(e($label), '/').'">(.*?)<\/tr>/s', $html, $m);
+            $this->assertStringContainsString(number_format(100 * ($i + 1), 2, ',', '.'), $m[1] ?? '', 'her acentanın kendi ara toplamı');
+        }
+        $csv = $this->actingAs($this->user)->get('/reports?'.http_build_query(['format' => 'csv'] + $q))->streamedContent();
+        $this->assertStringNotContainsString('_group', $csv);
+        $this->assertStringNotContainsString(__('pms.reports.profile_no', ['id' => $a1]), $csv, 'CSV düz: ad olduğu gibi');
+
+        // P4333 acenta / şirket özeti: profil başına satır
+        $acg = collect(app(ReportBuilder::class)->run('acg_summary', Property::query()->findOrFail($this->property),
+            ['from' => \Carbon\CarbonImmutable::parse('2026-01-01'), 'to' => \Carbon\CarbonImmutable::parse('2027-12-31')])['rows'])->pluck('agent_company');
+        $this->assertContains('Aynı Tur · '.__('pms.reports.profile_no', ['id' => $a1]), $acg);
+        $this->assertContains('Aynı Tur · '.__('pms.reports.profile_no', ['id' => $a2]), $acg);
+
+        // Anahtarsız eski paket (HATA-156 öncesi arşiv): görünen ada göre, bozulmadan
+        $old = ['columns' => [['agent', 'text'], ['commission', 'money']], 'rows' => [['agent' => 'X', 'commission' => 1.0], ['agent' => 'X', 'commission' => 2.0], ['agent' => 'Y', 'commission' => 4.0]],
+            'totals' => null, 'group' => ['by' => 'agent', 'sum' => ['commission']]];
+        $old = view('reports._table', ['result' => $old])->render();
+        $this->assertSame(2, substr_count($old, 'data-report-subtotal='));
+        $this->assertMatchesRegularExpression('/data-report-subtotal="X">.*?3,00/s', $old);
     }
 
     /** Suite8 4589 Simple Commission: acentaya göre gruplu; rezervasyon satırı, acenta başına esas, komisyon ve gece toplamı; iptal edilen satır yok. */
@@ -182,6 +243,77 @@ class ReportTest extends DomainTestCase
         $this->assertStringContainsString('500,00', $m[1] ?? '', 'Alfa komisyon toplamı');
         $this->assertStringNotContainsString('9.000,00', $html);
         $this->actingAs($this->user)->get('/reports?r=commission&format=print&from=01.12.2026&to=31.12.2026')->assertOk()->assertSee('<span data-report-number>4589</span>', false);
+    }
+
+    /**
+     * HATA-157: iş gününden sonraki tarih "beklenen": içeridekiler o gece konaklaması beklenenler (gece satırları, doluluk tahmini kuralı),
+     * kalan geliş / çıkış yalnız o günün; başlık ve parametre satırı "beklenen" der. İş günü davranışı değişmez.
+     */
+    public function test_future_in_house_and_pending_movements_are_expected_for_that_day(): void
+    {
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $day = Carbon::parse($bd)->addDays(2)->toDateString();
+        $expected = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property)
+            ->where('n.stay_date', $day)->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
+            ->whereIn('r.status', ['confirmed', 'in_house', 'checked_out', 'tentative'])->pluck('r.confirmation_number')->sort()->values();
+        $this->assertNotEmpty($expected);
+        $property = Property::query()->findOrFail($this->property);
+        $f = ['from' => \Carbon\CarbonImmutable::parse($day), 'to' => \Carbon\CarbonImmutable::parse($day)];
+        $res = app(ReportBuilder::class)->run('in_house', $property, $f);
+        $this->assertSame(__('pms.reports.expected_subtitle'), $res['subtitle']);
+        $names = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->whereIn('r.confirmation_number', $expected)->pluck('p.display_name');
+        $this->assertCount($expected->count(), $res['rows']);
+        foreach ($names as $name) {
+            $this->assertTrue(collect($res['rows'])->contains(fn ($r) => str_starts_with($r['guest'], $name)), $name);
+        }
+        $html = $this->actingAs($this->user)->get('/reports?r=in_house&show=1&from='.Carbon::parse($day)->format('d.m.Y'))->assertOk()->assertSee('data-report-subtitle', false)->getContent();
+        $this->assertStringContainsString(e(__('pms.reports.expected_subtitle')), $html);
+        $this->actingAs($this->user)->get('/reports?r=in_house&format=print&from='.Carbon::parse($day)->format('d.m.Y'))->assertOk()
+            ->assertSee('data-report-subtitle', false)->assertSee(__('pms.reports.params').':');
+        // Bugün: eskisi gibi şu an içeridekiler, "beklenen" yok
+        $today = app(ReportBuilder::class)->run('in_house', $property, ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)]);
+        $this->assertArrayNotHasKey('subtitle', $today);
+        $this->assertCount(DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count(), $today['rows']);
+
+        // Kalan geliş / çıkış: gelecek tarihte yalnız o günün; bugün çıkması gereken içerideki misafir oraya yazılmaz
+        $dueToday = Reservation::query()->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->firstOrFail();
+        $dueToday->forceFill(['departure_date' => $bd])->saveQuietly();
+        $pending = app(ReportBuilder::class)->run('pending_movements', $property, $f);
+        $this->assertSame(__('pms.reports.expected_subtitle'), $pending['subtitle']);
+        foreach ($pending['rows'] as $r) {
+            $this->assertSame($day, substr((string) ($r['kind'] === __('pms.reports.pending_kind.arrival') ? $r['arrival'] : $r['departure']), 0, 10), $r['guest']);
+        }
+        $expDep = DB::table('pms_reservations')->where('property_id', $this->property)->whereIn('status', ['in_house', 'confirmed', 'tentative'])->where('departure_date', $day)->count();
+        $this->assertSame($expDep, collect($pending['rows'])->where('kind', __('pms.reports.pending_kind.departure'))->count());
+        $now = app(ReportBuilder::class)->run('pending_movements', $property, ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)]);
+        $this->assertArrayNotHasKey('subtitle', $now);
+        $this->assertTrue(collect($now['rows'])->contains(fn ($r) => $r['room'] === $dueToday->room?->number && $r['kind'] === __('pms.reports.pending_kind.departure')));
+    }
+
+    /** Ayarlar ve rapor ağacı araması iki dilde: ekran başına eş sözcükler; rapor adı her iki dilde ve numarayla; 4415 ağaçta ekrana götürür. */
+    public function test_setup_and_report_tree_search_text_in_both_languages(): void
+    {
+        $rates = \App\Support\SetupMenu::searchText('pms.setup.rate_management', 'pms.rates.title');
+        foreach (['Fiyat kodları', 'Rates', 'rate code', 'fiyat kodu'] as $w) {
+            $this->assertStringContainsString($w, $rates);
+        }
+        $this->assertStringContainsString('permission', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.roles.title'));
+        $this->assertStringContainsString('night audit', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.global.title'));
+        $this->assertStringContainsString('parola', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.users.title'));
+        $this->assertStringContainsString('source', \App\Support\SetupMenu::searchText('pms.setup.reservation', 'pms.codes.title'));
+        $tree = $this->actingAs($this->user)->get('/reports')->assertOk();
+        preg_match('/data-search="(P4001 [^"]*)"/', $tree->getContent(), $m);
+        $this->assertStringContainsString(e(__('pms.reports.r.in_house', [], 'tr')), $m[1] ?? '');
+        $this->assertStringContainsString(e(__('pms.reports.r.in_house', [], 'en')), $m[1] ?? '');
+        $tree->assertSee('<a href="'.route('housekeeping.index').'" data-report-item data-screen-print="housekeeping_search" data-search="4415', false);
+        // Yazdırma yetkisi olmayan rol satırı görmez
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'RPTX', 'name' => 'Rapor X', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['reports.housekeeping'] as $perm) {
+            DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', $perm)->value('id')]);
+        }
+        $u = \App\Models\User::create(['username' => 'RPT', 'name' => 'Rapor', 'email' => 'rpt@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $this->actingAs($u)->get('/reports')->assertOk()->assertDontSee('data-screen-print', false);
     }
 
     public function test_in_house_and_forecast_match_reservations(): void

@@ -122,15 +122,17 @@ document.addEventListener('dblclick', (e) => {
 
 // Menü çubuğu
 const fold = (s) => s.toLocaleLowerCase('tr').replaceAll('ı', 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');   // "doviz" = "döviz"
+// Türkçe ek farkı: "fiyat kodu" → "Fiyat kodları", "oda tipi" → "Oda tipleri" (sözcük ya da eki atılmış kökü geçmeli; kök en az 3 harf)
+const stem = (w) => { const s = w.replace(/(lari|leri|lar|ler|si|su|i|u)$/, ''); return s.length >= 3 ? s : w; };
+const searchMatch = (text, query) => { const t = fold(text); return fold(query).split(/\s+/).filter(Boolean).every((w) => t.includes(w) || t.includes(stem(w))); };
+window.pmsSearchMatch = searchMatch;   // rapor ağacı araması da kullanır (reports/index)
 function filterMenu(input) {   // Ayarlar menüsünde arama: yazılan bütün sözcükler geçmeli
     const drop = input.closest('.menu-drop');
-    const words = fold(input.value).split(/\s+/).filter(Boolean);
     let any = false;
     drop.querySelectorAll('.menu-group').forEach((g) => {
         let shown = false;
         g.querySelectorAll('a').forEach((a) => {
-            const text = fold(a.dataset.search ?? a.textContent);
-            a.hidden = !words.every((w) => text.includes(w));
+            a.hidden = !searchMatch(a.dataset.search ?? a.textContent, input.value);
             shown ||= !a.hidden;
         });
         g.hidden = !shown;
@@ -226,6 +228,17 @@ function initGrid(grid) {
             b.disabled = !url;
             b.classList.toggle('pointer-events-none', !url);
             b.classList.toggle('opacity-40', !url);
+        });
+        // Aynı işin iki düğmesi (ör. Giriş / odasız gelişte oda seçtiren Giriş): data-hide-without-url adresi yoksa, data-hide-when satırda o adres varsa gizli
+        buttons.forEach((b) => {
+            if (b.hasAttribute('data-hide-without-url')) b.hidden = !row?.dataset[`url${b.dataset.action[0].toUpperCase()}${b.dataset.action.slice(1)}`];
+            if (b.dataset.hideWhen) b.hidden = !!row?.dataset[b.dataset.hideWhen];
+        });
+        // Düğme neden pasif / ne yapacak: satırın data-reason-<iş> metni [data-reason-for="<iş>"] altında
+        document.querySelectorAll('[data-reason-for]').forEach((p) => {
+            const text = row?.dataset[`reason${p.dataset.reasonFor[0].toUpperCase()}${p.dataset.reasonFor.slice(1)}`] ?? '';
+            p.textContent = text;
+            p.hidden = text === '';
         });
     }
 

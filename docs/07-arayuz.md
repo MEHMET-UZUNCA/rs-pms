@@ -203,7 +203,12 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 Sorgu: Ad (`Alt+A`), oda, rezervasyon no, şirket/acente, geliş, çıkış, durum; `F3` ara. Tarih kutusu Fidelio gibi: `t` iş günü,
 `+1` / `-7`, `25.11`, `25.11.2026`. Hızlı filtreler `Alt+1 … Alt+0` (yukarıdaki tablo). `↑/↓` satır seçer; seçili kaydın ağacı
 (iletişim, adres, profiller, folyolar, geçmiş) ve bilgi paneli altta sayfa yenilenmeden açılır. `Alt+G` giriş (check-in),
-`Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22).
+`Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22). Giriş düğmesinin altında, seçili satırda girişin
+neden yapılamadığı ya da ne olacağı yazar (geliş bugün değil; oda atanmamış). Odasız gelişte (onaylı / opsiyon, geliş bugün) Suite8 gibi
+`Alt+G` oda seçme penceresini açar: oda tipindeki, rezervasyonun oda tercihlerine uyan, konaklama boyunca boş odalar (kartın Oda tercihleri
+listesi, `ReservationExtrasService::matchingRooms`); kirli oda kırmızı. Seçilen oda mevcut atama servisiyle (`assignRoom`: çakışma, OOO,
+Oda değiştirilmez) atanır ve aynı işlemde giriş yapılır (`checkIn`: kirli oda kuralı, kapanış vb.); giriş reddedilir ya da kirli oda
+onayı sorulursa atama geri alınır (onay seçilen odayla aynı yoldan gider). Yeni kural yok.
 
 ### Rezervasyon Kartı (yapıldı)
 
@@ -367,7 +372,9 @@ yazılır. Kapanış hatası iletisi hiçbir zaman boş kalmaz.
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,
 SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, ön büro durumu (Vacant/Occupied), temizlik durumu, işaret,
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
-Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. OOO/OOS: tarih
+Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. Durum düğmeleri kod +
+arayüz dilinde ad: Türkçede "CL · Temiz", "TU · Toparlanacak" (kurulumdaki İngilizce Fidelio adı çevrilir; otel adı Ayarlar → Kod
+tablolarından değiştirdiyse o ad kalır; İngilizcede Fidelio adı). İşaret silme düğmesi "İşareti kaldır" / "Remove flag". OOO/OOS: tarih
 aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. Girişte "Sonraki durum" (Suite8 Return Status:
 Dirty / Clean / Inspected / Pick Up; Varsayılan (Suite8): Dirty) seçilir; elle kaldırınca da süresi bitince de oda bu duruma geçer — süresi
 biten kayıt gece kapanışında iş günü ilerlerken kapanır (kaldıran boş = sistem, HATA-104).
@@ -408,8 +415,12 @@ Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve od
 ### Ayarlar menüsü
 
 Üst menüdeki *Ayarlar* gruplu açılır: Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem. Soldaki ayar ağacıyla aynı liste
-(`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında arar; Enter ilk sonucu
-açar, aşağı ok sonuçlara iner, Esc kapatır.
+(`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında ve ekranın eş
+sözcüklerinde arar (`pms.setup_kw`, ekran etiketinin dil anahtarı nokta yerine `_`: "rate code" / "fiyat kodu" → Fiyat kodları, "permission"
+/ "yetki" → Roller, "night audit" / "gece kapanışı" → Genel ayarlar, "source" / "kaynak kodu" → Kod tabloları, "parola" / "password" →
+Kullanıcılar …). Türkçe ek farkı tolere edilir: sözcük ya da eki (-ı/-i/-u/-sı/-lar/-ları …) atılmış kökü geçmeli ("fiyat kodu" →
+"Fiyat kodları"). Yeni ekrana eş sözcük `setup_kw`'ye iki dilde eklenir. Enter ilk sonucu açar, aşağı ok sonuçlara iner, Esc kapatır.
+Rapor ekranının ağaç araması da aynı kuralla iki dilde ad ve numarada arar.
 
 ### Ayar listeleri (Fidelio "Setup → Configuration" düzeni)
 

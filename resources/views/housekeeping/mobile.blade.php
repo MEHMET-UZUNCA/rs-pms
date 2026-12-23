@@ -129,7 +129,7 @@
                     <form method="POST" action="{{ route('housekeeping.status') }}" class="grid grid-cols-2 gap-2">
                         @csrf <input type="hidden" name="rooms[]" value="{{ $r->id }}">
                         @foreach ($codes->reject(fn ($c) => $c->kind === 'status' && $c->maps_to === 'inspected' && ! $canInspect) as $c)
-                            <button name="code" value="{{ $c->code }}" @class(['btn h-11 justify-center text-[15px]', 'btn-primary' => in_array($c->code, ['CL', 'INS'], true)])>{{ $c->name }}</button>
+                            <button name="code" value="{{ $c->code }}" @class(['btn h-11 justify-center text-[15px]', 'btn-primary' => in_array($c->code, ['CL', 'INS'], true)])>{{ \App\Domain\Housekeeping\Support\HkCodeName::label($c) }}</button>
                         @endforeach
                         @if ($r->hk_flag || $r->service_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
                     </form>

@@ -189,6 +189,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{reservation}/undo-check-out', [NavigatorController::class, 'undoCheckOut'])->whereNumber('reservation')->middleware('permission:front_office.undo_checkout')->name('undo-check-out');
         Route::post('/{reservation}/cancel', [NavigatorController::class, 'cancel'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('cancel');
         Route::post('/{reservation}/check-in', [NavigatorController::class, 'checkIn'])->middleware('permission:reservations.checkin')->name('check-in');
+        Route::get('/{reservation}/check-in-rooms', [NavigatorController::class, 'checkInRooms'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('check-in-rooms');
     });
 
     // Ayarlar → Kasa → Outlet'ler

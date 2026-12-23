@@ -42,6 +42,22 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertSame(2, substr_count($vd, 'data-room="'));
     }
 
+    /** Durum düğmeleri arayüz dilinde (kurulum adıysa çeviri, otelin adı varsa o); işaret silme düğmesi "İşareti kaldır" / "Remove flag". */
+    public function test_status_buttons_follow_the_interface_language_and_keep_hotel_names(): void
+    {
+        DB::table('pms_hk_status_codes')->where('property_id', $this->property)->where('code', 'DI')->update(['name' => 'Kirli oda (otel)']);
+        $this->user->forceFill(['locale' => 'tr'])->save();
+        $tr = $this->actingAs($this->user)->get('/housekeeping')->assertOk()->getContent();
+        $this->assertStringContainsString('data-status-button="CL">CL · Temiz</button>', $tr);
+        $this->assertStringContainsString('data-status-button="TU">TU · Toparlanacak</button>', $tr);
+        $this->assertStringContainsString('data-status-button="DI">DI · Kirli oda (otel)</button>', $tr, 'otelin adı kalır');
+        $this->assertStringContainsString('data-clear-flag>İşareti kaldır</button>', $tr);
+        $this->user->forceFill(['locale' => 'en'])->save();
+        $en = $this->actingAs($this->user)->get('/housekeeping')->assertOk()->getContent();
+        $this->assertStringContainsString('data-status-button="TU">TU · Touch Up</button>', $en, 'İngilizcede Fidelio adı');
+        $this->assertStringContainsString('data-clear-flag>Remove flag</button>', $en);
+    }
+
     /** Suite8 4415 HSK Rooms per Search: ekrandaki arama (süzgeç, kat) aynı satırlarla, numarası ve parametre satırıyla yazdırılır. */
     public function test_search_result_prints_as_report_4415(): void
     {

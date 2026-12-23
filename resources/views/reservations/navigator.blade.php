@@ -105,6 +105,9 @@
                             <tr data-id="{{ $r->id }}" data-url-detail="{{ route('reservations.summary', $r) }}" @can('permission', 'reservations.edit') data-url-edit="{{ route('reservations.edit', $r) }}" @endcan data-url-letter="{{ route('reservations.letter', $r) }}"
                                 @can('permission', 'cashiering.billing') data-url-billing="{{ route('billing.reservation', $r) }}" @endcan
                                 @if ($r->status !== 'in_house' && $r->arrival_date?->isSameDay($businessDate) && $r->room_id) data-url-checkin="{{ route('reservations.check-in', $r) }}" @endif
+                                {{-- Suite8: odasız gelişte Giriş oda seçtirir (pencere), nedeni düğmenin altında --}}
+                                @if (in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->room_id) data-url-check-in-room="{{ route('reservations.check-in', $r) }}" data-url-check-in-rooms="{{ route('reservations.check-in-rooms', $r) }}" data-reason-checkin="{{ __('pms.res.check_in_reason_no_room') }}"
+                                @elseif (in_array($r->status, ['confirmed', 'tentative'], true) && ! $r->arrival_date?->isSameDay($businessDate)) data-reason-checkin="{{ __('pms.res.check_in_reason_not_today', ['date' => $r->arrival_date?->format('d.m.Y')]) }}" @endif
                                 @if ($r->status === 'in_house' && $r->departure_date?->lte($businessDate) && Gate::allows('permission', 'cashiering.billing')) data-url-checkout="{{ route('billing.reservation', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['cancelled', 'no_show'], true)) data-url-reinstate="{{ route('reservations.reinstate', $r) }}" @endif
                                 @if ($canCancel && $r->status === 'waitlist' && ! $r->arrival_date?->lt($businessDate)) data-url-confirm-waitlist="{{ route('reservations.confirm-waitlist', $r) }}" @endif
@@ -160,8 +163,10 @@
             @can('permission', 'reservations.checkin')
                 <form method="POST" data-confirm="{{ __('pms.res.check_in_confirm') }}">
                     @csrf
-                    <button class="btn btn-side" data-needs-selection="res-grid" data-action="checkin" data-hotkey="alt+g">{{ __('pms.res.check_in') }} <span class="kbd ml-auto">Alt+G</span></button>
+                    <button class="btn btn-side" data-needs-selection="res-grid" data-action="checkin" data-hide-when="urlCheckInRoom" data-hotkey="alt+g">{{ __('pms.res.check_in') }} <span class="kbd ml-auto">Alt+G</span></button>
                 </form>
+                <button type="button" form="check-in-room-form" class="btn btn-side" data-needs-selection="res-grid" data-action="checkInRoom" data-hide-without-url data-modal-open="check-in-room-dialog" data-hotkey="alt+g" hidden>{{ __('pms.res.check_in') }} <span class="kbd ml-auto">Alt+G</span></button>
+                <p class="text-[11px] text-muted leading-tight px-1" data-reason-for="checkin" aria-live="polite" hidden></p>
             @endcan
             @if ($canQueue)
             <form method="POST">
@@ -228,6 +233,20 @@
         </div>
     </form>
 </div>
+@can('permission', 'reservations.checkin')
+{{-- Odasız geliş: Giriş'te oda seçilir; mevcut atama ve giriş denetimleri (NavigatorController::checkIn) --}}
+<div id="check-in-room-dialog" data-modal hidden class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
+    <form method="POST" id="check-in-room-form" class="win w-[36rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="check-in-room-title">
+        @csrf
+        <div class="win-title"><span id="check-in-room-title">{{ __('pms.res.check_in_room_title') }}</span></div>
+        <div class="p-3" data-remote="checkInRooms" data-remote-grid="res-grid" aria-live="polite"></div>
+        <div class="flex gap-2 px-3 py-2 border-t border-line">
+            <button class="btn btn-primary ml-auto" data-modal-submit>{{ __('pms.res.check_in_room_confirm') }}</button>
+            <button type="button" class="btn" data-modal-close data-hotkey="escape">{{ __('pms.common.close') }}</button>
+        </div>
+    </form>
+</div>
+@endcan
 @if ($canCancel)
 @include('reservations._no-show-dialog')
 {{-- Rezervasyon iptali: neden zorunlu --}}

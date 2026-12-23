@@ -25,15 +25,23 @@
                 @if (collect($items)->isEmpty()) @continue @endif
                 <div class="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-muted" data-report-group>{{ __('pms.reports.groups.'.$group) }}</div>
                 @foreach ($items as $k => $r)
-                    <a href="{{ route('reports.index', array_filter(['r' => $k, 'archive' => $archive ? $archive['date']?->format('d.m.Y') : null, 'show' => $archive ? 1 : null])) }}" data-report-item @class(['block px-4 py-1 text-[13px] hover:bg-brand-50', 'bg-brand-100 font-semibold' => $k === $key])>@if ($no = \App\Domain\Reports\ReportCatalog::number($k))<span class="font-mono text-[12px] text-muted" data-report-number>{{ $no }}</span> @endif{{ __('pms.reports.r.'.$k) }}</a>
+                    <a href="{{ route('reports.index', array_filter(['r' => $k, 'archive' => $archive ? $archive['date']?->format('d.m.Y') : null, 'show' => $archive ? 1 : null])) }}" data-report-item data-search="{{ \App\Domain\Reports\ReportCatalog::searchText($k) }}" @class(['block px-4 py-1 text-[13px] hover:bg-brand-50', 'bg-brand-100 font-semibold' => $k === $key])>@if ($no = \App\Domain\Reports\ReportCatalog::number($k))<span class="font-mono text-[12px] text-muted" data-report-number>{{ $no }}</span> @endif{{ __('pms.reports.r.'.$k) }}</a>
                 @endforeach
+                {{-- Ekrandan yazdırılan numaralı raporlar (ör. 4415 Kat Hizmetleri ekranı): ağaçta satırı ekrana götürür --}}
+                @unless ($archive)
+                    @foreach (\App\Domain\Reports\ReportCatalog::SCREEN_PRINTS as $k => [$print, $screen, $in])
+                        @if ($in === $group && \App\Support\RouteAccess::allows($print))
+                            <a href="{{ route($screen) }}" data-report-item data-screen-print="{{ $k }}" data-search="{{ \App\Domain\Reports\ReportCatalog::searchText($k) }}" class="block px-4 py-1 text-[13px] hover:bg-brand-50"><span class="font-mono text-[12px] text-muted" data-report-number>{{ \App\Domain\Reports\ReportCatalog::number($k) }}</span> {{ __('pms.reports.r.'.$k) }} <span class="text-muted text-[11px]">→ {{ __('pms.reports.screen_print') }}</span></a>
+                        @endif
+                    @endforeach
+                @endunless
             @endforeach
         </nav>
     </aside>
 
     <div class="win flex-1 min-w-0">
         <div class="win-title"><span>{{ $report ? \App\Domain\Reports\ReportCatalog::label($key) : __('pms.reports.title') }}</span>
-            @if ($result)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.records', ['count' => count($result['rows'])]) }}</span>@endif</div>
+            @if ($result)<span class="font-normal text-brand-100 text-[12px]">@if (! empty($result['subtitle']))<b data-report-subtitle>{{ $result['subtitle'] }}</b> · @endif{{ __('pms.common.records', ['count' => count($result['rows'])]) }}</span>@endif</div>
         @if ($archive)
             <div class="px-3 py-2 border-b border-line bg-amber-50 text-[13px]" data-archive-banner>
                 @if ($archive['found']){{ __('pms.reports.archive_banner', ['date' => $archive['date']->format('d.m.Y'), 'time' => \Illuminate\Support\Carbon::parse($archive['saved_at'])->format('d.m.Y H:i')]) }}
@@ -124,7 +132,9 @@
         const input = document.querySelector('[data-report-search]');
         input?.addEventListener('input', () => {
             const q = input.value.toLocaleLowerCase();
-            document.querySelectorAll('[data-report-item]').forEach((a) => { a.hidden = q !== '' && ! a.textContent.toLocaleLowerCase().includes(q); });
+            // İki dilde ad ve numara (data-search), Türkçe ek farkı toleranslı (app.js pmsSearchMatch)
+            const match = window.pmsSearchMatch ?? ((t, w) => t.toLocaleLowerCase().includes(w.toLocaleLowerCase()));
+            document.querySelectorAll('[data-report-item]').forEach((a) => { a.hidden = q !== '' && ! match((a.dataset.search ?? '') + ' ' + a.textContent, input.value); });
             document.querySelectorAll('[data-report-group]').forEach((g) => {
                 let n = g.nextElementSibling, any = false;
                 while (n && n.matches('[data-report-item]')) { any ||= ! n.hidden; n = n.nextElementSibling; }

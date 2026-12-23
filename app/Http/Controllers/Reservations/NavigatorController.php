@@ -14,7 +14,9 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ManualNoShow;
+use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Inventory\Models\Room;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\AmountInput;
@@ -157,8 +159,18 @@ class NavigatorController extends Controller
     {
         $this->authorizeProperty($reservation->property_id);
         $canDirty = Gate::allows('permission', 'reservations.dirty_check_in');
+        // Suite8: odasız gelişte Giriş oda seçtirir; seçilen oda mevcut atama servisiyle (çakışma, arıza, Oda değiştirilmez denetimleri)
+        // atanır ve aynı işlemde giriş yapılır — giriş reddedilirse atama da geri alınır
+        $roomId = $reservation->room_id ? null : ($request->integer('room_id') ?: null);
+        $room = $roomId ? Room::query()->where('property_id', $reservation->property_id)->whereKey($roomId)->firstOrFail() : null;
         try {
-            $service->checkIn($reservation, $request->user()->id, $canDirty && $request->boolean('dirty_ok'));
+            DB::transaction(function () use ($service, $reservation, $room, $request, $canDirty) {
+                if ($room) {
+                    $service->assignRoom($reservation, $room, $request->user()->id);
+                    $reservation->refresh();
+                }
+                $service->checkIn($reservation, $request->user()->id, $canDirty && $request->boolean('dirty_ok'));
+            });
         } catch (DirtyRoomException $e) {
             // HATA-94: kirli oda — yetkiliye "yine de giriş" onayı, yetkisize engel
             if (! $canDirty) {
@@ -166,17 +178,28 @@ class NavigatorController extends Controller
             }
 
             return back()->with('alerts', [$e->getMessage()])->with('alerts_confirm', route('reservations.check-in', $reservation))
-                ->with('alerts_fields', ['dirty_ok' => '1'])->with('alerts_button', __('pms.res.dirty_check_in_anyway'))->with('selected', $reservation->id);
+                ->with('alerts_fields', array_filter(['dirty_ok' => '1', 'room_id' => $room?->id]))->with('alerts_button', __('pms.res.dirty_check_in_anyway'))->with('selected', $reservation->id);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
         }
 
+        $reservation->refresh();
         $back = back()->with('status', __('pms.res.checked_in', ['name' => $reservation->profile?->display_name, 'room' => $reservation->room?->number]))->with('selected', $reservation->id);
         // Suite8: girişte gösterilecek uyarılar ve notlar
         if ($messages = app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
             $back->with('alerts', $messages);
         }
         return $back;
+    }
+
+    /** Odasız gelişin giriş penceresi: oda tipinde, rezervasyonun oda özelliklerine uyan boş odalar (kartın Oda tercihleri listesi). */
+    public function checkInRooms(Reservation $reservation, ReservationExtrasService $extras): View
+    {
+        $this->authorizeProperty($reservation->property_id);
+        $rooms = $reservation->room_id ? collect() : $extras->matchingRooms((int) $reservation->property_id, (int) $reservation->room_type_id,
+            $reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), $extras->features($reservation), $reservation->id);
+
+        return view('reservations._check-in-rooms', ['r' => $reservation, 'rooms' => $rooms]);
     }
 
     /** Kolon ve alt panel tercihlerini kaydeder (boş liste = varsayılan). */

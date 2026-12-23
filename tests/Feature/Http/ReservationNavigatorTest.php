@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use App\Support\BusinessDateInput;
 use App\Support\UserPreferences;
@@ -83,6 +84,46 @@ class ReservationNavigatorTest extends DomainTestCase
 
         $petrov = $this->res('Petrov');   // oda atanmamış
         $this->actingAs($this->user)->post("/reservations/{$petrov->id}/check-in")->assertSessionHas('error', 'Assign a room before check-in.');
+    }
+
+    /** Suite8: odasız gelişte Giriş nedenini söyler ve oda seçtirir; atama + giriş mevcut servislerle, giriş olmazsa atama da geri alınır. */
+    public function test_check_in_without_room_asks_for_a_room_and_uses_existing_checks(): void
+    {
+        $petrov = $this->res('Petrov');   // bugün geliyor, YMT, oda yok
+        $this->assertNull($petrov->room_id);
+        $html = $this->actingAs($this->user)->get('/reservations?f=upcoming')->assertOk()->getContent();
+        $this->assertStringContainsString('data-url-check-in-rooms="'.route('reservations.check-in-rooms', $petrov).'"', $html);
+        $this->assertStringContainsString('data-reason-checkin="'.e(__('pms.res.check_in_reason_no_room')).'"', $html);
+        $this->assertStringContainsString('id="check-in-room-dialog"', $html);
+
+        $list = $this->actingAs($this->user)->get(route('reservations.check-in-rooms', $petrov))->assertOk()->getContent();
+        preg_match_all('/name="room_id" value="(\d+)"/', $list, $m);
+        $this->assertNotEmpty($m[1], 'boş YMT odaları listelenir');
+        $free = (int) $m[1][0];
+        $this->assertSame([(int) $petrov->room_type_id], DB::table('pms_rooms')->whereIn('id', $m[1])->distinct()->pluck('room_type_id')->map(fn ($v) => (int) $v)->all());
+
+        // Dolu oda (o tarihte başka rezervasyonda): atama servisi reddeder, giriş yok
+        $busy = Reservation::query()->where('status', 'in_house')->where('room_type_id', $petrov->room_type_id)->whereNotNull('room_id')->value('room_id')
+            ?? Reservation::query()->where('status', 'in_house')->whereNotNull('room_id')->value('room_id');
+        $this->actingAs($this->user)->post(route('reservations.check-in', $petrov), ['room_id' => $busy])->assertSessionHas('error');
+        $this->assertNull($petrov->fresh()->room_id);
+        $this->assertSame('confirmed', $petrov->fresh()->status);
+
+        // Kirli oda "uyar" kipinde: soru gelir, atama geri alınır; onay oda numarasıyla aynı yoldan
+        ReservationOptions::save($this->property, ['dirty_room_check_in' => 'warn'], null);
+        DB::table('pms_rooms')->where('id', $free)->update(['hk_status' => 'dirty']);
+        $this->actingAs($this->user)->post(route('reservations.check-in', $petrov), ['room_id' => $free])
+            ->assertSessionHas('alerts_fields', ['dirty_ok' => '1', 'room_id' => $free]);
+        $this->assertNull($petrov->fresh()->room_id, 'giriş olmadı, oda da atanmadı');
+        $this->actingAs($this->user)->post(route('reservations.check-in', $petrov), ['room_id' => $free, 'dirty_ok' => '1'])->assertSessionHas('status');
+        $this->assertSame('in_house', $petrov->fresh()->status);
+        $this->assertSame($free, (int) $petrov->fresh()->room_id);
+
+        // Odası olan rezervasyonda room_id yok sayılır (oda değişikliği kartta / oda planında)
+        $oz = $this->res('Öztürk');
+        $room = $oz->room_id;
+        $this->actingAs($this->user)->post(route('reservations.check-in', $oz), ['room_id' => $free])->assertSessionHas('status');
+        $this->assertSame((int) $room, (int) $oz->fresh()->room_id);
     }
 
     public function test_permissions(): void
