@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-46 — Fidelio rezervasyonunun geçişten önceki geceleri "ücreti yazılmamış gece" uyarısına girmez:** gece kapanışı kontrolü
+  Fidelio'dan gelen rezervasyonun RS PMS'in ilk kendi gününden önceki gecelerini saymaz (Fidelio yazdı, bakiye 879 ile devredildi); kaç
+  gecenin bu nedenle atlandığı kontrolün altında görünür. RS PMS'in kendi rezervasyonları ve geçişten sonraki geceler eskisi gibi uyarılır.
+  EN + TR. Belge: docs/20. Test: `UnpostedLegacyNightsTest`. (M.U)
 - **Gece kapanışı notu kipin adını söyler (QA ax):** Geçiş Merkezi Veri aktarımı kipindeyken gece kapanışı ekranındaki "kapanış kapalı" notu
   "Paralel dönem" diyordu; artık o anki kipin adıyla başlar (Veri aktarımı / Paralel dönem). EN + TR. Test: `ParallelBusinessDayTest`. (M.U)
 - **HATA-154 — tarihi elle değişmiş Fidelio rezervasyonunda başlık ile geceler ayrışmaz:** RS PMS'te tarihi elle değişmiş rezervasyonda

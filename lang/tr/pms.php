@@ -277,7 +277,7 @@ return [
         'waitlist_cancelled' => 'Gelişi geçen :count bekleme listesi rezervasyonu iptal edildi (bekleme süresi doldu): :list',
         'services_skipped' => ':count hizmet ücreti yazılamadı, atlandı (sonraki gece kapanışında yeniden denenir):',
         'title' => 'Gece Kapanışı', 'closing' => 'Kapanacak iş günü :date', 'checks' => 'Kapanış öncesi kontroller', 'steps' => 'Adımlar',
-        'check' => ['unposted_nights' => 'Ücreti yazılmamış gecesi olan içerideki misafirler', 'missing_country' => 'Uyruğu boş içerideki misafirler (ülke zorunlu)', 'departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
+        'unposted_skipped' => 'Fidelio rezervasyonlarının geçişten önceki :count gecesi sayılmadı (ücretini Fidelio yazdı, bakiye devredildi).', 'check' => ['unposted_nights' => 'Ücreti yazılmamış gecesi olan içerideki misafirler', 'missing_country' => 'Uyruğu boş içerideki misafirler (ülke zorunlu)', 'departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
             'due_out_accounts' => 'Süresi dolan hesaplar (FA, bir gün uzatılır)', 'expected_accounts' => 'Açılması beklenen hesaplar (FA, açılır)', 'open_cashier_shifts' => 'Açık kasalar'],
         'answers' => 'Otomatik Gece Kapanışı Cevapları', 'answers_saved' => 'Gece kapanışı cevapları kaydedildi.', 'answer' => ['stop' => 'Dur (Stop)', 'continue' => 'Devam (Continue)'],
         'due_out_auto_extended' => 'Gece kapanışı çıkışı yapılmamış misafiri bir gece uzattı (auto_extend_due_outs).',

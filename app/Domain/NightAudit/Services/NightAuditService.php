@@ -15,6 +15,7 @@ use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Logo\LogoExportService;
 use App\Domain\Logo\LogoMappings;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
@@ -93,7 +94,8 @@ class NightAuditService
         foreach ($this->checkQueries($propertyId, $bd) as $code => $query) {
             $items = $query instanceof Builder && $query->getModel() instanceof Reservation
                 ? $query->with(['profile:id,display_name', 'room:id,number'])->get() : $query->get();
-            $checks[$code] = ['severity' => NightAuditAnswers::severity($answers[$code]), 'answer' => $answers[$code], 'items' => $items];
+            $checks[$code] = ['severity' => NightAuditAnswers::severity($answers[$code]), 'answer' => $answers[$code], 'items' => $items]
+                + ($code === 'unposted_nights' ? ['skipped' => self::skippedLegacyNights($propertyId, $bd)] : []);
         }
 
         return $checks;
@@ -119,7 +121,8 @@ class NightAuditService
             'no_show_balance' => $arrivals()->whereHas('folios', $withBalance),
             'due_out_accounts' => $accounts()->whereNotNull('valid_until')->where('valid_until', '<=', $bd),
             'expected_accounts' => $accounts()->whereNull('actual_from')->whereNotNull('valid_from')->where('valid_from', '<=', $bd),
-            // FD-3: RS PMS'te kapanmış bir güne ait, ücreti hiç yazılmamış gecesi olan içerideki misafir (aktarımla gelen eski geceler hariç)
+            // FD-3: RS PMS'te kapanmış bir güne ait, ücreti hiç yazılmamış gecesi olan içerideki misafir (aktarımla gelen eski geceler ve
+            // Fidelio rezervasyonunun geçişten önceki geceleri hariç, SORU-46)
             'unposted_nights' => $res()->where('status', 'in_house')->whereHas('nightRows', self::unpostedNights($propertyId, $bd))
                 ->with(['nightRows' => self::unpostedNights($propertyId, $bd)]),
             'open_cashier_shifts' => DB::table('pms_cashier_shifts')->where('property_id', $propertyId)->where('status', 'open')->where('business_date', '<=', $bd),
@@ -128,12 +131,28 @@ class NightAuditService
             ? ['missing_country' => $res()->where('status', 'in_house')->whereHas('profile', fn ($q) => $q->whereNull('nationality_code')->orWhere('nationality_code', ''))] : []);
     }
 
-    private static function unpostedNights(int $propertyId, string $bd): \Closure
+    /**
+     * Ücreti yazılmamış gece. SORU-46: Fidelio'dan gelen rezervasyonun RS PMS'in ilk kendi gününden (FidelioCompletion::firstOwnDay) önceki
+     * gecesi sayılmaz (Fidelio yazdı, bakiye 879 ile devredildi); $legacy true ise tersine yalnız bu atlanan geceler.
+     */
+    private static function unpostedNights(int $propertyId, string $bd, bool $legacy = false): \Closure
     {
+        $first = FidelioCompletion::firstOwnDay($propertyId);
+        $fidelio = fn ($e) => $e->from('pms_reservations as lr')->whereColumn('lr.id', 'pms_reservation_nights.reservation_id')->where('lr.legacy_system', 'fidelio');
+
         return fn ($q) => $q->where('pms_reservation_nights.status', 'expected')->where('pms_reservation_nights.stay_date', '<', $bd)
             ->where('pms_reservation_nights.is_complimentary', false)->where('pms_reservation_nights.is_house_use', false)   // ücreti yok
             ->whereExists(fn ($d) => $d->from('pms_business_dates as d')->where('d.property_id', $propertyId)->where('d.status', 'closed')
-                ->whereColumn('d.business_date', 'pms_reservation_nights.stay_date'));
+                ->whereColumn('d.business_date', 'pms_reservation_nights.stay_date'))
+            ->when($legacy, fn ($w) => $w->where('pms_reservation_nights.stay_date', '<', $first)->whereExists($fidelio),
+                fn ($w) => $w->where(fn ($x) => $x->where('pms_reservation_nights.stay_date', '>=', $first)->orWhereNotExists($fidelio)));
+    }
+
+    /** SORU-46: uyarıdan atlanan gece sayısı (içerideki Fidelio rezervasyonlarının geçişten önceki, ücreti RS PMS'te yazılmamış geceleri). */
+    public static function skippedLegacyNights(int $propertyId, string $bd): int
+    {
+        return ReservationNight::query()->whereHas('reservation', fn ($r) => $r->where('property_id', $propertyId)->where('status', 'in_house'))
+            ->where(self::unpostedNights($propertyId, $bd, true))->count();
     }
 
     /**

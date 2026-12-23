@@ -495,3 +495,6 @@ hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur f
   kopya ve bölünmüş parçalar, her sırayla (`Posting::lineage`).
 - **Ücreti yazılmamış geceler** (gece kapanışı kontrolü) rezervasyon numarası, gece ve elle yazılacak tutarla yazar: "30.11.2026: 4.100,00 TRY
   (100,00 EUR)"; kapanışın kaydında da kalır. Ücretsiz ve house use geceler listelenmez. Tutar oda, pansiyon ve ek paketlerin vergi dahil toplamıdır.
+  Fidelio'dan gelen rezervasyonun geçişten önceki (RS PMS'in ilk kendi günü, `FidelioCompletion::firstOwnDay`) geceleri listelenmez:
+  ücretini Fidelio yazdı, bakiye 879 ile devredildi (SORU-46). Kaç gecenin bu nedenle atlandığı kontrolün altında yazar. RS PMS'in kendi
+  rezervasyonları ve geçişten sonraki geceler eskisi gibi listelenir.

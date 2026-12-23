@@ -24,6 +24,7 @@
                         <b>{{ __('pms.audit.check.'.$code) }}</b>
                         <span class="ml-auto text-muted">{{ $count ? __('pms.audit.items', ['count' => $count]) : __('pms.audit.none') }}</span>
                     </div>
+                    @if (($check['skipped'] ?? 0) > 0)<p class="mt-1 text-[12px] text-muted" data-unposted-skipped="{{ $check['skipped'] }}">{{ __('pms.audit.unposted_skipped', ['count' => $check['skipped']]) }}</p>@endif
                     @if ($count && in_array($code, ['due_out_accounts', 'expected_accounts'], true))
                         <table class="grid-table mt-2"><tbody>
                             @foreach ($check['items'] as $fa)

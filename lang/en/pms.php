@@ -277,7 +277,7 @@ return [
         'waitlist_cancelled' => ':count waitlist reservation(s) past arrival cancelled (waitlist expired): :list',
         'services_skipped' => ':count service charge(s) could not be posted and were skipped (retried at the next night audit):',
         'title' => 'Night Audit', 'closing' => 'Closing business date :date', 'checks' => 'Pre-audit checks', 'steps' => 'Steps',
-        'check' => ['unposted_nights' => 'In-house guests with nights never charged', 'missing_country' => 'In-house guests without nationality (country code mandatory)', 'departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
+        'unposted_skipped' => ':count Fidelio nights before the cutover were not counted (Fidelio posted them, the balance was carried over).', 'check' => ['unposted_nights' => 'In-house guests with nights never charged', 'missing_country' => 'In-house guests without nationality (country code mandatory)', 'departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
             'due_out_accounts' => 'Due out financial accounts (extended one day)', 'expected_accounts' => 'Expected financial accounts (opened)', 'open_cashier_shifts' => 'Open cashiers'],
         'answers' => 'Answers for Automatic Night Audit', 'answers_saved' => 'Night audit answers saved.', 'answer' => ['stop' => 'Stop', 'continue' => 'Continue'],
         'due_out_auto_extended' => 'Night audit extended the due-out guest by one night (auto_extend_due_outs).',
