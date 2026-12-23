@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Kuyruk işçisi yanlış bağlantıyı dinliyorsa Arka plan servisleri ve `pms:health` nedenini ve çözümünü söyler:** canlıda `.env`
+  `QUEUE_CONNECTION=redis` iken crontab işçisi `queue:work database` dinliyordu; işler hiç alınmıyor, health yalnız "hiç sinyal yok" diyordu.
+  İşçi her döngüde dinlediği bağlantıyı kaydeder; çalışan işçi başka bağlantıdaysa ekranda kırmızı kutu ve health'te HATA: doğru satır
+  (`queue:work redis`) ve `pkill -u pms -f queue:work`. Ekrandaki crontab satırı artık `QUEUE_CONNECTION`'ın bağlantısını kullanır (sabit
+  `database` değil). İşçi hiç yoksa health crontab satırını sorar. docs/15. Test: `HealthCheckTest`, `GlobalSettingsTest`. (M.U)
 - **`guncelle.sh`: günlük dosyası ve "YARIDA KALDI" kutusu; `pms:health` bakım modunu HATA gösterir:** canlıda ilk güncelleme göçten
   sonraki bir adımda çıktısız yarıda kaldı, site bakımda kaldı, 503 ile fark edildi. Betiğin bütün çıktısı `storage/logs/guncelleme-*.log`'a
   da yazılır (`0600`, gizli değer yok); hata, Ctrl+C ya da sonlandırmada en sonda kutu içinde duran adım, adımın komutu, sitenin durumu

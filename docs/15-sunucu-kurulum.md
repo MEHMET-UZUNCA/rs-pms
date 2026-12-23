@@ -586,7 +586,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 | Denetim | HATA ne zaman |
 |---|---|
 | Bakım modu | Site bakımda (`php artisan down`): herkes 503 görür. Son `storage/logs/guncelleme-*.log` ve komut yazılır: güncelleme yarıda kaldıysa `bash scripts/guncelle.sh`, bilerek kapatıldıysa `php artisan up` (§15.7). |
-| Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
+| Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. Kuyruk işçisi çalışıyor ama başka bağlantıyı dinliyorsa (`.env` `QUEUE_CONNECTION=redis`, crontab `queue:work database`) "hiç sinyal yok" yerine nedeni ve çözümü: crontab satırını `queue:work redis` yapın, `pkill -u pms -f queue:work`. İşçi hiç yoksa crontab'daki satır sorulur. |
 | Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. Paralel dönemde (Geçiş Merkezi, RS PMS'te kapanış kapalı) geride kalan iş günü hata değil bilgidir: "paralel dönem: RS …, Fidelio açık günü …" (docs/28 §28.3). |
 | Döviz kurları (tesis) | Otomatik çekim 09:30'dan (İstanbul) sonra bugün, öncesinde dünden beri başarılı olmamış. Çekim başarılı ama daha önce kuru olan bir dövizin iş günü kuru yoksa **UYARI**. Kaynak *Elle* ise yalnız iş gününün eksik kurları **UYARI** olur. |
@@ -731,7 +731,9 @@ BACKUP_COPY_PATH=/mnt/yedek/rs-pms
 MAIL_HOST=...                 # onay mektubu (SMTP); boşsa "E-postayla gönder" kapalı
 ```
 
-`QUEUE_CONNECTION=database` olmalıdır: crontab'daki işçi `queue:work database`'i dinler. `APP_KEY` bir kez üretilir ve değişmez
+`QUEUE_CONNECTION=database` olmalıdır: crontab'daki işçi `queue:work database`'i dinler. İkisi uyuşmazsa (ör. `.env`'de `redis`, crontab'da
+`database`) işler hiç alınmaz: Ayarlar → Arka plan servisleri kırmızı kutuyla, `pms:health` "Servis: queue" satırında HATA ile söyler
+(işçi her döngüde dinlediği bağlantıyı kaydeder) ve doğru satırı verir; ekrandaki crontab satırı `QUEUE_CONNECTION`'ın bağlantısını kullanır. `APP_KEY` bir kez üretilir ve değişmez
 (değişirse şifrelenmiş alanlar ve oturumlar okunamaz); `.env` yalnız sahibinin okuyabildiği `0600` iznindedir.
 
 ```bash

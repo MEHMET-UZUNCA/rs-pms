@@ -7,6 +7,15 @@
     <div class="flex flex-1 min-h-0">
         <aside class="w-52 shrink-0 border-r border-line p-2 overflow-auto max-lg:hidden">@include('setup._tree')</aside>
         <div class="flex-1 min-w-0 overflow-auto p-4 flex flex-col gap-4">
+            @if ($queueMismatch)
+                {{-- Kuyruk uyuşmazlığı: işçi başka bağlantıyı dinliyor, işler hiç alınmıyor (canlı: .env redis, crontab database) --}}
+                <div class="flash flash-error" data-queue-mismatch>
+                    <b>{{ __('pms.services.mismatch_title') }}</b>
+                    {{ __('pms.services.mismatch', ['expected' => $queueMismatch['expected'], 'listening' => implode(', ', $queueMismatch['listening'])]) }}
+                    <code class="font-mono text-[11px] break-all select-all">queue:work {{ $queueMismatch['expected'] }}</code>
+                    {{ __('pms.services.mismatch_fix') }}
+                </div>
+            @endif
             <div class="overflow-x-auto"><table class="grid-table min-w-[56rem]" data-services>
                 <thead><tr><th>{{ __('pms.services.service') }}</th><th>{{ __('pms.res.status') }}</th><th>{{ __('pms.services.last') }}</th><th class="w-1/2">Cron</th><th></th></tr></thead>
                 <tbody>

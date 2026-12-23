@@ -24,7 +24,8 @@ class ServicesController extends Controller
         foreach (BackgroundServices::list($p->id) as $s) {
             $s += match ($s['key']) {
                 'scheduler' => ['cron' => $line('schedule:run'), 'link' => route('setup.tasks.index')],
-                'queue' => ['cron' => $line('queue:work database --sleep=3 --tries=3 --max-time=3600', 'queue', 'queue'), 'link' => null],
+                // İşçi uygulamanın işleri koyduğu bağlantıyı dinler (QUEUE_CONNECTION); farklıysa işler hiç alınmaz
+                'queue' => ['cron' => $line('queue:work '.BackgroundServices::queueConnection().' --sleep=3 --tries=3 --max-time=3600', 'queue', 'queue'), 'link' => null],
                 // IFC8 log klasörü: zamanlayıcı okur, ayrı crontab satırı gerekmez
                 'simphony' => ['cron' => $s['source'] === 'ifc8_log' ? null : $line('pms:simphony-listen', 'simphony', 'simphony'), 'link' => route('setup.simphony')],
                 'interface-pbx' => ['cron' => $line('pms:interface-listen --kind=pbx', 'pbx', 'pbx'), 'link' => route('setup.pbx')],
@@ -37,6 +38,7 @@ class ServicesController extends Controller
             $services[] = $s;
         }
 
-        return view('setup.services', ['services' => $services, 'crontab' => implode("\n", array_filter(array_column($services, 'cron')))]);
+        return view('setup.services', ['services' => $services, 'crontab' => implode("\n", array_filter(array_column($services, 'cron'))),
+            'queueMismatch' => BackgroundServices::queueMismatch()]);
     }
 }

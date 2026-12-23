@@ -1557,7 +1557,7 @@ Müller, Anna
         'batch_results' => ['ok' => 'OK', 'failed' => 'Failed', 'aborted' => 'Interrupted', 'discarded' => 'Discarded (settings changed)'],
     ],
 
-    'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',
+    'services' => ['mismatch_title' => 'The queue worker listens on the wrong connection.', 'mismatch' => 'The application puts jobs on the :expected queue (.env QUEUE_CONNECTION), the running worker listens on :listening: jobs (e-mail, reports, the queue signal) are never picked up. Replace the queue line in the crontab with:', 'mismatch_fix' => 'Then stop the old worker as the pms user: pkill -u pms -f queue:work (cron starts the right one within a minute). If .env is wrong, fix QUEUE_CONNECTION and run php artisan optimize.', 'via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',
         'settings' => 'Settings', 'all' => 'Whole crontab', 'copy_all' => 'Copy all',
         'states' => ['running' => 'Running', 'stopped' => 'Not running', 'not_needed' => 'Not needed (interface off)'],
         'names' => ['scheduler' => 'Scheduler', 'queue' => 'Queue worker', 'simphony' => 'Simphony (POS)', 'interface-pbx' => 'Telephone exchange', 'interface-tv' => 'Playroom IPTV'],

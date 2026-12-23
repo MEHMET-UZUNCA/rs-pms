@@ -1560,7 +1560,7 @@ Kaya, Ayşe
         'batch_results' => ['ok' => 'Tamam', 'failed' => 'Hata', 'aborted' => 'Yarım kaldı', 'discarded' => 'Atıldı (ayar değişti)'],
     ],
 
-    'services' => ['via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',
+    'services' => ['mismatch_title' => 'Kuyruk işçisi yanlış bağlantıyı dinliyor.', 'mismatch' => 'Uygulama işleri :expected kuyruğuna koyuyor (.env QUEUE_CONNECTION), çalışan işçi :listening dinliyor: işler (e-posta, raporlar, kuyruk sinyali) hiç alınmaz. Crontab\'taki kuyruk satırını aşağıdaki satırla değiştirin:', 'mismatch_fix' => 'Sonra pms kullanıcısıyla eski işçiyi durdurun: pkill -u pms -f queue:work (cron bir dakika içinde doğrusunu başlatır). .env yanlışsa QUEUE_CONNECTION düzeltilip php artisan optimize çalıştırılır.', 'via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',
         'settings' => 'Ayarlar', 'all' => 'Crontab\'ın tamamı', 'copy_all' => 'Hepsini kopyala',
         'states' => ['running' => 'Çalışıyor', 'stopped' => 'Çalışmıyor', 'not_needed' => 'Gerekmiyor (arayüz kapalı)'],
         'names' => ['scheduler' => 'Zamanlayıcı', 'queue' => 'Kuyruk işçisi', 'simphony' => 'Simphony (POS)', 'interface-pbx' => 'Santral', 'interface-tv' => 'Playroom IPTV'],

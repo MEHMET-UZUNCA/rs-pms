@@ -12,13 +12,16 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Middleware\AuthenticateApiClient;
 use App\Models\User;
+use App\Support\BackgroundServices;
 use App\Support\Database\TablePrefix;
 use App\Support\DbTimezone;
+use App\Support\Heartbeat;
 use App\Support\PermissionSet;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +38,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Kuyruk işçisi hangi bağlantıyı dinliyor (Arka plan servisleri, pms:health): QUEUE_CONNECTION ile crontab satırı uyuşmazsa işler
+        // hiç alınmaz, kuyruk sinyali de gelmez. İşçi her döngüde (en çok dakikada bir yazar) kendi bağlantısını kaydeder.
+        // Looping "until" ile sorulur: dinleyici false dönerse işçi durur; bu yüzden hiçbir şey döndürmez.
+        Event::listen(Looping::class, function (Looping $e): void {
+            Heartbeat::beat(BackgroundServices::WORKER.$e->connectionName, 60);
+        });
         // HATA-142: veritabanı oturumu otel yerel saatinde (TIMESTAMP çevirisi ve CURRENT_TIMESTAMP varsayılanları uygulamayla aynı)
         // SQLite transaction_mode PHP 8.4'ten önce Laravel'de etkisizdir: IMMEDIATE istenmişse (yalnız e2e) işlem boş bir yazmayla başlar
         if (PHP_VERSION_ID < 80400 && config('database.connections.sqlite.transaction_mode') === 'IMMEDIATE') {

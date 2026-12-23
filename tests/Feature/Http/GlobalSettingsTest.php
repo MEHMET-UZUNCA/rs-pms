@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\BackgroundServices;
 use App\Support\GlobalSettings;
 use App\Support\Heartbeat;
 use Database\Seeders\DemoDataSeeder;
@@ -80,5 +81,27 @@ class GlobalSettingsTest extends DomainTestCase
         $this->assertMatchesRegularExpression('/data-service="interface-pbx" data-state="not_needed"/', $html);   // santral arayüzü kapalı
         $this->travel(5)->minutes();
         $this->assertMatchesRegularExpression('/data-service="scheduler" data-state="stopped"/', $this->actingAs($this->user)->get('/settings/services')->getContent());
+    }
+
+    /**
+     * Canlı: .env QUEUE_CONNECTION=redis, crontab işçisi database dinliyordu. Ekran crontab satırını uygulamanın bağlantısıyla verir ve
+     * çalışan işçi başka bağlantıdaysa nedeni ve çözümü yazar.
+     */
+    public function test_services_page_reports_a_worker_on_the_wrong_queue_connection(): void
+    {
+        config(['queue.default' => 'redis']);
+        $html = $this->actingAs($this->user)->get('/settings/services')->assertOk()->getContent();
+        $this->assertStringContainsString('queue:work redis --sleep=3', $html);
+        $this->assertStringNotContainsString('data-queue-mismatch', $html);   // işçi sinyali yok: uyuşmazlık denmez
+
+        Heartbeat::beat(BackgroundServices::WORKER.'database', 0);
+        $this->actingAs($this->user)->get('/settings/services')->assertOk()
+            ->assertSee('data-queue-mismatch', false)
+            ->assertSee(__('pms.services.mismatch', ['expected' => 'redis', 'listening' => 'database']))
+            ->assertSee('queue:work redis')
+            ->assertSee('pkill -u pms -f queue:work');
+
+        Heartbeat::beat(BackgroundServices::WORKER.'redis', 0);   // doğru işçi de var: uyarı yok
+        $this->assertStringNotContainsString('data-queue-mismatch', $this->actingAs($this->user)->get('/settings/services')->getContent());
     }
 }

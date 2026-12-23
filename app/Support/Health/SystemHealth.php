@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Canlı sistem sağlık denetimleri (docs/15 §15.12): `pms:health` ve `pms:golive-check` (docs/28) aynı satırları kullanır.
  *  - Bakım modu: açıksa HATA (site 503), son güncelleme günlüğü ve yapılacak komut.
+ *  - Kuyruk: işçi başka bağlantıyı dinliyorsa (QUEUE_CONNECTION ile crontab uyuşmazlığı) HATA, nedeni ve çözümü.
  *  - Zamanlayıcı, kuyruk ve arayüz dinleyicileri (Simphony, santral, TV): Heartbeat kaydı (Ayarlar → Arka plan servisleri ile aynı sınırlar).
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
  *    Paralel dönemde (RS PMS'te kapanış kapalı) geride kalan iş günü bilgi satırıdır: RS ve eski PMS'in açık günü.
@@ -154,9 +155,18 @@ class SystemHealth
 
                 continue;
             }
+            if ($s['key'] === 'queue' && ($mismatch = BackgroundServices::queueMismatch()) !== null) {
+                // İşçi çalışıyor ama başka bağlantıyı dinliyor: "sinyal yok"tan önce nedeni ve çözümü
+                $this->add($name, 'fail', "işçi '".implode(', ', $mismatch['listening'])."' dinliyor, uygulama işleri '{$mismatch['expected']}' kuyruğuna koyuyor"
+                    ." (.env QUEUE_CONNECTION): işler hiç alınmaz ({$seen}). Crontab'daki satırı 'queue:work {$mismatch['expected']}' yapın (Ayarlar → Arka plan"
+                    .' servisleri satırı kopyalanır), sonra: pkill -u pms -f queue:work');
+
+                continue;
+            }
             match ($state) {
                 'running' => $this->add($name, 'ok', $seen),
-                'stopped' => $this->add($name, 'fail', "durmuş: {$seen} (sınır {$s['limit']} dk)"),
+                'stopped' => $this->add($name, 'fail', "durmuş: {$seen} (sınır {$s['limit']} dk)"
+                    .($s['key'] === 'queue' ? "; crontab'da 'queue:work ".BackgroundServices::queueConnection()."' satırı var mı (Ayarlar → Arka plan servisleri)" : '')),
                 default => null,   // arayüz kapalı: denetlenmez
             };
         }
