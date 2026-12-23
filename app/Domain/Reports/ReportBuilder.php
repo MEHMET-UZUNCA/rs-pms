@@ -893,8 +893,8 @@ class ReportBuilder
 
         return $this->result([['reservation', 'text'], ['date', 'date'], ['rate_code', 'text'], ['rate_code_amount', 'money'], ['rate', 'money'], ['difference', 'money'],
             ['currency', 'text'], ['source', 'text'], ['reason', 'text']],
-            $data, ['date' => __('pms.reports.total'), 'rate_code' => $data->count()],
-            ['by' => 'reservation', 'sum' => ['rate_code_amount', 'rate', 'difference']]);
+            $data, ['date' => __('pms.reports.total'), 'rate_code' => $data->count()] + $this->currencyTotals($data, ['rate_code_amount', 'rate', 'difference']),
+            ['by' => 'reservation', 'sum' => ['rate_code_amount', 'rate', 'difference'], 'currency' => 'currency']);   // ara toplam tek para biriminde
     }
 
     // ------------------------------------------------------------ Ek raporlar (docs/10 OC2, FI3, RT2, RT3, RT6–RT9)
@@ -1199,6 +1199,30 @@ class ReportBuilder
     }
 
     /**
+     * Para birimi kolonlu satırların genel toplamı: tek para biriminde kolonların toplamı (ve para birimi); karışıksa toplam boş kalır,
+     * para birimi başına toplamlar raporun altına not olarak yazılır (farklı para birimleri toplanmaz). Değeri hiç olmayan kolon boş.
+     *
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  list<string>  $keys
+     * @return array<string, mixed>
+     */
+    private function currencyTotals(Collection $rows, array $keys): array
+    {
+        $sum = fn (Collection $g) => collect($keys)->filter(fn ($k) => $g->contains(fn ($r) => $r[$k] !== null))
+            ->mapWithKeys(fn ($k) => [$k => round($g->sum(fn ($r) => (float) $r[$k]), 2)])->all();
+        $byCurrency = $rows->groupBy('currency');
+        if ($byCurrency->count() === 1) {
+            return $sum($rows) + ['currency' => $byCurrency->keys()->first()];
+        }
+        if ($byCurrency->count() > 1) {
+            $this->extra['note'] = $byCurrency->map(fn ($g, $cur) => $cur.': '.collect($sum($g))
+                ->map(fn ($v, $k) => __('pms.reports.col.'.$k).' '.number_format($v, 2, ',', '.'))->implode(' · '))->implode('; ');
+        }
+
+        return [];
+    }
+
+    /**
      * HATA-156: profile göre toplanan satırlarda aynı adlı ayrı profiller (pid) birleşmez; adı tekrar eden profilin adına "Profil no" eklenir.
      *
      * @param  Collection<int, object>  $rows  display_name ve pid alanlı satırlar
@@ -1215,7 +1239,7 @@ class ReportBuilder
     }
 
     /**
-     * @param  array{by: string, sum: list<string>}|null  $group  gruplu düzen (reports/_table): satırlar bu kolona göre sıralı gelir; grup başlığı,
+     * @param  array{by: string, sum: list<string>, currency?: string}|null  $group  gruplu düzen (reports/_table): satırlar bu kolona göre sıralı gelir; grup başlığı,
      *                                                            sum kolonlarının ara toplamı, en altta $totals
      */
     private function result(array $columns, iterable $rows, ?array $totals, ?array $group = null): array

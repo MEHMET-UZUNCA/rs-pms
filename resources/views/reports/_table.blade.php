@@ -25,7 +25,8 @@
         $row = [];
         foreach ($group['sum'] as $k) {
             $type = collect($cols)->firstWhere(0, $k)[1] ?? 'money';
-            if (collect($rows)->every(fn ($r) => ($r[$k] ?? null) === null)) {
+            $mixed = isset($group['currency']) && collect($rows)->pluck($group['currency'])->filter()->unique()->count() > 1;
+            if (collect($rows)->every(fn ($r) => ($r[$k] ?? null) === null) || ($mixed && $type === 'money')) {   // farklı para birimleri toplanmaz
                 continue;   // değeri olmayan kolonun ara toplamı boş kalır (0 yazılmaz)
             }
             $s = collect($rows)->sum(fn ($r) => (float) ($r[$k] ?? 0));

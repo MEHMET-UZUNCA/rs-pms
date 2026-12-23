@@ -142,6 +142,24 @@ class ReportTest extends DomainTestCase
         $this->assertSame([$codePrices[0], $codePrices[1]], $mine->pluck('rate_code_amount')->all());
         $this->assertSame([-10.0, -20.0], $mine->pluck('difference')->all());
         $this->assertSame(__('pms.reports.override_sources.night'), $mine[0]['source']);
+        // Genel toplam: tek para biriminde fiyat / fark toplanır; karışıkta boş, para birimi başına not
+        $rows = collect($result['rows']);
+        if ($rows->pluck('currency')->unique()->count() === 1) {
+            $this->assertSame(round($rows->sum('rate'), 2), $result['totals']['rate']);
+            $this->assertSame(round($rows->sum(fn ($r) => (float) $r['difference']), 2), $result['totals']['difference']);
+        } else {
+            $this->assertArrayNotHasKey('rate', $result['totals']);
+        }
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['currency_code' => 'EUR']);
+        $mixed = app(ReportBuilder::class)->run('rate_discrepancy_detailed', $property, ['from' => \Carbon\CarbonImmutable::parse($from), 'to' => \Carbon\CarbonImmutable::parse($to)]);
+        $this->assertArrayNotHasKey('rate', $mixed['totals'], 'karışık para biriminde toplam yok');
+        $this->assertStringContainsString('EUR: ', $mixed['note']);
+        $this->assertStringContainsString(__('pms.reports.col.difference').' -20,00', $mixed['note']);
+        $html = view('reports._table', ['result' => $mixed])->render();
+        preg_match('/data-report-subtotal="[^"]*'.preg_quote($res->confirmation_number, '/').'">(.*?)<\/tr>/s', $html, $m);
+        $this->assertNotEmpty($m);
+        $this->assertStringNotContainsString(',00', $m[1], 'iki para birimli rezervasyonun ara toplamı boş');
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['currency_code' => $nights[1]->currency_code]);
 
         $html = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => 'rate_discrepancy_detailed', 'show' => 1, 'from' => Carbon::parse($from)->format('d.m.Y'), 'to' => Carbon::parse($to)->format('d.m.Y')]))
             ->assertOk()->assertSee('P4329 '.__('pms.reports.r.rate_discrepancy_detailed'))->getContent();

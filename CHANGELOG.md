@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- P4329 fiyat farkı ayrıntılı: genel toplamda tek para birimiyse kod fiyatı, fiyat ve fark toplamı yazılıyor; karışık para biriminde toplam boş, para birimi başına toplamlar raporun altında. İki para birimli rezervasyonun ara toplamı karışık toplanmıyor (docs/10 RT5). (M.U)
 - **HATA-157 — gelecek tarihli içeridekiler ve kalan geliş / çıkış:** iş gününden sonraki tarih seçilince içeridekiler raporu bugünün misafirlerini o tarihle basıyordu; artık o gece konaklaması beklenen rezervasyonları (gece satırlarından, doluluk tahminiyle aynı kural; opsiyon işaretli) gösteriyor. Kalan geliş / çıkış yalnız o günün beklenen hareketlerini alıyor. Ekran başlığı, basılı başlık ve parametre satırı "Beklenen" diyor. Bugün ve geçmiş tarih değişmedi (docs/10 FO3, FO7). (M.U)
 - **HATA-156 — aynı adlı acentalar raporlarda birleşmiyor:** gruplu raporlar (4589 komisyon, kasa, departman, 4609, P4329) kaydın kimliğine göre gruplanıyor; aynı adlı iki acenta iki grup, başlıkta profil no. P4333 acenta / şirket özeti ve P4326 indirimler de profil başına (indirimlerde aynı adlılar birleşiyordu). CSV ve eski gece kapanışı paketleri değişmedi (docs/10 §10.3). (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
