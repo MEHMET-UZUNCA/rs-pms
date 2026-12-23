@@ -772,6 +772,12 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz; view tümden boş dönerse ya da okunamazsa işaretlenmez;
   gecenin bir satırı eşlenemezse o gece işaretlenmez. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
   sayfalanır.
+- **Gece satırı yerinde kalır (HATA-150):** RS PMS'te kişi sayısı, fiyat kodu, oda tipi, promosyon, elle fiyat ya da tarih değişince tarihi
+  süren gecenin satırı güncellenir: id, `legacy_id` (DETAIL_ID) ve Fidelio gece promosyonları (`legacy_system`, `removed_at` dahil) kalır,
+  fiyat yeni hesaptan gelir; yalnız RS PMS'in kendi promosyon satırı (`legacy_system` boş) yenilenir. Fidelio
+  promosyon tutarı yeni hesaba **girmez** (bilgi satırıdır). Konaklamadan kalkan (kısaltma, geri alınan rezervasyonun geçmiş gecesi,
+  eşitlemede Fidelio'nun kaldırdığı) gece, promosyonlarıyla değişiklik kaydına yazılarak silinir (`row_deleted`); eşitleme gecenin
+  DETAIL_ID'sini değiştirirse eskisi değişiklik kaydında kalır (`updated`). Kod: `ReservationService::dropNights / discardNights`, `NightRows`.
 - Kimliği ya da günü boş satır kaybolmaz: içeriğiyle ham kayda yazılır (anahtar `bos:` + satır içeriğinin özeti; yeniden okununca aynı
   kayıt), veri farkında "Okunamadı".
 - `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).

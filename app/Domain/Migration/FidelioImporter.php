@@ -16,6 +16,7 @@ use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Support\ChildCategories;
+use App\Domain\Reservations\Support\NightRows;
 use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
@@ -2078,7 +2079,7 @@ class FidelioImporter
     }
 
     /**
-     * Var olan rezervasyonun gecelerini kaynağa fark ile uydurur (HATA-50): değişen gece güncellenir, eksik eklenir, fazla silinir.
+     * Var olan rezervasyonun gecelerini kaynağa fark ile uydurur (HATA-50): değişen gece güncellenir, eksik eklenir, fazla izi yazılarak silinir.
      * Değişmeyen geceye dokunulmaz (eskiden her turda hepsi silinip yeniden yazılıyordu).
      *
      * @param  list<array<string, mixed>>  $nights
@@ -2111,14 +2112,15 @@ class FidelioImporter
                 continue;
             }
             $changed = array_filter($night, fn ($v, $k) => ! property_exists($was, $k) || ! $same($was->{$k}, $v), ARRAY_FILTER_USE_BOTH);
+            if (array_key_exists('legacy_id', $changed) && $was->legacy_id !== null) {
+                NightRows::relinked($id, $this->propertyId, $was, $changed['legacy_id'] !== null ? (string) $changed['legacy_id'] : null);   // HATA-150
+            }
             if ($changed) {
                 DB::table('pms_reservation_nights')->where('id', $was->id)->update($changed + ['updated_at' => now()]);
             }
         }
         $gone = $old->filter(fn ($n, $date) => ! isset($seen[$date]))->pluck('id')->all();
-        if ($gone) {
-            DB::table('pms_reservation_nights')->whereIn('id', $gone)->delete();
-        }
+        NightRows::delete($id, $this->propertyId, array_map('intval', $gone));   // HATA-150: iz bırakarak
     }
 
     /**
