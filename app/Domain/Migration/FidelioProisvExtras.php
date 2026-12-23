@@ -89,7 +89,8 @@ class FidelioProisvExtras
                     }
                     // Gecenin var olan satırları bir kez okunur, eşleme PHP'de aynı anahtarla (veritabanı harf / aksan karşılaştırması karışmaz)
                     $have = [];
-                    foreach (DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->orderBy('id')
+                    // Yalnız aktarımın yazdığı satırlar: RS PMS'in kendi satırı (legacy_system boş) eşleşmeye girmez, ezilmez (inceleme Dev2)
+                    foreach (DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->where('legacy_system', FidelioImporter::SYSTEM)->orderBy('id')
                         ->get(['id', 'promotion_id', 'rule_code', 'rule_name', 'rule_type']) as $r) {
                         $have[self::lineKey((int) $r->promotion_id, (array) $r)] ??= (int) $r->id;
                     }

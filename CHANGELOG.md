@@ -51,6 +51,12 @@
   kalkan gece promosyonlarıyla, eşitlemenin değiştirdiği DETAIL_ID eskisiyle değişiklik kaydına yazılır. RS PMS'in kendi promosyon satırı
   yenilenir. Fidelio promosyon tutarı yeni toplamı etkilemez. Folyoya işlenmiş gece değişmez. EN + TR. Belge: docs/06, docs/22.
   Test: `NightRowsKeptTest`, `ParallelPeriodFixesTest`. (M.U)
+- **Fidelio gece promosyonu RS PMS'in kendi satırını ezmez (Dev2 incelemesi):** gecenin var olan satırları eşlenirken yalnız aktarımın
+  yazdığı satırlar (`legacy_system`) okunur; kodu RS PMS promosyonuna eşlenen kodsuz Fidelio satırı RS PMS satırının tutarını
+  değiştirmez, ayrı satır olarak yazılır. Belge: docs/06 §6.10. Test: `FidelioProisvExtrasTest`. (M.U)
+- **Gece sorgusu koruması (HATA-102) Fidelio tamamlama dosyalarını tanır:** `ActiveNightsGuardTest` izin listesine `FidelioProisvExtras`
+  ve `FidelioCompletion` gerekçesiyle eklendi (geceyi durumundan bağımsız legacy_id ile bağlar); satırlar gelistirme/gece-yerinde ile
+  aynı (birleşmede çakışmaz). (M.U)
 - **Fidelio'da artık olmayan gece promosyonu "artık yok" işaretlenir; en eski gün okumasında geçici hata yeniden denenir (Dev2
   incelemesi, koordinatör kararı):** tamamlama imlecinin yazdığı gece promosyonu satırı (`legacy_system`) gecenin okuması başarılıyken
   Fidelio'da artık yoksa (kural kalktı, kod ya da kodsuz kuralın adı / türü değişti, gecenin satırı kalmadı) silinmez, `removed_at` ile
