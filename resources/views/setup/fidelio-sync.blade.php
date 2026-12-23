@@ -184,6 +184,12 @@
                             @if ($p['next_at'] && ! $blocked)
                                 <div data-sync-next>{{ __('pms.fidelio_sync.next_batch', ['at' => $p['next_at']->format('H:i')]) }}</div>
                             @endif
+                            @if ($settings['lock_busy_entity'] === $entity && $settings['lock_busy_since'] && $c->status === 'active'
+                                && \Illuminate\Support\Carbon::parse($settings['lock_busy_since'])->lte(now()->subMinutes(\App\Domain\Migration\Sync\FidelioSyncService::LOCK_BUSY_NOTICE_MINUTES)))
+                                {{-- Sırası gelmiş parti kilidi dolu buluyor: hata değil, neden ve en geç ne zaman (ölen sürecin kilidi kendiliğinden düşer) --}}
+                                <div class="text-amber-800" data-sync-lock-busy="{{ $entity }}">{{ __('pms.fidelio_sync.lock_busy', ['since' => \Illuminate\Support\Carbon::parse($settings['lock_busy_since'])->format('H:i'),
+                                    'minutes' => intdiv(\App\Domain\Migration\Sync\FidelioSyncService::LOCK_SECONDS, 60)]) }}</div>
+                            @endif
                             <div class="text-muted">{{ __('pms.fidelio_sync.counts', ['processed' => $fmt($c->processed), 'created' => $fmt($c->created), 'updated' => $fmt($c->updated),
                                 'skipped' => $fmt($c->skipped), 'failed' => $fmt($c->failed)]) }} · {{ __('pms.fidelio_sync.batches', ['count' => $fmt($c->batches)]) }}</div>
                             <div class="text-muted">{{ __('pms.fidelio_sync.imported_'.$entity, ['count' => $fmt($imported[$entity])]) }}</div>

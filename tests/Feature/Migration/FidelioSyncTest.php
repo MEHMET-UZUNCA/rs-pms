@@ -1100,4 +1100,34 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertStringContainsString(e(__('pms.fidelio_sync.skipped', ['reason' => __('pms.fidelio_sync.skip_reasons.status', ['code' => 14]), 'count' => 1])), $html);
         $this->assertStringContainsString(e(__('pms.fidelio_sync.missing', ['kind' => __('pms.migration.missing.kinds.vip_levels'), 'codes' => '16'])), $html);
     }
+
+    /**
+     * Geçiş provası bulgusu: güncelleme sırasında parti süreci ölünce (sunucu yeniden başladı) kilit bir süre tutulu kalır. Kart
+     * *Sürdür*'den sonra "Çalışıyor · sonraki parti 03:22" deyip dakikalarca hiçbir şey yapmıyordu (takılmış gibi). Zamanlayıcı kilidi
+     * dolu bulunca kart "sırada, kilit başka işte, en geç … dk'da düşer" der; parti çalışınca satır kalkar.
+     */
+    public function test_card_says_when_a_due_batch_waits_for_a_busy_lock(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        MigrationSettings::for($this->property)->update(['mode' => 'sync'], null);
+        $this->sync->master($this->property, 'auto_on');
+        $this->activate('profiles');
+        $dead = Cache::lock(FidelioSyncService::lockKey($this->property), FidelioSyncService::STALE_MINUTES * 60);
+        $this->assertTrue($dead->get());   // ölen sürecin kilidi
+        Artisan::call('pms:fidelio-sync');
+        $this->assertSame(0, (int) $this->cursor('profiles')->processed);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-sync-lock-busy', false);   // tek dakika: gürültü yok
+        $this->travel(4)->minutes();
+        Artisan::call('pms:fidelio-sync');
+        $since = now()->subMinutes(4)->format('H:i');
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-lock-busy="profiles"', false)
+            ->assertSee(__('pms.fidelio_sync.lock_busy', ['since' => $since, 'minutes' => intdiv(FidelioSyncService::LOCK_SECONDS, 60)]));
+
+        $dead->forceRelease();
+        $this->travel(1)->minutes();
+        Artisan::call('pms:fidelio-sync');
+        $this->assertGreaterThan(0, (int) $this->cursor('profiles')->processed);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-sync-lock-busy', false);
+    }
 }

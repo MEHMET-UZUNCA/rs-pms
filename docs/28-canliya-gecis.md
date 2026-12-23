@@ -459,7 +459,7 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 | 1.1 | **Profiller → Duraklat** | Kart *Duraklatıldı*; "Son parti" satırı *Tamam* (süren parti biter, yarıda kesilmez) | Kart *Çalışıyor*da kalıyorsa son partinin bitmesi beklenir (en çok 15 dk, kesin sınır); 30 dk sonra yarıda kalmış sayılır |
 | 1.2 | `bash scripts/guncelle.sh` | Yedek, bakım kipi, göçler (folyo arşivi tabloları, gece kimliği dizini çevrimiçi), derleme, köprü | Betik hata verirse veritabanı değişmez, site açılır; çıktı geliştiriciye. Bakım kipinde zamanlayıcı yeni parti başlatmaz |
 | 1.3 | Bağlantı → *Bağlantıyı dene* | Yeşil, köprü "kaynakla aynı" | Kırmızı: §6.6 bilinen hatalar |
-| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* yerine "Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir" yazar | *Hazırlanıyor* duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
+| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* yerine "Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir" yazar | *Hazırlanıyor* duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye. Kartta "Sırada (… beri): aktarım kilidi başka bir işte" yazıyorsa hata değildir: güncelleme sırasında ölen partinin kilidi en geç 20 dk'da düşer, parti kendiliğinden başlar (Son partiler'de "yarım kaldı" satırı; kayıt kaybı yok) |
 
 ### Adım 2 — Profillerin bitmesi
 
@@ -583,3 +583,5 @@ gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** 
    145" diyordu.~~ Düzeltildi: kart kaç kaydın sonradan geldiğini ve ne zaman işleneceğini yazar (paralel dönem paragrafı).
 7. ~~Rezervasyonlar kartı yalnız eksik VIP / kanal kodu varken de kırmızı "bu kodlu rezervasyonlar aktarılmaz" diyordu.~~ Düzeltildi:
    durdurmayan türler ayrı bilgi satırında.
+8. ~~Güncelleme sırasında parti süreci ölünce (sunucu yeniden başladı) *Sürdür*'den sonra kart "Çalışıyor · sonraki parti …" deyip kilit
+   düşene dek (en çok 20 dk) hiçbir şey yapmıyordu, nedeni yazmıyordu.~~ Düzeltildi: 3 dk'dan uzun bekleyen kartta "Sırada" satırı (adım 1.4).

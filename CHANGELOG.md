@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: kilit dolu bekleyen kart "sırada" der:** geçiş provasında güncelleme sırasında parti süreci ölünce (sunucu yeniden
+  başladı) kilit bir süre tutulu kaldı; *Sürdür*'den sonra kart "Çalışıyor · sonraki parti 03:22" deyip hiçbir şey yapmıyordu, takılmış
+  gibiydi. Zamanlayıcı sırası gelmiş partinin kilidini 3 dk'dan uzun dolu bulursa kart "Sırada (… beri): aktarım kilidi başka bir işte …
+  en geç 20 dakikada kendiliğinden düşer, hata değil" yazar; parti çalışınca satır kalkar. docs/28. Test: `FidelioSyncTest`. (M.U)
 - **Fidelio aktarımı: son parti ayrıntısında kod türü ve atlama nedeni sözcükle:** kart iç anahtarları gösteriyordu ("missing vip_levels:
   16", "skipped no_show: 2", "status_6", "changed_in_rs_pms"). Artık "eksik VIP: 16", "atlanan gelmedi (no-show): 2", "çıkmış (yalnız ham
   kayıt)", "RS PMS'te elle değişmiş"; bilinmeyen Fidelio durumu numarasıyla. Geçiş provasında (docs/28) bulundu. Test: `FidelioSyncTest`. (M.U)
