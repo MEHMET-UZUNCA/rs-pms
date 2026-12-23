@@ -318,6 +318,11 @@ class ReportTest extends DomainTestCase
         $this->assertStringContainsString('night audit', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.global.title'));
         $this->assertStringContainsString('parola', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.users.title'));
         $this->assertStringContainsString('source', \App\Support\SetupMenu::searchText('pms.setup.reservation', 'pms.codes.title'));
+        $this->assertStringContainsString('user rights', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.roles.title'));
+        $this->assertStringContainsString('neden kodu', \App\Support\SetupMenu::searchText('pms.setup.reservation', 'pms.codes.title'));
+        foreach (['bekleme', 'waitlist'] as $w) {
+            $this->assertStringContainsString($w, \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.global.title'));
+        }
         $tree = $this->actingAs($this->user)->get('/reports')->assertOk();
         preg_match('/data-search="(P4001 [^"]*)"/', $tree->getContent(), $m);
         $this->assertStringContainsString(e(__('pms.reports.r.in_house', [], 'tr')), $m[1] ?? '');

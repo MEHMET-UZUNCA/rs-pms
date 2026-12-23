@@ -53,7 +53,7 @@
                             <td>{{ __('pms.hk.fo_status.'.$r->fo_status) }}</td>
                             <td><span class="px-1.5 rounded text-[12px] {{ $hkClass[$r->hk_status] ?? '' }}" data-hk="{{ $r->hk_status }}">{{ $codeOf[$r->hk_status]->code ?? '' }} · {{ __('pms.hk.hk_status.'.$r->hk_status) }}</span></td>
                             <td>@if ($r->service_flag)<x-route-link :href="route('rooms.history', ['room' => $r->number]).'#service-flags'" class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</x-route-link> @endif
-                                @if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ $codes->firstWhere('code', $r->hk_flag)?->name }}</span>@endif</td>
+                                @if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ ($fc = $codes->firstWhere('code', $r->hk_flag)) ? \App\Domain\Housekeeping\Support\HkCodeName::label($fc) : '' }}</span>@endif</td>
                             <td>
                                 @if ($r->outage)
                                     <span class="text-danger font-semibold">{{ strtoupper($r->outage->type) }}</span>
@@ -89,7 +89,7 @@
                 <div class="text-[12px] text-muted mt-2">{{ __('pms.hkscreen.set_flag') }}</div>
                 <div class="grid grid-cols-2 gap-1">
                     @foreach ($codes->where('kind', 'flag') as $c)
-                        <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn !px-2" title="{{ $c->name }}">{{ $c->code }}</button>
+                        <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn !px-2" title="{{ \App\Domain\Housekeeping\Support\HkCodeName::label($c) }}" data-flag-button="{{ $c->code }}">{{ $c->code }}</button>
                     @endforeach
                     <button name="code" value="CLEAR" formaction="{{ route('housekeeping.status') }}" class="btn !px-2" data-clear-flag>{{ __('pms.hkscreen.clear_flag') }}</button>
                 </div>

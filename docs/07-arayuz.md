@@ -376,7 +376,8 @@ SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, �
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
 Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. Durum düğmeleri kod +
 arayüz dilinde ad: Türkçede "CL · Temiz", "TU · Toparlanacak" (kurulumdaki İngilizce Fidelio adı çevrilir; otel adı Ayarlar → Kod
-tablolarından değiştirdiyse o ad kalır; İngilizcede Fidelio adı). İşaret silme düğmesi "İşareti kaldır" / "Remove flag". OOO/OOS: tarih
+tablolarından değiştirdiyse o ad kalır; İngilizcede Fidelio adı). İşaretler de aynı kuralla: NL "Bagaj yok", SO "Odada kalmadı",
+NS "Servis istemiyor", DBL "Çift kilit", DND "Rahatsız etmeyin" (satırda ve işaret düğmesinin ipucunda). İşaret silme düğmesi "İşareti kaldır" / "Remove flag". OOO/OOS: tarih
 aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. Girişte "Sonraki durum" (Suite8 Return Status:
 Dirty / Clean / Inspected / Pick Up; Varsayılan (Suite8): Dirty) seçilir; elle kaldırınca da süresi bitince de oda bu duruma geçer — süresi
 biten kayıt gece kapanışında iş günü ilerlerken kapanır (kaldıran boş = sistem, HATA-104).
@@ -419,7 +420,7 @@ Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve od
 Üst menüdeki *Ayarlar* gruplu açılır: Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem. Soldaki ayar ağacıyla aynı liste
 (`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında ve ekranın eş
 sözcüklerinde arar (`pms.setup_kw`, ekran etiketinin dil anahtarı nokta yerine `_`: "rate code" / "fiyat kodu" → Fiyat kodları, "permission"
-/ "yetki" → Roller, "night audit" / "gece kapanışı" → Genel ayarlar, "source" / "kaynak kodu" → Kod tabloları, "parola" / "password" →
+/ "yetki" / "user rights" → Roller, "neden kodu" → Kod tabloları, "bekleme" / "waitlist" → Genel ayarlar, "night audit" / "gece kapanışı" → Genel ayarlar, "source" / "kaynak kodu" → Kod tabloları, "parola" / "password" →
 Kullanıcılar …). Türkçe ek farkı tolere edilir: sözcük ya da eki (-ı/-i/-u/-sı/-lar/-ları …) atılmış kökü geçmeli ("fiyat kodu" →
 "Fiyat kodları"). Yeni ekrana eş sözcük `setup_kw`'ye iki dilde eklenir. Enter ilk sonucu açar, aşağı ok sonuçlara iner, Esc kapatır.
 Rapor ekranının ağaç araması da aynı kuralla iki dilde ad ve numarada arar.

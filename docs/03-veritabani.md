@@ -475,7 +475,7 @@ Türetilmiş fiyat kodunda tablo boşsa üst koddan hesaplanır.
 ```
 id, property_id, band TINYINT (1-3), age_from TINYINT, age_to TINYINT, name     UQ(property_id, band)
 ```
-**Çocuk dağılımı** (`ChildCategories`, `Reservation::childBands()`): CA1–CA3 bu tablodan, Other CA (`child_other`) hiçbir kategoriye girmeyen çocuk.
+**Çocuk dağılımı** (`ChildCategories`, `Reservation::childBands()`): CA1–CA3 bu tablodan, Other CA (`child_other`; Türkçe arayüzde "Diğer çocuk") hiçbir kategoriye girmeyen çocuk.
 Fidelio aktarımı da aynı kuralla yazar: `CHILDREN` kategorilerin toplamından büyükse fark Other CA'dır, toplam kategorilerin toplamıdır.
 `children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
 - Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.

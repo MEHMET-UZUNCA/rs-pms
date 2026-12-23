@@ -168,7 +168,7 @@ return [
 
     'hk' => [
         'fo_status' => ['vacant' => 'Boş', 'occupied' => 'Dolu'],
-        'hk_status' => ['clean' => 'Temiz', 'dirty' => 'Kirli', 'inspected' => 'Kontrol edildi', 'pickup' => 'Toparlanacak'],
+        'flag_names' => ['DND' => 'Rahatsız etmeyin', 'NL' => 'Bagaj yok', 'SO' => 'Odada kalmadı', 'NS' => 'Servis istemiyor', 'DBL' => 'Çift kilit'], 'hk_status' => ['clean' => 'Temiz', 'dirty' => 'Kirli', 'inspected' => 'Kontrol edildi', 'pickup' => 'Toparlanacak'],
         'service_status' => ['in_service' => 'Hizmette', 'out_of_order' => 'Arızalı (OOO)', 'out_of_service' => 'Hizmet dışı (OOS)'],
         'short' => ['vacant_clean' => 'VC', 'vacant_dirty' => 'VD', 'occupied_clean' => 'OC', 'occupied_dirty' => 'OD', 'out_of_order' => 'OOO', 'out_of_service' => 'OOS'],
         'discrepancy' => ['skip' => 'Skip', 'sleep' => 'Sleep', 'person' => 'Kişi sayısı'],
@@ -597,9 +597,9 @@ return [
         'queued' => 'Kuyrukta', 'overdue' => 'Gecikmiş',
     ],
     'child' => [
-        'other' => 'Other CA', 'other_hint' => 'Hiçbir yaş kategorisine girmeyen çocuk. Kişi sayısına girer; fiyat kodunda tutarı yoktur.', 'other_free' => 'ücretsiz',
+        'other' => 'Diğer çocuk', 'other_hint' => 'Fidelio Other CA: hiçbir yaş kategorisine girmeyen çocuk. Kişi sayısına girer; fiyat kodunda tutarı yoktur.', 'other_free' => 'ücretsiz',
         'suggest' => 'Misafirlerin geliş günündeki yaşına göre (doğum tarihi, yoksa girilen yaş): :list', 'apply' => 'Uygula', 'err_total' => 'Bir rezervasyonda en çok :max çocuk olabilir.',
-        'note' => 'Other CA için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
+        'note' => 'Diğer çocuk (Other CA) için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
     ],
     'block' => [
         'attach_title' => 'Blok', 'attach' => 'Bloğa bağla', 'detach' => 'Bloktan çıkar', 'attach_to' => 'Bağlanacak blok', 'choice_left' => 'kalan :n',
@@ -2277,5 +2277,5 @@ Kaya, Ayşe
         'past' => 'geliş tarihi geçti', 'hint' => 'Öncelik 1 en öndedir. Bekleme listesi envanter düşmez; kesinleştirirken müsaitlik denetlenir.',
         'err_status' => 'Rezervasyon artık bekleme listesinde değil.'],
     // Ayarlar menüsü araması: ekran başına eş sözcükler (SetupMenu::searchText; anahtar = ekran etiketinin dil anahtarı, nokta yerine _)
-    'setup_kw' => ['menu_api_clients' => 'web api anahtarı api anahtarı token web sitesi knx', 'rates_title' => 'fiyat kodu tarife fiyat', 'setup_room_types' => 'oda tipi oda kategorisi', 'rooms_setup_title' => 'oda numarası oda tanımı', 'roles_title' => 'yetki izin rol yetki grubu', 'users_title' => 'kullanıcı parola şifre personel giriş', 'codes_title' => 'segment pazar segmenti kaynak kodu kanal rezervasyon tipi sebep kodu vip özel istek', 'global_title' => 'gece kapanışı genel ayar kat hizmetleri fatura', 'tasks_title' => 'zamanlanmış görev rapor gönderimi e-posta', 'menu_department_codes' => 'departman kodu gelir kodu ödeme kodu', 'exchange_title' => 'döviz kuru kur para birimi', 'menu_taxes' => 'vergi kdv konaklama vergisi', 'setup_packages' => 'paket pansiyon kahvaltı', 'setup_payment_types' => 'ödeme tipi kredi kartı nakit', 'setup_seasons' => 'sezon dönem', 'options_title' => 'rezervasyon seçenekleri onay no', 'menu_audit_log' => 'değişiklik kaydı denetim', 'menu_policies' => 'iptal politikası depozito politikası', 'setup_rate_categories' => 'fiyat kategorisi', 'menu_commission_codes' => 'komisyon acenta komisyonu', 'fidelio_sync_title' => 'fidelio aktarım eşitleme', 'menu_migration_center' => 'geçiş eski pms'],
+    'setup_kw' => ['menu_api_clients' => 'web api anahtarı api anahtarı token web sitesi knx', 'rates_title' => 'fiyat kodu tarife fiyat', 'setup_room_types' => 'oda tipi oda kategorisi', 'rooms_setup_title' => 'oda numarası oda tanımı', 'roles_title' => 'yetki izin rol yetki grubu kullanıcı yetkileri yetkiler', 'users_title' => 'kullanıcı parola şifre personel giriş', 'codes_title' => 'segment pazar segmenti kaynak kodu kanal rezervasyon tipi sebep kodu vip özel istek neden kodu iptal nedeni', 'global_title' => 'gece kapanışı genel ayar kat hizmetleri fatura bekleme listesi bekleme', 'tasks_title' => 'zamanlanmış görev rapor gönderimi e-posta', 'menu_department_codes' => 'departman kodu gelir kodu ödeme kodu', 'exchange_title' => 'döviz kuru kur para birimi', 'menu_taxes' => 'vergi kdv konaklama vergisi', 'setup_packages' => 'paket pansiyon kahvaltı', 'setup_payment_types' => 'ödeme tipi kredi kartı nakit', 'setup_seasons' => 'sezon dönem', 'options_title' => 'rezervasyon seçenekleri onay no', 'menu_audit_log' => 'değişiklik kaydı denetim', 'menu_policies' => 'iptal politikası depozito politikası', 'setup_rate_categories' => 'fiyat kategorisi', 'menu_commission_codes' => 'komisyon acenta komisyonu', 'fidelio_sync_title' => 'fidelio aktarım eşitleme', 'menu_migration_center' => 'geçiş eski pms'],
 ];

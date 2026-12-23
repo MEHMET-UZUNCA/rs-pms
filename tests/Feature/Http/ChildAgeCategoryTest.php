@@ -190,6 +190,10 @@ class ChildAgeCategoryTest extends ReservationFixtureTestCase
         $q = '?arrival=05.12.2026&nights=2&adults=2&rate='.$this->rate;
         $this->get('/quick-reservation'.$q.'&child_band_2=1&child_other=1')->assertOk()->assertSee('2.600,00')->assertSee('child_band_2=1', false)->assertSee('child_other=1', false);
         $this->get('/quick-reservation'.$q.'&children=1')->assertOk()->assertSee('2.000,00');
+        // TR arayüzde Other CA sütunu Türkçe (Fidelio adı ipucunda)
+        auth()->user()->forceFill(['locale' => 'tr'])->save();
+        $this->get('/quick-reservation'.$q)->assertOk()->assertSee('<span class="field-label">Diğer çocuk</span>', false)->assertSee('Fidelio Other CA', false);
+        auth()->user()->forceFill(['locale' => 'en'])->save();
         $this->get(route('reservations.rate-query').$q.'&child_band_3=1')->assertOk()->assertSee('3.000,00')->assertSee('child_band_3=1', false);
         // Kişi sınırı toplam çocukla (Other CA dahil)
         $this->get('/quick-reservation'.$q.'&child_band_2=1&child_other=3')->assertOk()->assertSee(__('pms.quickres.too_many'));

@@ -52,10 +52,15 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertStringContainsString('data-status-button="TU">TU · Toparlanacak</button>', $tr);
         $this->assertStringContainsString('data-status-button="DI">DI · Kirli oda (otel)</button>', $tr, 'otelin adı kalır');
         $this->assertStringContainsString('data-clear-flag>İşareti kaldır</button>', $tr);
+        $this->assertStringContainsString('title="Bagaj yok" data-flag-button="NL"', $tr, 'işaret adı da Türkçe');
+        $this->assertStringContainsString('title="Çift kilit" data-flag-button="DBL"', $tr);
+        DB::table('pms_hk_status_codes')->where('property_id', $this->property)->where('code', 'SO')->update(['name' => 'Dışarıda (otel)']);
+        $this->assertStringContainsString('title="Dışarıda (otel)" data-flag-button="SO"', $this->actingAs($this->user)->get('/housekeeping')->getContent(), 'otelin adı kalır');
         $this->user->forceFill(['locale' => 'en'])->save();
         $en = $this->actingAs($this->user)->get('/housekeeping')->assertOk()->getContent();
         $this->assertStringContainsString('data-status-button="TU">TU · Touch Up</button>', $en, 'İngilizcede Fidelio adı');
         $this->assertStringContainsString('data-clear-flag>Remove flag</button>', $en);
+        $this->assertStringContainsString('title="No Luggage" data-flag-button="NL"', $en);
     }
 
     /** Suite8 4415 HSK Rooms per Search: ekrandaki arama (süzgeç, kat) aynı satırlarla, numarası ve parametre satırıyla yazdırılır. */

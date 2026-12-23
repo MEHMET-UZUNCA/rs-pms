@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Ayarlar araması yeni eş sözcüklerle buluyor: "user rights" → Roller, "neden kodu" → Kod tabloları, "bekleme" / "waitlist" → Genel ayarlar. Türkçe arayüzde kat hizmetleri işaret adları (Bagaj yok, Odada kalmadı, Servis istemiyor, Çift kilit, Rahatsız etmeyin) durum düğmeleriyle aynı kuralla Türkçe (otelin adı korunur); Hızlı Rezervasyon ve kartta "Other CA" sütunu "Diğer çocuk" (docs/07, docs/03). (M.U)
 - Misafir istekleri / trace: onay no ile kapanmış (iptal, no-show, çıkış yapmış) rezervasyona ve iş gününden önceki tarihe yeni kayıt anlaşılır iletiyle reddediliyor; var olan kayıtlar ve Fidelio'dan gelenler etkilenmiyor (docs/07). (M.U)
 - P4329 fiyat farkı ayrıntılı: genel ve ara toplamda kod fiyatı, fiyat ve fark yalnız kod fiyatı olan gecelerden toplanıyor (Fiyat − Kod fiyatı = Fark); kod fiyatı olmayan geceler için altta "Kod fiyatı olmayan n gece toplama girmedi" notu (docs/10 RT5). (M.U)
 - HATA-158: Navigatörde odasız girişin oda penceresi, bugün çıkacak ama misafiri hâlâ içeride olan odayı artık boş gibi başa koymuyor; oda en sonda "Dolu · çıkış bekleniyor" diye pasif. Kartın oda listesi değişmedi (docs/07). (M.U)
