@@ -9,9 +9,12 @@ use App\Domain\Housekeeping\Services\RoomDiscrepancyService;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\NightAudit\Services\LedgerBalanceService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\QueueService;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ShareRoom;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -820,6 +823,37 @@ class ReportBuilder
             $rows->map(fn ($r) => ['date' => substr((string) $r->stay_date, 0, 10), 'room' => $r->room, 'guest' => $r->guest, 'confirmation' => $r->confirmation_number, 'rate_code' => $r->rate_code,
                 'rate' => round((float) $r->amount, 2), 'currency' => $r->currency_code, 'reason' => $r->reason, 'status' => __('pms.res.statuses.'.$r->status)]),
             ['date' => __('pms.reports.total'), 'guest' => $rows->count()]);
+    }
+
+    /**
+     * P4329 Rate Discrepancy Detailed: elle fiyatlı geceler rezervasyon rezervasyon (grup başlığı oda · misafir · onay no), gece gece fiyat
+     * kodunun o gece verdiği fiyat (RateCalculator: fiyat oda tipi, kişi, çocuk kategorileri) ile yazılan fiyat ve farkı; rezervasyon başına
+     * ara toplam (aynı para biriminde). Fiyat kodu o gece fiyat vermiyorsa kod fiyatı ve fark boş.
+     */
+    private function rateDiscrepancyDetailed(): array
+    {
+        $rows = $this->nights()->where('n.is_overridden', true)->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'n.override_reason_code_id')
+            ->orderBy('rm.number')->orderBy('p.display_name')->orderBy('r.id')->orderBy('n.stay_date')
+            ->get(array_merge(['r.id', 'n.stay_date', 'rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'n.rate_code_id', 'rc.code as rate_code',
+                'n.charge_room_type_id', 'n.adults', 'n.amount', 'n.currency_code', 'n.override_source', 'rs.name as reason'], array_map(fn ($c) => 'n.'.$c, ChildCategories::FIELDS)));
+        $codes = RateCode::query()->whereIn('id', $rows->pluck('rate_code_id')->unique())->get()->keyBy('id');
+        $calc = app(RateCalculator::class);
+        $data = $rows->map(function ($r) use ($codes, $calc) {
+            $bands = array_map(fn ($c) => (int) $r->{$c}, ChildCategories::FIELDS);
+            $quote = $calc->quote($codes[$r->rate_code_id], (int) $r->charge_room_type_id, CarbonImmutable::parse($r->stay_date), (int) $r->adults, $bands);
+            $code = $quote->amount !== null ? round((float) $quote->amount, 2) : null;
+            $amount = round((float) $r->amount, 2);
+
+            return ['reservation' => trim(($r->room ? $r->room.' · ' : '').$r->guest.' · '.$r->confirmation_number), 'date' => substr((string) $r->stay_date, 0, 10),
+                'rate_code' => $r->rate_code, 'rate_code_amount' => $code, 'rate' => $amount, 'difference' => $code !== null ? round($amount - $code, 2) : null,
+                'currency' => $r->currency_code, 'source' => $r->override_source ? __('pms.reports.override_sources.'.$r->override_source) : '', 'reason' => $r->reason];
+        });
+
+        return $this->result([['reservation', 'text'], ['date', 'date'], ['rate_code', 'text'], ['rate_code_amount', 'money'], ['rate', 'money'], ['difference', 'money'],
+            ['currency', 'text'], ['source', 'text'], ['reason', 'text']],
+            $data, ['date' => __('pms.reports.total'), 'rate_code' => $data->count()],
+            ['by' => 'reservation', 'sum' => ['rate_code_amount', 'rate', 'difference']]);
     }
 
     // ------------------------------------------------------------ Ek raporlar (docs/10 OC2, FI3, RT2, RT3, RT6–RT9)

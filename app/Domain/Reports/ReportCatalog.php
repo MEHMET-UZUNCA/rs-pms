@@ -54,6 +54,7 @@ class ReportCatalog
         'by_rate_code' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'byRateCode'],
         'segment_statistics' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'segmentStatistics', 'landscape' => true],   // Suite8 Statistics by Market / Source
         'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancy', 'landscape' => true],
+        'rate_discrepancy_detailed' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancyDetailed', 'landscape' => true],   // P4329
     ];
 
     /**
@@ -67,7 +68,7 @@ class ReportCatalog
     public const FIDELIO = [
         'arrivals' => ['P4002'], 'in_house' => ['P4001'], 'cancellations' => ['C4506'], 'nationality' => ['P4707'], 'free_rooms' => ['C4401'],
         'manager' => ['C8900', 'P4706'], 'department_totals' => ['C4700'], 'daily_revenue' => ['P4520'], 'cashier' => ['C4504'],
-        'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'],
+        'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'], 'rate_discrepancy_detailed' => ['P4329'],
         'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
         'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'],
     ];
