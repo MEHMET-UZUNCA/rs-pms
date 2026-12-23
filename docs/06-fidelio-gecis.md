@@ -940,7 +940,8 @@ kolonların yarısı boş) 272 + 155 bayt. **1 milyon satır tahmini:** `pms_leg
 **Görüntü:** profil kartındaki *Konaklama geçmişi*nde arşivde hareketi ya da gece geliri olan Fidelio konaklamasının yanında *Folyo hareketleri*
 bağlantısı durur (`profiles.fidelio-stay-folio`; satır o profilin listesinde olmalı). RS PMS'e alınmış Fidelio rezervasyonunda aynı liste
 rezervasyon kartı → *Fidelio kaydı* ekranının başlığındaki *Folyo hareketleri* bağlantısıyla açılır (`reservations.fidelio-folio`; çok odalı
-rezervasyonun her odasında ana `RESERVATION_ID`'ninki; arşivde satırı yoksa bağlantı yok). Yetki rota başınadır: profil yolunda
+rezervasyonun her odasında ana `RESERVATION_ID`'ninki; arşivde satırı yoksa bağlantı yok). Fidelio kaydı ekranı düzenleme yetkisi istediği için
+bağlantı Rezervasyon Navigatörü'nün alt özetinde (*Folyolar* satırı) de durur; yalnız `cashiering.billing` olana görünür. Yetki rota başınadır: profil yolunda
 `profiles.view` + `cashiering.billing`, rezervasyon yolunda `reservations.view` + `cashiering.billing` (birinin görme yetkisi ötekinin yolunu
 açmaz); düzenleme yetkisi gerekmez, biri eksikse 403. Misafiri anonim kayıtta 404. Sayfa
 salt okunurdur: pencere, iş günü, giriş anı, departman kodu ve açıklaması, adet (ondalığı varsa görünür), tutar (otel para birimi), döviz tutarı, oda, kasiyer, not

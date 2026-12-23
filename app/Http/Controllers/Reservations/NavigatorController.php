@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Migration\LegacyFolio;
+use App\Domain\Migration\LegacyRawRecordView;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
 use App\Support\Like;
 use App\Domain\Core\Models\Property;
@@ -131,8 +133,13 @@ class NavigatorController extends Controller
         $history = DB::table('pms_reservations')->where('profile_id', $reservation->profile_id)->where('id', '<>', $reservation->id)
             ->where('status', 'checked_out')->count();
 
+        // Fidelio folyo arşivine bağlantı: görme + folyo yetkisi yeter; Fidelio kaydı ekranı düzenleme ister (QA aw)
+        $fidelioFolio = auth()->user()?->can('permission', 'cashiering.billing')
+            && $reservation->legacy_system === LegacyRawRecordView::SYSTEM && $reservation->legacy_id !== null && $reservation->profile?->anonymized_at === null
+            && LegacyFolio::has((int) $reservation->property_id, LegacyRawRecordView::baseId($reservation));
+
         return view('reservations._summary', ['r' => $reservation, 'profiles' => $profiles, 'history' => $history,
-            'statusLabel' => __('pms.res.statuses.'.$reservation->status)]);
+            'statusLabel' => __('pms.res.statuses.'.$reservation->status), 'fidelioFolio' => $fidelioFolio]);
     }
 
     public function folioSummary(Folio $folio): View

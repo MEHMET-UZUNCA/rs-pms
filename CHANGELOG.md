@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Rezervasyon Navigatörü'nün alt özetinde (*Folyolar* satırı) Fidelio rezervasyonunun *Folyo hareketleri* bağlantısı var (QA aw). Görme + folyo yetkisi olan (ör. muhasebe) rezervasyonun folyo arşivi sayfasını artık açabildiği bir ekrandan buluyor; *Fidelio kaydı* ekranı düzenleme yetkisi istiyor. Folyo yetkisi yoksa, arşivde satır yoksa ya da misafir anonimse bağlantı görünmüyor.
 - Fidelio aktarımı → *İstekler* listesinde folyo arşivi ve tamamlama satırı artık "Okunan: 0" göstermiyor; o çalıştırmada okunan satırı ve aşamayı yazıyor (QA au). `pms:fidelio-folio`, arşiv aktarım partisine ya da başka isteğe okumadan yol verdiğinde önceki turun sayısını basmıyor: "0 satır" ve "yol verdi" diyor (QA av).
 - Fidelio aktarımı → Rezervasyonlar kartındaki sıra notu artık ne yapılacağını söylüyor (HATA-155): rezervasyon, profil turu bir kez sonuna dek bitince açılır; sonradan *En yeniden başla* kapatmaz. Bu sürümden önce bitip en yeniden başlatılmış profil turu kanıtsız açılmaz (yarım aktarılmış otelde sırayı yanlışlıkla açmamak için); profil turunu sonuna dek bitirmek yeter. Kod değişmedi; docs/28 §28.8 ve yarım profille yükseltme testi eklendi.
 - Canlıya geçiş yönergesi (docs/28 §28.8) geçiş gecesine adım 7.5 eklendi: iş günü eşitlendikten sonra Müsaitlik ekranında paralel dönem aralığı için 31 günlük parçalarla *Yeniden hesapla*. Paralel dönemde geride kalan günlerde çıkmış misafirin kalınan gecesi böylece satışa girer (HATA-153). Fidelio'dan yazılan geçmiş günlerin oda sayısı korunur.
