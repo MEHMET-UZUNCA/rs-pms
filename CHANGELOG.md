@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Belge: gece promosyonunda bilinen istisna (koordinatör):** RS PMS'in promosyonsuz yeniden fiyatladığı gecede Fidelio indirimi
+  sayılmaya devam eder; otelin cevabı (Fidelio gece fiyatı indirimli mi) gelince ele alınacak. Belge: docs/06 §6.10. (M.U)
 - **SORU-43 — "Fidelio kaydı" ekranında gece promosyonları ve sanal numaralar; kimliksiz satırlar Veri farkı'ndan açılır:**
   rezervasyonun (`/reservations/{id}/fidelio`) ve profil kartındaki geçmiş konaklamanın (`/profiles/{id}/fidelio/stays/{no}`) Fidelio
   kaydına iki bölüm eklendi (listenin sonunda). *Gece promosyonları*: rezervasyonun gecelerinin `PRO_ISV_PROMOTIONS` ham satırları, gece
