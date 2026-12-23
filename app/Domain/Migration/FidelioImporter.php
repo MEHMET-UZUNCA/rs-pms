@@ -2249,15 +2249,6 @@ class FidelioImporter
     }
 
     /**
-     * Yalnız RS PMS'te olan gece: başlığın fiyat koduna göre RS PMS fiyatı (fiyat motoru). Fiyat kodunun o güne fiyatı yoksa (Geçiş
-     * Merkezi'nden açılmış fiyatsız kod) son Fidelio gecesinin tutarı "eski PMS fiyatı" olarak.
-     *
-     * @param  array<string, mixed>  $header
-     * @param  array<string, mixed>  $night  gecenin güncel alanları
-     * @param  array<string, mixed>|null  $lastFidelio
-     * @return array<string, mixed>
-     */
-    /**
      * Gecenin yazılmayan döviz alanları: para birimi değiştiyse kur ve bütün döviz tutarları, değişmediyse yalnız TL karşılığı değişenlerin
      * döviz tutarı boşalır (ReservationService::staleForeign ile aynı kural); eski kur / döviz tutarı gecede kalmaz.
      *
@@ -2275,6 +2266,15 @@ class FidelioImporter
         return array_fill_keys(array_keys($stale), null) + ($currency && ! array_key_exists('exchange_rate', $set) ? ['exchange_rate' => null] : []);
     }
 
+    /**
+     * Yalnız RS PMS'te olan gece: başlığın fiyat koduna göre RS PMS fiyatı (fiyat motoru). Fiyat kodunun o güne fiyatı yoksa (Geçiş
+     * Merkezi'nden açılmış fiyatsız kod) son Fidelio gecesinin tutarı "eski PMS fiyatı" olarak.
+     *
+     * @param  array<string, mixed>  $header
+     * @param  array<string, mixed>  $night  gecenin güncel alanları
+     * @param  array<string, mixed>|null  $lastFidelio
+     * @return array<string, mixed>
+     */
     private function rsNightPrice(?RateCode $rateCode, array $header, array $night, string $date, ?array $lastFidelio): array
     {
         $chargeType = (int) ($header['charge_room_type_id'] ?? $header['room_type_id']);

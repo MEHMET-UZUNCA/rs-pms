@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **HATA-154 ek (düzen):** `FidelioImporter::rsNightPrice` açıklaması yeniden metodun üstünde (inceleme notu). (M.U)
 - **HATA-154 ek:** tarihi elle değişmiş Fidelio rezervasyonunda yalnız RS PMS'te olan geçmiş (iş gününden önceki) gece artık hiç değişmez
   (yeniden fiyatlanmaz, oda tipi / kişi kalır); Fidelio'da karşılığı olan geçmiş gece Fidelio'ya uyar. Yeniden fiyatlanan gecede para birimi
   değişirse eski kur ve döviz tutarları boşalır. Belge: docs/18 §3. Test: `ManualDatesNightsTest`. (M.U)
