@@ -1088,7 +1088,7 @@ Kaya, Ayşe
             'nationality' => 'Uyruğa göre içerideki misafirler', 'free_rooms' => 'Boş odalar', 'room_status' => 'Kat kat oda durumu', 'out_of_order' => 'Arızalı / hizmet dışı odalar',
             'forecast' => 'Doluluk tahmini', 'manager' => 'Yönetim raporu', 'department_totals' => 'Departman kodu toplamları', 'daily_revenue' => 'Günlük gelir',
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
-            'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
+            'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)', 'rate_discrepancy_detailed' => 'Fiyat farkı ayrıntılı (gece gece)', 'commission' => 'Basit komisyon (acentalar)',
             'discrepant_rooms' => 'Uyuşmazlıklar (Discrepant Rooms)',   // Parti 7
             'room_rate_check' => 'Oda ve fiyat kontrolü (Room & Rate Check)',   // A3
             'pending_movements' => 'Kalan geliş / çıkış',   // A2
@@ -1100,7 +1100,7 @@ Kaya, Ayşe
             'deposit_ledger' => 'Depozito defteri (Deposit Ledger)',
             'invoice_journal' => 'Fatura listesi (Invoice Journal)',
         ],
-        'col' => ['reservation' => 'Rezervasyon', 'rate_code_amount' => 'Fiyat kodu fiyatı', 'difference' => 'Fark', 'account_type' => 'Hesap türü', 'day_budget' => 'Gün bütçe', 'mtd_budget' => 'Ay bütçe', 'ytd_budget' => 'Yıl bütçe', 'actual_value' => 'Gerçekleşen', 'budget_value' => 'Bütçe', 'variance' => 'Fark', 'variance_pct' => 'Fark %', 'last_year' => 'Geçen yıl', 'ly_variance_pct' => 'GY\'ye göre %', 'recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
+        'col' => ['agent' => 'Acenta', 'commission_pct' => 'Komisyon %', 'commission_base' => 'Komisyon esası', 'commission' => 'Komisyon', 'reservation' => 'Rezervasyon', 'rate_code_amount' => 'Fiyat kodu fiyatı', 'difference' => 'Fark', 'account_type' => 'Hesap türü', 'day_budget' => 'Gün bütçe', 'mtd_budget' => 'Ay bütçe', 'ytd_budget' => 'Yıl bütçe', 'actual_value' => 'Gerçekleşen', 'budget_value' => 'Bütçe', 'variance' => 'Fark', 'variance_pct' => 'Fark %', 'last_year' => 'Geçen yıl', 'ly_variance_pct' => 'GY\'ye göre %', 'recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
             'block' => 'Blok', 'allotted' => 'Kota', 'picked_up' => 'Alınan', 'released' => 'Bırakılan', 'remaining' => 'Kalan', 'field' => 'Alan', 'old' => 'Eski', 'new' => 'Yeni', 'room' => 'Oda', 'guest' => 'Misafir', 'confirmation' => 'Onay no', 'eta' => 'Geliş saati', 'nights' => 'Gece', 'room_type' => 'Oda tipi', 'persons' => 'Kişi',
             'rate_code' => 'Fiyat kodu', 'rate' => 'Fiyat', 'currency' => 'Döviz', 'agent_company' => 'Acente / şirket', 'status' => 'Durum', 'comment' => 'Not',

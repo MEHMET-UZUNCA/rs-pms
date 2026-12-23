@@ -690,6 +690,32 @@ class ReportBuilder
             $byType ? ['by' => 'account_type', 'sum' => $money] : null);
     }
 
+    /**
+     * Suite8 4589 Simple Commission (Miscellaneous Manual s.105): acentaya göre gruplu, rezervasyon başına onay no, misafir, giriş, çıkış, gece,
+     * oda, komisyon %, komisyon; acenta başına esas tutar, komisyon ve oda gecesi toplamı. Kaynak acenta komisyonları (pms_commissions;
+     * çıkışta hesaplanır), çıkış tarihi aralıkta, iptal edilen satır hariç. Suite8'deki şirket / kaynak türü bizde yok (komisyon yalnız acentada).
+     */
+    private function commission(): array
+    {
+        $rows = DB::table('pms_commissions as c')->join('pms_reservations as r', 'r.id', '=', 'c.reservation_id')->join('pms_profiles as ag', 'ag.id', '=', 'c.agent_profile_id')
+            ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
+            ->where('c.property_id', $this->property->id)->where('c.status', '!=', 'cancelled')
+            ->whereBetween('r.departure_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
+            ->orderBy('ag.display_name')->orderBy('ag.id')->orderBy('r.departure_date')->orderBy('r.confirmation_number')
+            ->get(['ag.display_name as agent', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'c.nights', 'r.nights as res_nights',
+                'rm.number as room', 'c.percent', 'c.amount_per_night', 'c.base_amount', 'c.commission_amount', 'c.status']);
+
+        return $this->result([['agent', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room', 'text'],
+            ['commission_pct', 'pct'], ['commission_base', 'money'], ['commission', 'money'], ['status', 'text']],
+            $rows->map(fn ($r) => ['agent' => $r->agent, 'confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date,
+                'departure' => $r->departure_date, 'nights' => (int) ($r->nights ?: $r->res_nights), 'room' => $r->room,
+                'commission_pct' => $r->percent !== null ? (float) $r->percent : null, 'commission_base' => round((float) $r->base_amount, 2),
+                'commission' => round((float) $r->commission_amount, 2), 'status' => __('pms.comm.statuses.'.$r->status)]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => (int) $rows->sum(fn ($r) => $r->nights ?: $r->res_nights),
+                'commission_base' => round($rows->sum('base_amount'), 2), 'commission' => round($rows->sum('commission_amount'), 2)],
+            ['by' => 'agent', 'sum' => ['nights', 'commission_base', 'commission']]);
+    }
+
     /** Suite8 4609 A/R Aging Report - 30 (accounts grouped by type): aynı yaşlandırma, hesap türüne göre gruplu, tür başına toplam. */
     private function arAgingByType(): array
     {
