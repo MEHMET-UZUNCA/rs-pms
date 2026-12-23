@@ -1218,7 +1218,7 @@ Müller, Anna
         'new_columns' => 'Phase: :phases — the :view view has columns the archive does not know (:columns): their values are kept in the row\'s extra field.',
         'view_empty' => 'Phase: :phases — the :view view came back empty (possibly a permission or schema problem); archived rows were not marked, the phase was skipped.',
         'window_empty' => 'Phase: :phases — :view: a range with :rows archived rows came back empty from Fidelio; the rows were not marked "no longer in Fidelio". A passing read problem clears on the next round; if it persists, check Fidelio.',
-        'cli' => ':rows rows this run · archive holds :postings postings, :revenue revenue rows', 'cli_queued' => 'The import lock is busy (a batch or sync is running): the request is queued; the scheduler runs it on its next round.',
+        'cli' => ':rows rows this run · archive holds :postings postings, :revenue revenue rows', 'yielded' => 'a transfer batch or another request was waiting; the archive gave way without reading and continues next minute.', 'cli_queued' => 'The import lock is busy (a batch or sync is running): the request is queued; the scheduler runs it on its next round.',
         'interrupted' => 'The window started at :at stopped before it finished (the process ended or hit the time limit); it counts as a failure and the window is read again.'],
     'fidelio_sync' => ['title' => 'Fidelio Import', 'subtitle' => 'Profiles and reservations straight from the Fidelio database (Oracle), newest first, in small batches',
         // Connection tab (JDBC bridge, docs/06 §6.6)

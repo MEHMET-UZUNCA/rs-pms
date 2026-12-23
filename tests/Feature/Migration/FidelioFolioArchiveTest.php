@@ -566,6 +566,40 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->assertSame(20, DB::table(LegacyFolio::POSTINGS)->count());
     }
 
+    /**
+     * QA av: okumadan yol veren çalıştırma önceki turun sayısını basmaz, yol verdiğini söyler. QA au: istek listesinde arşiv ve tamamlama
+     * satırı gerçek okunan sayıyı ve aşamayı gösterir ("Okunan: 0" değil).
+     */
+    public function test_yielding_run_prints_zero_and_request_list_shows_real_rows(): void
+    {
+        $this->source->postings = array_map(fn ($i) => self::posting($i * 4000, 7001), range(1, 50));
+        $this->archive()->control($this->property, 'start');
+        Artisan::call('pms:fidelio-folio');   // bir pencere okur, tur sürer
+        $first = (int) $this->archive()->state($this->property)['run_rows'];
+        $this->assertGreaterThan(0, $first);
+        $this->assertSame('running', $this->archive()->state($this->property)['status']);
+
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'live', 'status' => 'queued', 'created_at' => now()]);
+        $windows = count($this->source->windows);
+        Artisan::call('pms:fidelio-folio');
+        $out = Artisan::output();
+        $this->assertSame($windows, count($this->source->windows), 'yol verdi, okumadı');
+        $this->assertStringContainsString(__('pms.fidelio_folio.cli', ['rows' => 0, 'postings' => $first, 'revenue' => 0]), $out);
+        $this->assertStringContainsString(__('pms.fidelio_folio.yielded'), $out);
+        $this->assertSame($first, (int) $this->archive()->state($this->property)['run_rows'], 'son çalıştırma satırı okuyan çalıştırmada kalır');
+        DB::table('pms_fidelio_sync_requests')->where('kind', 'live')->delete();
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'complete', 'status' => 'done', 'created_at' => now(), 'finished_at' => now(),
+            'result' => json_encode(['rows' => 7025, 'processed' => 9000, 'filled' => 3, 'phase' => 'reservations', 'status' => 'running'])]);
+
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $html = $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()
+            ->assertSee(__('pms.fidelio_sync.trial_read').': '.$first.' · '.__('pms.fidelio_folio.phases.postings'))
+            ->assertSee(__('pms.fidelio_sync.trial_read').': 7.025 · '.__('pms.fidelio_completion.phases.reservations'))
+            ->assertSee('data-request-yielded', false)->getContent();
+        $this->assertSame(1, substr_count($html, 'data-request-yielded'));
+    }
+
     /** Gelirde sayfa sırası bütün kolonlarla: yalnız sıra dışı bir kolonu farklı satırlar sayfa sınırında yer değiştiremez. */
     public function test_revenue_sub_pages_order_by_every_column(): void
     {

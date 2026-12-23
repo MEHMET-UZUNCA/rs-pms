@@ -914,7 +914,9 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   sırada bekleyen başka istek (canlı eşitleme, ekran) varsa durur, kilidi bırakır. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
   hızını gösterir (satır okumayan çalıştırma da günceller); yüzdeler ekranın dilinde (Türkçede `%12,5`). Bittikten sonraki *Başlat* önceki
   turun notlarını, son hatasını ve tur sayaçlarını siler. `pms:fidelio-folio` çıktısı arşivdeki gerçek hareket / gelir satırı sayısını yazar;
-  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der.
+  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der. Okumadan yol veren çalıştırmanın çıktısı "bu çalıştırmada 0 satır" ve "yol
+  verdi" der (önceki turun sayısı basılmaz); kartın son çalıştırma satırı okuyan son çalıştırmada kalır. *İstekler* listesinde arşiv ve
+  tamamlama satırı o çalıştırmada okunan satırı ve aşamayı gösterir.
 - **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
   sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
   tutmaz, panelin hızı izlenir, `--batch` büyütülebilir). Eski kural (dakikada bir pencere) 1 milyon satırı en az 17 saatte bitirirdi.

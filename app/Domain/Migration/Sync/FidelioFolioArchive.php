@@ -251,9 +251,10 @@ class FidelioFolioArchive
             }
             $seconds = round(microtime(true) - $began, 1);
 
-            // Pencere okunduysa (satırsız da olsa) son çalıştırma satırı bu çalıştırmayı gösterir; önceki turun hızı kalmaz (QA ap)
+            // Pencere okunduysa (satırsız da olsa) son çalıştırma satırı bu çalıştırmayı gösterir; önceki turun hızı kalmaz (QA ap).
+            // Hiç okumadan yol verdiyse sayı 0'dır, önceki turunki değil (QA av); saklı son çalıştırma satırı değişmez.
             return $windows > 0 ? $this->mutate($propertyId, fn (array $now) => ['run_rows' => $rows, 'run_seconds' => $seconds] + $now, $userId)
-                : ['run_rows' => 0, 'run_seconds' => $seconds] + $s;
+                : ['run_rows' => 0, 'run_seconds' => $seconds, 'yielded' => $s['status'] === 'running'] + $s;
         } finally {
             if ($owner === null) {
                 $lock->release();

@@ -1219,7 +1219,7 @@ Kaya, Ayşe
         'new_columns' => 'Aşama: :phases — :view view\'ında arşivin tanımadığı kolonlar var (:columns): değerleri satırın ek alanında saklanır.',
         'view_empty' => 'Aşama: :phases — :view view\'ı boş döndü (yetki ya da şema sorunu olabilir); arşivdeki satırlar işaretlenmedi, aşama geçildi.',
         'window_empty' => 'Aşama: :phases — :view: arşivde :rows satırı olan bir aralık Fidelio\'dan boş döndü; satırlar "artık yok" işaretlenmedi. Geçici okuma sorunuysa sonraki turda düzelir; sürerse Fidelio\'da denetleyin.',
-        'cli' => 'bu çalıştırmada :rows satır · arşivde hareket :postings, gelir satırı :revenue', 'cli_queued' => 'Aktarım kilidi meşgul (parti ya da eşitleme sürüyor): istek sırada, zamanlayıcı sonraki turda çalıştırır.',
+        'cli' => 'bu çalıştırmada :rows satır · arşivde hareket :postings, gelir satırı :revenue', 'yielded' => 'aktarım partisi ya da başka istek bekliyordu; arşiv okumadan yol verdi, sonraki dakikada sürer.', 'cli_queued' => 'Aktarım kilidi meşgul (parti ya da eşitleme sürüyor): istek sırada, zamanlayıcı sonraki turda çalıştırır.',
         'interrupted' => ':at başlayan pencere bitmeden kesildi (süreç durdu ya da süre sınırı); hata sayılır, pencere yeniden okunur.'],
     'fidelio_sync' => ['title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (Oracle), yeniden eskiye, küçük partilerle',
         // Bağlantı sekmesi (JDBC köprüsü, docs/06 §6.6)

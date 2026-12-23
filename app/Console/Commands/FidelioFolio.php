@@ -52,16 +52,19 @@ class FidelioFolio extends Command
                 sleep(FidelioFolioArchive::$startDelaySeconds);
             }
             $req = $requests->runNow($propertyId, 'folio');
+            $res = (array) json_decode((string) $req->result, true);   // bu çalıştırmanın sonucu; saklı durumdaki sayı önceki turun olabilir (QA av)
             $s = $archive->state($propertyId);
             $p = $archive->progress($propertyId);   // arşivdeki gerçek sayı (tur sayacı değil, QA aq)
             $line = now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_folio.states.'.$s['status']).' ('.__('pms.fidelio_folio.phases.'.$s['phase']).'): '
-                .__('pms.fidelio_folio.cli', ['rows' => (int) ($s['run_rows'] ?? 0), 'postings' => $p['postings'], 'revenue' => $p['revenue']]);
+                .__('pms.fidelio_folio.cli', ['rows' => (int) ($res['rows'] ?? 0), 'postings' => $p['postings'], 'revenue' => $p['revenue']]);
             if ($req->status === 'queued') {   // kilit meşgul: iş çalışmadı, istek sırada
                 $line = now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_folio.cli_queued');
             } elseif ($s['status'] === 'paused' && ($blocker = $archive->blocker($propertyId)) !== null) {
                 $line .= ' — '.__($blocker);
             } elseif ($req->status === 'failed') {
                 $line .= ' — '.MigrationNote::render((string) $req->error);
+            } elseif (! empty($res['yielded'])) {
+                $line .= ' — '.__('pms.fidelio_folio.yielded');
             }
             $this->line($line);
             if ($req->status === 'failed') {
