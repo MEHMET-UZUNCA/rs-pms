@@ -198,4 +198,31 @@ class HealthCheckTest extends DomainTestCase
         exec('rm -rf '.escapeshellarg("{$this->dir}/scan"));
         $this->assertStringContainsString('okunamıyor', $this->health()[1]['Tarama klasörü (RCK)']['detail']);
     }
+
+    /**
+     * Canlı: güncelleme yarıda kaldı, site bakımda kaldı, kullanıcı 503 ile fark etti. pms:health bakım modunu HATA satırı olarak yazar:
+     * son güncelleme günlüğü ve yapılacak komutla.
+     */
+    public function test_maintenance_mode_is_an_explicit_failure(): void
+    {
+        $this->healthyServicesAndBackups();
+        $this->assertSame('ok', $this->health()[1]['Bakım modu']['status']);
+
+        $log = storage_path('logs/guncelleme-20261223-031500.log');
+        @mkdir(dirname($log), 0777, true);
+        touch($log);
+        $this->app->maintenanceMode()->activate([]);
+        try {
+            [$code, $checks] = $this->health();
+        } finally {
+            $this->app->maintenanceMode()->deactivate();
+            @unlink($log);
+        }
+        $this->assertSame(1, $code);
+        $this->assertSame('fail', $checks['Bakım modu']['status']);
+        $this->assertStringContainsString('503', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('storage/logs/guncelleme-20261223-031500.log', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('bash scripts/guncelle.sh', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('php artisan up', $checks['Bakım modu']['detail']);
+    }
 }

@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **`guncelle.sh`: günlük dosyası ve "YARIDA KALDI" kutusu; `pms:health` bakım modunu HATA gösterir:** canlıda ilk güncelleme göçten
+  sonraki bir adımda çıktısız yarıda kaldı, site bakımda kaldı, 503 ile fark edildi. Betiğin bütün çıktısı `storage/logs/guncelleme-*.log`'a
+  da yazılır (`0600`, gizli değer yok); hata, Ctrl+C ya da sonlandırmada en sonda kutu içinde duran adım, adımın komutu, sitenin durumu
+  (açık / yeniden açıldı / bakımda) ve yapılacak komut yazar. SSH kopması güncellemeyi durdurmaz. `git pull`'dan sonra kalan adımlar çekilen
+  betikten çalışır; gövde tek işlev olduğundan dosya çalışırken değişse de betik bozulmaz (eski betikle başlayan güncelleme de biter).
+  `pms:health` "Bakım modu" satırı: site bakımdaysa HATA, son güncelleme günlüğü ve komut. docs/15. Test: `UpdateScriptTest`,
+  `HealthCheckTest`. (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

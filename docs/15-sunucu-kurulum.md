@@ -293,6 +293,24 @@ eski ekranlarla yeniden açılır. Göç başladıktan sonraki hatada site **bak
 yeniden çalıştırılır. MariaDB DDL'i geri almadığı için DDL içeren göçler yeniden çalıştırılabilir yazılır (var olan sütun / dizin / tablo
 atlanır; ör. `2026_12_16_130000_single_open_cashier_shift`, `2026_12_18_200000_room_service_flags_and_hk_reports`).
 
+**Günlük ve "YARIDA KALDI" kutusu:** betiğin bütün çıktısı ekrana ve `storage/logs/guncelleme-YYYYAAGG-SSDDss.log`'a yazılır (dosya `0600`;
+betik `.env`'i ya da parolaları yazmaz). Bir adım hata verirse (Ctrl+C ya da sonlandırma da) en sonda kutu içinde yazar:
+
+| Satır | Ne |
+|---|---|
+| Duran adım | Yedek, Bakım modu, Kod (git pull), PHP paketleri, Veritabanı, Tanımlar, Ekranlar, Önbellek, Saat dilimi kesimi, Site açılıyor |
+| Adımın komutu | Elle denemek için (ör. `npm ci --no-audit --no-fund && RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=1 npm run build`) |
+| Site | AÇIK (hiçbir şey değişmedi) · AÇILDI (göçten önce; veritabanı değişmedi) · BAKIM MODUNDA (503; göç başladı) |
+| Yapılacak | Sebebi giderip `bash scripts/guncelle.sh`; göç başladıysa göçler kaldığı yerden sürer, gerekirse yedekten dönüş §15.6 |
+
+Hata mesajı kutunun hemen üstündedir; SSH koptuysa günlükten okunur. SSH bağlantısının kopması güncellemeyi durdurmaz (betik `SIGHUP`'ı yok
+sayar, günlüğe yazmayı sürdürür). Site bakımda kaldıysa `php artisan pms:health` **Bakım modu** satırında HATA verir, son günlüğü ve komutu yazar.
+
+**Betik git pull'dan sonra kendini yeniden başlatır** (`--cekildi`, iç kullanım): kalan adımlar çekilen yeni betikten çalışır, aynı günlüğe
+yazar. Betiğin gövdesi tek işlevdir; bash onu baştan okur, `git pull` dosyayı değiştirse de çalışan betik bozulmaz. Bu sürüme eski betikle
+güncellenirken (git dosyayı yenisiyle değiştirir, eskisi okunmaya devam eder) eski betik kendi adımlarını bitirir; günlük ve kutu bir
+sonraki güncellemeden başlar.
+
 **Tanım seeder'ı (`RocksHotelReferenceSeeder`) her güncellemede çalışır ve yalnız eksik olanı ekler** (denetim 2): otelin ekrandan değiştirdiği
 oda tipi, oda (tip, sigara, etkinlik, özellikler), outlet ve eşlemeleri, departman kodu (ad, grup, gelir kovası, ödeme türü, vergi), döviz, tesis
 adı ve rol adı korunur. Yetki rollere (admin dahil) yalnız sisteme ilk kez eklendiğinde verilir; otelin rolden kaldırdığı yetki geri gelmez
@@ -567,6 +585,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 
 | Denetim | HATA ne zaman |
 |---|---|
+| Bakım modu | Site bakımda (`php artisan down`): herkes 503 görür. Son `storage/logs/guncelleme-*.log` ve komut yazılır: güncelleme yarıda kaldıysa `bash scripts/guncelle.sh`, bilerek kapatıldıysa `php artisan up` (§15.7). |
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
 | Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. Paralel dönemde (Geçiş Merkezi, RS PMS'te kapanış kapalı) geride kalan iş günü hata değil bilgidir: "paralel dönem: RS …, Fidelio açık günü …" (docs/28 §28.3). |

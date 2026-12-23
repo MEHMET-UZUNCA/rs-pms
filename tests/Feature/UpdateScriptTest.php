@@ -23,10 +23,14 @@ class UpdateScriptTest extends TestCase
         $this->bin('id', "[ \"\$1\" = -u ] && echo 1000 || /usr/bin/id \"\$@\"\n");
         $this->bin('php', "[ \"\$1\" = -r ] && { echo 'production|0'; exit 0; }\necho \"php \$*\" >> {$log}\n"
             ."case \"\$*\" in *pms:backup*) [ -n \"\${FAIL_BACKUP:-}\" ] && exit 1 ;; *' migrate '*|*' migrate') [ -n \"\${FAIL_MIGRATE:-}\" ] && exit 1 ;; esac\nexit 0\n");
-        $this->bin('git', "echo \"git \$*\" >> {$log}\ncase \"\$*\" in *reflog*) [ -n \"\${FAKE_PULLED:-}\" ] && echo \"HEAD@{\$FAKE_PULLED}\" ;; esac\nexit 0\n");
-        foreach (['composer', 'npm', 'pkill'] as $tool) {
-            $this->bin($tool, "echo \"{$tool} \$*\" >> {$log}\nexit 0\n");
+        // git pull, NEW_SCRIPT verilmişse betiği git gibi değiştirir (yeni dosya, yeni inode): çalışan betik altından değişir
+        $this->bin('git', "echo \"git \$*\" >> {$log}\ncase \"\$*\" in *reflog*) [ -n \"\${FAKE_PULLED:-}\" ] && echo \"HEAD@{\$FAKE_PULLED}\" ;;"
+            ." pull*) [ -n \"\${NEW_SCRIPT:-}\" ] && cp \"\$NEW_SCRIPT\" scripts/.g.tmp && mv scripts/.g.tmp scripts/guncelle.sh ;; esac\nexit 0\n");
+        foreach (['composer', 'pkill'] as $tool) {
+            // HUP_AT_COMPOSER: SSH koptu (betiğe SIGHUP); betik sürmeli
+            $this->bin($tool, "echo \"{$tool} \$*\" >> {$log}\n".($tool === 'composer' ? "[ -n \"\${HUP_AT_COMPOSER:-}\" ] && kill -HUP \$PPID\n" : '')."exit 0\n");
         }
+        $this->bin('npm', "echo \"npm \$*\" >> {$log}\ncase \"\$*\" in *build*) [ -n \"\${FAIL_BUILD:-}\" ] && { echo 'vite: Resource temporarily unavailable' >&2; exit 1; } ;; esac\nexit 0\n");
         // Sahte sürücü betiği (gerçeği FidelioBridgeTest'te): çağrıyı günlüğe yazar, FAIL_BRIDGE ile düşer
         file_put_contents("{$this->base}/proj/scripts/fidelio-surucu.sh", "echo \"fidelio-surucu \$*\" >> {$log}\n[ -n \"\${FAIL_BRIDGE:-}\" ] && exit 1\nexit 0\n");
     }
@@ -122,5 +126,91 @@ class UpdateScriptTest extends TestCase
         $this->assertStringContainsString('UYARI: Fidelio köprüsü derlenemedi', $out);
         $this->assertGreaterThan(array_search('fidelio-surucu --derle', $log), array_search('php artisan up', $log));
         $this->assertStringNotContainsString('BAKIM', $out);
+    }
+
+    /** @return list<string> proje kopyasındaki güncelleme günlükleri */
+    private function logs(): array
+    {
+        return glob("{$this->base}/proj/storage/logs/guncelleme-*.log") ?: [];
+    }
+
+    /**
+     * Canlı: güncelleme göçten sonraki bir adımda yarıda kaldı, çıktı yoktu, site bakımda kaldı. Çıktı günlüğe de yazılır (gizli değer
+     * yazılmaz); yarıda kalınca en sonda kutu içinde duran adım, sitenin durumu ve yapılacak komut.
+     */
+    public function test_output_goes_to_a_log_and_a_failure_names_the_step_the_site_state_and_the_command(): void
+    {
+        file_put_contents("{$this->base}/proj/.env", "DB_PASSWORD=cok-gizli-parola\nAPP_KEY=base64:gizli\n");
+        [$code, $out, $log] = $this->script([], ['FAIL_BUILD' => '1']);
+        $this->assertNotSame(0, $code);
+        $this->assertNotContains('php artisan up', $log, 'göçten sonra: bakımda kalır');
+        $box = substr($out, (int) strrpos($out, 'GÜNCELLEME YARIDA KALDI'));
+        $this->assertStringContainsString('Duran adım : Ekranlar', $box);
+        $this->assertStringContainsString('npm run build', $box);
+        $this->assertStringContainsString('BAKIM MODUNDA (503)', $box);
+        $this->assertStringContainsString('bash scripts/guncelle.sh', $box);
+        $this->assertStringEndsWith('########################################################################', trim($out), 'kutu en sonda');
+        $this->assertCount(1, $this->logs());
+        $file = file_get_contents($this->logs()[0]);
+        $this->assertStringContainsString('== Veritabanı', $file);
+        $this->assertStringContainsString('vite: Resource temporarily unavailable', $file);
+        $this->assertStringContainsString('Duran adım : Ekranlar', $file);
+        $this->assertStringNotContainsString('cok-gizli-parola', $file);
+        $this->assertSame('0600', substr(sprintf('%o', fileperms($this->logs()[0])), -4));
+
+        // Göçten önce (paketler): veritabanı değişmedi, site yeniden açılır ve kutu bunu söyler
+        $this->bin('composer', "exit 1\n");
+        [$code, $out, $log] = $this->script();
+        $this->assertNotSame(0, $code);
+        $this->assertSame('php artisan up', end($log));
+        $this->assertStringContainsString('Duran adım : PHP paketleri', $out);
+        $this->assertStringContainsString('AÇILDI — veritabanı değişmedi', $out);
+
+        // Başarılı güncelleme günlüğün yolunu yazar
+        $this->bin('composer', "exit 0\n");
+        [$code, $out] = $this->script();
+        $this->assertSame(0, $code, $out);
+        $this->assertMatchesRegularExpression('/== Tamam: .* günlük: storage\/logs\/guncelleme-\d{8}-\d{6}\.log/', $out);
+    }
+
+    /** git pull betiği değiştirir: pull sonrası adımlar çekilen (yeni) betikten çalışır; aynı günlük, aynı başlangıç anı. */
+    public function test_steps_after_git_pull_run_from_the_pulled_script(): void
+    {
+        $new = "{$this->base}/yeni.sh";
+        file_put_contents($new, str_replace('step "PHP paketleri"', 'echo YENI-BETIK-ADIMI; step "PHP paketleri"', file_get_contents(base_path('scripts/guncelle.sh'))));
+        [$code, $out, $log] = $this->script([], ['NEW_SCRIPT' => $new]);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('YENI-BETIK-ADIMI', $out);
+        $this->assertSame(1, substr_count(implode("\n", $log), 'php artisan pms:backup'), 'yedek ve bakım modu bir kez');
+        $this->assertSame(1, substr_count(implode("\n", $log), 'php artisan down'));
+        $this->assertCount(1, $this->logs());
+        $this->assertStringContainsString('YENI-BETIK-ADIMI', file_get_contents($this->logs()[0]));
+    }
+
+    /**
+     * Bu sürüme eski betikle güncellenirken (canlıdaki ilk güncelleme): git pull dosyayı yeni inode'la değiştirir, çalışan eski betik
+     * kendi içeriğini sürdürür; yarıda kalmaz, site açılır.
+     */
+    public function test_update_started_by_the_previous_script_completes_when_the_pull_replaces_it(): void
+    {
+        $old = (string) shell_exec('cd '.escapeshellarg(base_path()).' && git show b3231269:scripts/guncelle.sh 2>/dev/null');
+        if ($old === '') {
+            $this->markTestSkipped('eski betik git geçmişinde yok');
+        }
+        file_put_contents("{$this->base}/proj/scripts/guncelle.sh", $old);
+        [$code, $out, $log] = $this->script([], ['NEW_SCRIPT' => base_path('scripts/guncelle.sh')]);
+        $this->assertSame(0, $code, $out);
+        $this->assertSame('php artisan up', $log[array_key_last(array_filter($log, fn ($l) => str_starts_with($l, 'php artisan up')))]);
+        $this->assertContains('php artisan migrate --force', $log);
+        $this->assertSame(file_get_contents(base_path('scripts/guncelle.sh')), file_get_contents("{$this->base}/proj/scripts/guncelle.sh"));
+    }
+
+    /** SSH bağlantısı koparsa (SIGHUP) güncelleme yarıda kalmaz; günlük sürer. */
+    public function test_hangup_does_not_stop_the_update(): void
+    {
+        [$code, $out, $log] = $this->script([], ['HUP_AT_COMPOSER' => '1']);
+        $this->assertSame(0, $code, $out);
+        $this->assertGreaterThan(array_search('composer install --no-dev --optimize-autoloader --no-interaction', $log), array_search('php artisan up', $log));
+        $this->assertStringContainsString('== Tamam', file_get_contents($this->logs()[0]));
     }
 }

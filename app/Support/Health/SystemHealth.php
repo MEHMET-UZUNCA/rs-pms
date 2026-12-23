@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Canlı sistem sağlık denetimleri (docs/15 §15.12): `pms:health` ve `pms:golive-check` (docs/28) aynı satırları kullanır.
+ *  - Bakım modu: açıksa HATA (site 503), son güncelleme günlüğü ve yapılacak komut.
  *  - Zamanlayıcı, kuyruk ve arayüz dinleyicileri (Simphony, santral, TV): Heartbeat kaydı (Ayarlar → Arka plan servisleri ile aynı sınırlar).
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
  *    Paralel dönemde (RS PMS'te kapanış kapalı) geride kalan iş günü bilgi satırıdır: RS ve eski PMS'in açık günü.
@@ -52,6 +53,7 @@ class SystemHealth
         $this->minFreeGb = $minFreeGb;
         $properties = DB::table('pms_properties')->where('is_active', true)->orderBy('id')->get(['id', 'code', 'current_business_date', 'timezone']);
 
+        $this->maintenance();
         $this->timezone($properties);
         $this->services((int) ($properties->first()->id ?? 0));
         foreach ($properties as $p) {
@@ -91,6 +93,24 @@ class SystemHealth
         $stale = $bad && ! array_filter($bad, fn ($r) => $r['state'] !== 'stale');
         $this->add('Fidelio bağlantı sürücüsü ('.$p->code.')', $bad ? ($stale ? 'warn' : 'fail') : 'ok',
             $detail.($bad ? ' — '.($odbc ? 'docs/06 §6.6' : 'root: dnf install -y java-17-openjdk-devel; pms: bash scripts/fidelio-surucu.sh') : ''));
+    }
+
+    /**
+     * Bakım modu açık (php artisan down): site herkese 503 verir. Canlıda güncelleme yarıda kalınca site bakımda kaldı ve 503 ile fark edildi:
+     * HATA, son güncelleme günlüğü ve yapılacak komut.
+     */
+    private function maintenance(): void
+    {
+        if (! app()->isDownForMaintenance()) {
+            $this->add('Bakım modu', 'ok', 'site açık');
+
+            return;
+        }
+        $logs = glob(storage_path('logs/guncelleme-*.log')) ?: [];
+        sort($logs);
+        $log = $logs ? ' Son güncelleme günlüğü: storage/logs/'.basename((string) end($logs)).' (sonundaki "YARIDA KALDI" kutusu duran adımı ve komutu yazar).' : '';
+        $this->add('Bakım modu', 'fail', 'site BAKIMDA, herkes 503 görüyor (php artisan down).'.$log
+            .' Güncelleme yarıda kaldıysa: bash scripts/guncelle.sh (kaldığı yerden sürer); bilerek kapatıldıysa açmak için: php artisan up');
     }
 
     private function add(string $check, string $status, string $detail): void
