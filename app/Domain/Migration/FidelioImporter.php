@@ -2676,12 +2676,13 @@ class FidelioImporter
 
     /**
      * Doğum tarihi: iki haneli yılın yüzyılı belirsizse (20yy bugünden ileri değilse, ör. "15.03.15") okunmaz: boş kalır, ham değer veri
-     * farkında. 20yy ilerideyse 19yy'dir ("15.03.80" → 1980, "15-MAR-45" → 1945).
+     * farkında. 20yy ilerideyse 19yy'dir ("15.03.80" → 1980, "15-MAR-45" → 1945). Tireli biçimde yalnız harfli ay (DD-MON-YY) iki haneli
+     * yıldır; "80-12-31" (yy-aa-gg) tarih okumasının sonucunu alır.
      */
     public static function birthDate(?string $value): ?string
     {
         $date = self::date($value);
-        if ($date === null || ! preg_match('/^\d{1,2}[.\/-](?:\d{1,2}|[A-Za-z]{3})[.\/-](\d{2})(?:$|[ T])/', trim((string) $value), $m)) {
+        if ($date === null || ! preg_match('/^\d{1,2}(?:[.\/]\d{1,2}[.\/]|-[A-Za-z]{3}-)(\d{2})(?:$|[ T])/', trim((string) $value), $m)) {
             return $date;
         }
 

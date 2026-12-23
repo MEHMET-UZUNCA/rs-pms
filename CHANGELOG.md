@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Doğum tarihinde yıl başta yazılmış tireli tarih (`80-12-31`) artık gün iki haneli yıl sanılarak 1931 olmuyor. Tireli biçimde iki haneli yıl yalnız harfli ayla (`15-MAR-45`) aranıyor (inceleme Dev4).
 - Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.
 - Folyo arşivi kartı ve komutu QA notlarına göre düzeltildi (ap, aq, ar, at).
   - Notlar: view başına bir kez çıkıyor ve aşamanın adını söylüyor. Gelir view'ı yoksa üç not yerine tek not yazılıyor.
