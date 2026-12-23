@@ -79,10 +79,11 @@ class FidelioSyncService
     public const SPAN_PER_BATCH = 2;
 
     /**
-     * Hazırlanan varlıklar: para birimi eşlemesi, eksik kodları panelden açma ve ham kayıt bitene dek (ikinci yayın) panelden
-     * başlatılamaz, zamanlayıcı da çalıştırmaz.
+     * Aktarım sırası: varlık => önce en az bir kez bitmesi gereken varlık. Profil bitmeden rezervasyon başlatılamaz, zamanlayıcı da
+     * çalıştırmaz (requireOrder, blockedBy). Rezervasyondan sonrakiler imleç değildir, finished() kuralını kendi kapılarında sorar: açık bakiye
+     * (FidelioBalancesGate), folyo arşivi (FidelioFolioArchive::blocker), tamamlama (FidelioCompletion::reservationsFinished).
      */
-    public const PREPARING = ['reservations', 'postings'];
+    public const AFTER = ['reservations' => 'profiles'];
 
     /** Son partiler listesinde varlık başına tutulan satır */
     public const BATCH_LOG_KEEP = 500;
@@ -249,12 +250,48 @@ class FidelioSyncService
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($values + ['updated_at' => now()]);
     }
 
-    /** Hazırlanan varlık başlatılamaz (başlat, sürdür, şimdi bir parti, yenileri al). */
-    public static function assertReady(string $entity, string $action): void
+    /**
+     * Varlık bir kez sonuna dek aktarıldı mı: durumu "bitti" ya da sonradan başlatılmış *Yenileri al* turunda (floor_id yalnız bitmiş
+     * varlıkta dolar, yeniden başlatma siler). Açık bakiye kapısı, folyo arşivi ve tamamlama rezervasyon için aynı kuralı sorar.
+     */
+    public static function finished(int $propertyId, string $entity): bool
     {
-        if (in_array($entity, self::PREPARING, true) && in_array($action, ['start', 'resume', 'run', 'catchup'], true)) {
-            throw new \InvalidArgumentException(__('pms.fidelio_sync.preparing', ['entity' => __('pms.fidelio_sync.entities.'.$entity)]));
+        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', $entity)->first(['status', 'floor_id']);
+
+        return $c !== null && ($c->status === 'done' || $c->floor_id !== null);
+    }
+
+    /**
+     * Varlık en az bir kez sonuna dek aktarıldı mı: sonradan en yeniden başlatılsa da evet (first_done_at), çünkü kayıtlar RS PMS'tedir.
+     * Eski bir denemeden kalan işaret tek başına yetmez: aktarılmış kayıt da aranır (sıfırlama imleci de siler, docs/15 §15.14 a).
+     */
+    public static function everFinished(int $propertyId, string $entity): bool
+    {
+        return self::finished($propertyId, $entity)
+            || (DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', $entity)->whereNotNull('first_done_at')->exists()
+                && DB::table('pms_'.$entity)->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)->exists());
+    }
+
+    /** Varlığın beklediği önceki varlık; beklemiyorsa null. Önceki varlığın bir kez bitmesi yeter. */
+    public function blockedBy(int $propertyId, string $entity): ?string
+    {
+        $before = self::AFTER[$entity] ?? null;
+
+        return $before === null || self::everFinished($propertyId, $before) ? null : $before;
+    }
+
+    /** Sırası gelmemiş varlık çalıştırılmaz. */
+    public function requireOrder(int $propertyId, string $entity): void
+    {
+        if ($this->blockedBy($propertyId, $entity) !== null) {
+            throw new NotedException('pms.fidelio_sync.order_'.$entity);
         }
+    }
+
+    /** İşlem varlığı çalıştırır mı (durdurulmuş varlıkta "en yeniden" yalnız konumu sıfırlar, başlatmaz). */
+    private static function starts(string $action, object $c): bool
+    {
+        return in_array($action, ['start', 'resume', 'catchup'], true) || ($action === 'restart' && $c->status !== 'stopped');
     }
 
     /** Ana anahtarlar: otomatik aktarım açık / kapalı, bütün varlıkları duraklat. */
@@ -271,8 +308,10 @@ class FidelioSyncService
     /** Başlat / duraklat / sürdür (Tekrar dene) / en yeniden yeniden başlat. */
     public function control(int $propertyId, string $entity, string $action, ?int $userId = null): void
     {
-        self::assertReady($entity, $action);
         $c = $this->cursor($propertyId, $entity);
+        if (self::starts($action, $c)) {
+            $this->requireOrder($propertyId, $entity);
+        }
         $update = match ($action) {
             'start', 'resume' => ['status' => 'active', 'failures_in_row' => 0, 'last_error' => null],
             'pause' => ['status' => 'stopped'],
@@ -344,8 +383,8 @@ class FidelioSyncService
 
         return [
             'percent' => $remaining !== null && (int) $c->processed + $remaining > 0 ? round(100 * (int) $c->processed / ((int) $c->processed + $remaining), 1) : ($c->status === 'done' ? 100.0 : null),
-            // Sıradaki parti: başlangıçtan aralık sonra (zamanlayıcı dakikada bir bakar); durmuş / bitmiş / hazırlanan varlıkta yok
-            'next_at' => in_array($c->status, ['active', 'running'], true) && ! in_array($c->entity, self::PREPARING, true)
+            // Sıradaki parti: başlangıçtan aralık sonra (zamanlayıcı dakikada bir bakar); durmuş / bitmiş varlıkta yok
+            'next_at' => in_array($c->status, ['active', 'running'], true)
                 ? ($began ? $began->addMinutes(max(1, (int) $c->every_minutes))->max(now()) : now()) : null,
             'per_hour' => round($perHour, 1), 'remaining' => $remaining, 'window_hours' => $window, 'from_ids' => $fromIds,
             'eta_hours' => $remaining !== null && $perHour > 0 && $c->status !== 'done' ? round($remaining / $perHour, 1) : null,
@@ -385,8 +424,8 @@ class FidelioSyncService
      *
      * Adil sıra: vadesi gelen ilk varlık hep profil olsaydı, profil partisi aralığından uzun sürdüğünde (5 dk'da 1000 profil) her dakika
      * yine profil vadeli olur, rezervasyon ve folyo aç kalırdı. Bekleme = şimdi − (son partinin başı + aralık); hiç çalışmamış varlık en
-     * çok beklemiş sayılır; eşitlikte ENTITIES sırası (profil önce). Bağımlılık sırayla değil aktarımın kendisiyle korunur: profili henüz
-     * gelmemiş rezervasyon profilini Fidelio'dan kimliğiyle okur (readMissingProfiles), önce rezervasyon çalışması bir şey bozmaz.
+     * çok beklemiş sayılır; eşitlikte ENTITIES sırası (profil önce). Önceki varlığı bitmemiş varlık çalışmaz (AFTER). Profil bittikten sonra
+     * Fidelio'da açılmış profil, rezervasyonuyla birlikte kimliğiyle okunur (readMissingProfiles).
      */
     public function runDue(int $propertyId, ?int $userId = null): ?object
     {
@@ -413,7 +452,7 @@ class FidelioSyncService
             $began = $c->last_run_at ? CarbonImmutable::parse($c->last_run_at)->subMilliseconds((int) $c->last_duration_ms) : null;
             $dueAt = $began?->addMinutes(max(1, (int) $c->every_minutes))->subSeconds(20);
             $due = $dueAt === null || $dueAt->lte(now());
-            if ($c->status !== 'active' || ! $due || ! self::inWindow($c->quiet_from, $c->quiet_to) || $this->preparing($c->entity)) {
+            if ($c->status !== 'active' || ! $due || ! self::inWindow($c->quiet_from, $c->quiet_to) || $this->blockedBy($propertyId, $c->entity) !== null) {
                 continue;
             }
             $wait = $dueAt === null ? PHP_INT_MAX : (int) $dueAt->diffInSeconds(now(), true);
@@ -423,12 +462,6 @@ class FidelioSyncService
         }
 
         return $best;
-    }
-
-    /** Hazırlanan varlık (ikinci yayın): zamanlayıcı çalıştırmaz. Testler sırayı denemek için alt sınıfta açar. */
-    protected function preparing(string $entity): bool
-    {
-        return in_array($entity, self::PREPARING, true);
     }
 
     /** Takılı kalmış partiyi (çalışan süreç düştü) yarıda kalmış sayar. */
@@ -683,6 +716,9 @@ class FidelioSyncService
                 $update = ['failures_in_row' => $failures, 'last_error' => Str::limit(SafeError::of($e), 490, ''), 'last_rows' => $written['created'],
                     'status' => $failures >= self::MAX_FAILURES ? 'paused' : ($before === 'stopped' ? 'stopped' : 'active')];
                 Log::warning('Fidelio aktarımı: '.$entity.' partisi hata verdi ('.$failures.'/'.self::MAX_FAILURES.'): '.SafeError::of($e));
+            }
+            if (($update['status'] ?? null) === 'done') {
+                $update['first_done_at'] = $c->first_done_at ?? now();
             }
             $ms = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['last_duration_ms' => $ms, 'duration_ms_total' => (int) $c->duration_ms_total + $ms, 'last_run_at' => now(), 'running_since' => null, 'updated_at' => now()];

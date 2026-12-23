@@ -295,4 +295,36 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame(['running', 0, 3, null], [$s['status'], $s['failures'], $s['processed'], $s['in_flight']]);
         $this->assertSame(['Tamamlama partisi', 'Completion batch'], [__('pms.fidelio_sync.request_kinds.complete', [], 'tr'), __('pms.fidelio_sync.request_kinds.complete', [], 'en')], 'HATA-147');
     }
+
+    /** Sıra koruması (AFTER) yalnız rezervasyonu bağlar: tamamlama profil bitmeden de çalışır, ilerlemesi sırayı açmaz; kilit iki yönlü. */
+    public function test_completion_runs_before_profiles_finish_but_never_beside_a_batch_and_does_not_unlock_reservations(): void
+    {
+        $this->importProfiles();
+        $sync = app(FidelioSyncService::class);
+        $completion = app(FidelioCompletion::class);
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => 'active', 'floor_id' => null]);   // profil aktarımı sürüyor
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'reservations')->update(['status' => 'stopped', 'floor_id' => null]);
+        $this->source->identities = [self::kbs('3001', '10000000146', '2024-05-01')];
+        $this->assertSame('profiles', $sync->blockedBy($this->property, 'reservations'));
+
+        $completion->control($this->property, 'start');
+        $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 60);
+        $this->assertTrue($lock->get());
+        $this->assertNull($completion->runBatch($this->property), 'aktarım partisi sürerken çalışmaz');
+        $lock->release();
+        $during = 'okunmadı';   // tamamlama partisi okurken başlayan aktarım partisi kilidi alamaz
+        $this->source->onIds = function () use (&$during, $sync) {
+            $this->source->onIds = null;
+            $during = $sync->runBatch($this->property, 'profiles');
+        };
+        $this->assertSame(3, $completion->runBatch($this->property)['processed']);
+        $this->assertNull($during);
+        $completion->runBatch($this->property);   // aşama değişir
+        $s = $completion->runBatch($this->property);
+        $this->assertSame(['running', 'reservations', true], [$s['status'], $s['phase'], $s['waiting']], 'profil aşaması bitti, rezervasyon aktarımını bekler');
+        $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
+
+        $this->assertSame('profiles', $sync->blockedBy($this->property, 'reservations'), 'tamamlamanın ilerlemesi rezervasyonu açmaz');
+        $this->assertSame('active', DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->value('status'));
+    }
 }

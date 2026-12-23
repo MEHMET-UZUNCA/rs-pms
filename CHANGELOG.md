@@ -194,6 +194,9 @@
   doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
   kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, geçmiş kayıt hiçbir yoldan silinmez. Daha önce
   aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
+- **Rezervasyon ve açık bakiye aktarımı açıldı** ("Hazırlanıyor" kilidi kalktı). Sıra korunur: profil bitmeden rezervasyon, rezervasyon bitmeden
+  folyo arşivi başlatılamaz; açık bakiye yalnız geçiş gecesi açılır (panel, sıradaki istek, CLI, zamanlayıcı). Güncelleme hiçbirini başlatmaz; göç etkin kalmış imleci durdurur, konumu
+  korur (hatayla duran *Tekrar dene* kalır). Profilin bir kez bitmesi yeter: yeniden baştan alınması rezervasyonları durdurmaz. (M.U)
 - **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
   Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın

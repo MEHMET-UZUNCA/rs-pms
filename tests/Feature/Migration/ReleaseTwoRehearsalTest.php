@@ -54,13 +54,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->source->reservations = $this->reservations();
         $this->source->postings = $this->postings();
         $this->app->instance(FidelioSource::class, $this->source);
-        $this->sync = new class(app(FidelioImporter::class)) extends FidelioSyncService
-        {
-            protected function preparing(string $entity): bool
-            {
-                return false;   // 2. yayında açılır
-            }
-        };
+        $this->sync = app(FidelioSyncService::class);
         $this->app->instance(FidelioSyncService::class, $this->sync);
     }
 

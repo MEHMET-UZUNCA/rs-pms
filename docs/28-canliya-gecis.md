@@ -372,7 +372,7 @@ mutabakat, iki kez; toplamlar değişmez).
 
 | # | Adım | Ne beklenir | Ne olursa durulur |
 |---|---|---|---|
-| 6 | Ayarlar → Fidelio aktarımı → Rezervasyonlar → *Başlat* | Önce içerideki misafirler, sonra en yeni gelişten eskiye. Parti 500 (en çok 1000); 1000 rezervasyonun yazımı ~8 sn (docs/06). Zamanlayıcı profil ve rezervasyonu sırayla çalıştırır (en uzun bekleyen önce) | Kart "duraklatıldı" (3 hata üst üste) |
+| 6 | Ayarlar → Fidelio aktarımı → Rezervasyonlar → *Başlat* | Önce içerideki misafirler, sonra en yeni gelişten eskiye. Parti 500 (en çok 1000); 1000 rezervasyonun yazımı ~8 sn (docs/06). Profil aktarımı bitmeden *Başlat* görünmez; güncelleme aktarımı kendiliğinden başlatmaz | Kart "duraklatıldı" (3 hata üst üste) |
 | 7 | Her partiden sonra kartın ayrıntısı ve *Hatalar* | Hatalı satırlar yalnız eksik kod ("… RS PMS'te yok"); çıkmış, no-show ve hiç aktarılmamış iptaller atlanır (sayaçta "atlandı") | Eksik kod dışında hata: para birimi bilinmiyor, BASECURRENCY TRL değil, oda dolu, uzunluk aşımı. Neden düzeltilmeden devam edilmez |
 | 8 | Eksik kodlar yeniden: yeni fiyat / kaynak kodları *Hepsini aç*, sonra Rezervasyonlar → *Yeniden başlat* | Önceden hatalı olanlar gelir; gelen kayıtlar değişmez (yeni = önceki hatalı sayısı) | Yeniden başlatmada "yeni" sayısı hatalı sayısından büyük (çift kayıt şüphesi) |
 | 9 | Ön büro: 5 içerideki, 5 gelecek rezervasyon kartı Fidelio ekranıyla yan yana; kartta *Fidelio kaydı* | Oda, tarih, kişi / çocuk (CA1–CA3 ve kategorisiz), fiyat kodu, gece tutarı ve para birimi (EUR / EUP dövizinde) aynı; çok odalı rezervasyon oda başına ayrı kayıt | Tutar ya da para birimi farklı |
@@ -384,7 +384,7 @@ mutabakat, iki kez; toplamlar değişmez).
 |---|---|---|---|
 | 11 | Geçiş Merkezi → kip *Paralel dönem*; canlı eşitleme açık | Fidelio'daki yeni kayıt, uzatma, giriş, çıkış, iptal ve oda değişimi birkaç dakikada RS PMS'te; değişiklik günlüğünde "uygulandı" | Günlükte "başarısız" satırı (ör. oda dolu) çözülmeden kalıyor |
 | 12 | Her sabah Mutabakat | İçerideki, hareketler, bakiye bölümleri temiz; eşitleme sorunları boş | Bakiye farkı ya da açıklanamayan içerideki farkı |
-| 13 | Geçiş gecesi: *Açık bakiyelerin aktarımı* (Ayarlar → Fidelio aktarımı → *Açık bakiyeler (geçiş gecesi)*) | Sonuçta "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına tek devir kaydı (879, vergisiz); EUP / USP ödemeleri yerel tutarla | İki toplam farklı, `mismatch` ya da `failed` > 0. §28.2 adım 5 (mutabakat) temiz olmadan kip değiştirilmez |
+| 13 | Geçiş gecesi (rezervasyon aktarımı **bitmiş** olmalı, yoksa düğme kapalıdır): *Açık bakiyelerin aktarımı* (Ayarlar → Fidelio aktarımı → *Açık bakiyeler (geçiş gecesi)*) | Sonuçta "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına tek devir kaydı (879, vergisiz); EUP / USP ödemeleri yerel tutarla | İki toplam farklı, `mismatch` ya da `failed` > 0. §28.2 adım 5 (mutabakat) temiz olmadan kip değiştirilmez |
 | 14 | Bakiye aktarımı ikinci kez (yanlışlıkla da olsa) | "Yazılan 0"; folyo bakiyeleri değişmez | Yeni devir kaydı yazıldı |
 
 ## 28.8 2. yayın aktarım yönergesi (otelde adım adım)
@@ -394,9 +394,11 @@ Bu bölüm §28.7'yi tamamlar: 2. yayın kurulduktan sonra Fidelio'daki **bütü
 docs/06 §6.6 (profil / rezervasyon imleci), §6.10 (tamamlama), §6.11 (folyo arşivi). Bütün okumalar Fidelio'da yalnız `SELECT`'tir;
 aynı anda Fidelio'ya tek sorgu gider (bütün imleçler aynı aktarım kilidini paylaşır).
 
-**Ön koşul:** 2. yayın sürümünde rezervasyon ve folyo (`postings`) artık *hazırlanan* varlık değildir (kodda
-`FidelioSyncService::PREPARING` boş). Bu sürüm kurulmadan *Rezervasyonlar* kartında *Hazırlanıyor* rozeti durur, *Folyo arşivi* "hazırlanıyor"
-der ve hiçbiri başlatılamaz; bu bölümün 4–7. adımları uygulanamaz.
+**Ön koşul:** 2. yayın kurulu olmalı. Bu sürümde *Hazırlanıyor* kilidi yoktur, yerine sıra vardır: *Rezervasyonlar* profil aktarımı bitince,
+*Folyo arşivi* rezervasyon aktarımı bitince, *Açık bakiyeler* yalnız geçiş gecesi açılır. Güncelleme bunların hiçbirini başlatmaz.
+Profillerin **bir kez** bitmesi yeter: sonradan *Profiller → En yeniden başla* rezervasyonları ve *Yenileri al* turunu durdurmaz. İlk tur
+bitmeden (ya da sıfırlanmış veritabanında, docs/15 §15.14 a) sıra yine kapalıdır. *Deneme partisi* ve *Toplamı say* profiller bitmeden de
+çalışır, hiçbir kayıt yazmaz.
 
 **Sıra (özet):** 0 sayım ve disk → 1 güncelleme (profiller sürerken) → 2 profillerin bitmesi → 3 tamamlama (profiller) → 4 rezervasyonlar →
 5 tamamlama sürer (rezervasyonları bekler; promosyon, sanal numara, geçmiş konaklamalar, geçmiş envanter) → 6 folyo arşivi → paralel dönem → 7 geçiş gecesi: yenileri al, açık
@@ -454,7 +456,7 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 | 1.1 | **Profiller → Duraklat** | Kart *Duraklatıldı*; "Son parti" satırı *Tamam* (süren parti biter, yarıda kesilmez) | Kart *Çalışıyor*da kalıyorsa son partinin bitmesi beklenir (en çok 15 dk, kesin sınır); 30 dk sonra yarıda kalmış sayılır |
 | 1.2 | `bash scripts/guncelle.sh` | Yedek, bakım kipi, göçler (folyo arşivi tabloları, gece kimliği dizini çevrimiçi), derleme, köprü | Betik hata verirse veritabanı değişmez, site açılır; çıktı geliştiriciye. Bakım kipinde zamanlayıcı yeni parti başlatmaz |
 | 1.3 | Bağlantı → *Bağlantıyı dene* | Yeşil, köprü "kaynakla aynı" | Kırmızı: §6.6 bilinen hatalar |
-| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* rozeti **yok** (2. yayında kalkar) | Rozet duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
+| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* yerine "Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir" yazar | *Hazırlanıyor* duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
 
 ### Adım 2 — Profillerin bitmesi
 

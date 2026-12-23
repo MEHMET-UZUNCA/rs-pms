@@ -195,6 +195,7 @@ class FidelioRequests
     /** @return array<string, mixed> */
     private function batch(int $propertyId, string $entity, ?int $userId, string $owner): array
     {
+        $this->sync->requireOrder($propertyId, $entity);   // sırada beklerken önceki varlık yeniden başlatılmış olabilir
         $c = $this->sync->runBatch($propertyId, $entity, $userId, $owner);
         if (! $c) {
             return ['busy' => 1];

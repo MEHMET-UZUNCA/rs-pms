@@ -128,6 +128,10 @@ class FidelioReviewFixesTest extends DomainTestCase
 
     private function restart(string $entity): void
     {
+        if ($entity === 'reservations') {   // sıra: profil aktarımı bitmiş
+            app(FidelioSyncService::class)->cursors($this->property);
+            DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['status' => 'done']);
+        }
         app(FidelioSyncService::class)->control($this->property, $entity, 'restart');
     }
 
@@ -1092,6 +1096,8 @@ class FidelioReviewFixesTest extends DomainTestCase
         });
         try {
             $this->actingAs($user);
+            $sync->cursors($this->property);
+            DB::table('pms_fidelio_sync_cursors')->where('entity', 'reservations')->update(['status' => 'done']);   // açık bakiye rezervasyonu bekler
             foreach ([route('setup.fidelio-sync.test'), route('setup.fidelio-sync.trial'), route('setup.fidelio-sync.control', ['profiles', 'run']),
                 route('setup.fidelio-sync.control', ['profiles', 'estimate']), route('setup.fidelio-sync.balances'), route('setup.migration.live')] as $url) {
                 $this->post($url)->assertRedirect()->assertSessionHas('status', __('pms.fidelio_sync.queued'));

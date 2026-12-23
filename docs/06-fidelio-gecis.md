@@ -93,7 +93,7 @@ döviz rezervasyonların tutarı tek sayıda toplanmaz.
 Döviz: otelin ödeme dövizleri EUP ("Pay Euro") ve USP ("Pay US Dollar") RS PMS'te ayrı satırdır (2 hane, Fidelio kimliği `legacy_id`'ye
 yazılabilir); EUR / USD'ye çevrilmez. Bankadaki karşılıkları kur kuralında (`source_currency_code` EUR / USD; kur elle, otomatik değil)
 durur; dış çıktılar (Logo fişinde `CURR_TRANS`) bu karşılığı kullanır (`App\Support\CurrencyIso`). TRL → TRY gibi eski kod eşlemesi
-rezervasyon / folyo aktarımıyla (ikinci yayın) gelir.
+rezervasyon / folyo aktarımında yapılır.
 
 VIP: Fidelio'da etkin 1–6; pasif 11 ("VIP 11") ve 13 ("VIP 13") eski profil ve rezervasyonlarda kullanıldığı için RS PMS'te pasif satırdır
 (aktarımda bulunur, yeni seçimde çıkmaz).
@@ -528,11 +528,13 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
    varlık başına son 500 satır tutulur). Sonuç *Tamam*, *Hata* (parti hata verdi) ya da *Yarım kaldı* (süreç öldürüldü, kesin sınır
    aşıldı ya da takılı kaldı). Hata veren / yarım kalan partide okunan ve yeni, o denemenin gerçekten yaptığıdır (yazma izinden: okunan
    kimlikler ve o denemede açılan kayıtlar; güncellenen ayırt edilemez, 0); kartın "Son parti" satırı da sonucu ve yazılan kayıt sayısını
-   gösterir (önceki partinin sayısı kalmaz). Rezervasyon ve folyo aktarımı ikinci yayına dek *Hazırlanıyor*: panelden başlatılamaz,
-   zamanlayıcı da çalıştırmaz.
+   gösterir (önceki partinin sayısı kalmaz). Sıra zorunludur: profil aktarımı bitmeden rezervasyon, rezervasyon
+   aktarımı bitmeden *Açık bakiyeler* başlatılamaz (panel, `--next`, `--balances`; zamanlayıcı da çalıştırmaz). Profilin bir kez bitmesi
+   yeter (`first_done_at`): sonradan *Yenileri al* ya da *En yeniden başla* rezervasyonu durdurmaz. Rezervasyonda *En yeniden başla* ise folyo
+   arşivini ve açık bakiyeyi yeniden bitene dek kapatır. *Deneme partisi* ve *Toplamı say* sıra beklemez, hiçbir kayıt yazmaz. Hiçbiri kendiliğinden başlamaz, güncelleme de başlatmaz.
 5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
    Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).
-6. Profiller bitince ya da yeterince ilerleyince **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
+6. Profiller **bitince** **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
    Pencere süresi ekranda; pencere yavaşsa kendisi daralır. Kimlik penceresi yerine tarih penceresi gerekirse *Pencere* ayarından seçilir.
    Bitince *Yenileri al* aktarım sürerken açılan kayıtları getirir.
 7. Hata olursa son hata ekranda görünür; 3 hatada varlık durur. Bağlantıyı düzeltip *Tekrar dene*.
@@ -920,8 +922,7 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   parti büyüklüğü kalır). Durum satır kilidiyle (`lockForUpdate`) okunup yazılır.
 - **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta
   nedenini gösterir. Bu duraklama hata değildir: hata sayacı artmaz, son hata yazılmaz, istek listesinde istek *Bitti* görünür, neden kartta tek
-  satırdır; koşul gelince *Sürdür*. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
-  başlatılamaz.
+  satırdır; koşul gelince *Sürdür*. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz.
 - Okuma önce (yazma işlemi açık değilken), yazma sonra pencere başına bir işlemle (upsert 200'lük dilimlerle). Pencere başlamadan hata
   sayacı artırılır ve başlangıç anı yazılır: süreç çöker ya da süre sınırına takılırsa pencere hata sayılmış kalır, sonraki çalıştırma
   *pencere bitmeden kesildi* notunu gösterir. Biten pencere sayacı sıfırlar. Okuma hatasında konum ilerlemez; üç hatada (kesilme dahil) imleç

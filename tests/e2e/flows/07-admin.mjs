@@ -32,8 +32,8 @@ export default {
         // Zamanlayıcı e2e'de çalışmaz: "nabız yok" uyarısı gerçek uyarıdır, burada beklenir; başka hata uyarısı yine hata sayılır
         await t.goto('/settings/fidelio-import', { expectFlash: ['[data-no-heartbeat]'] });
         t.assert(await p.locator('[data-sync-cursor=profiles] [data-sync-remaining]').count() === 1, 'profil kartında aktarılan / kalan yok');
-        t.assert(await p.locator('[data-sync-preparing=reservations]').count() === 1, 'rezervasyon "hazırlanıyor" görünmüyor');
-        t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'hazırlanan rezervasyon aktarımı başlatılabiliyor');
+        t.assert(await p.locator('[data-sync-blocked=reservations]').count() === 1, 'rezervasyon "profil bitince başlar" uyarısı görünmüyor');
+        t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'profil bitmeden rezervasyon aktarımı başlatılabiliyor');
     },
     async 'Fidelio kaydı: promosyon, sanal numara, kimliksiz satır'(t) {
         const p = t.page;

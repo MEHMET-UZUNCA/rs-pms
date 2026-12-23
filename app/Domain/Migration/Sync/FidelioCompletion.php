@@ -321,15 +321,10 @@ class FidelioCompletion
             'last_rows' => $reservations->count()] + $s;
     }
 
-    /**
-     * Rezervasyon aktarımı bir kez sonuna dek bitti mi: durumu "bitti" ya da sonradan başlatılmış *Yenileri al* turu (floor_id yalnız bitmiş
-     * imleçte dolar, yeniden başlatma siler). Folyo arşivi ve açık bakiye kapısıyla aynı kural.
-     */
+    /** Rezervasyon aktarımı bir kez sonuna dek bitti mi (folyo arşivi ve açık bakiye kapısıyla aynı kural). */
     public function reservationsFinished(int $propertyId): bool
     {
-        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->first(['status', 'floor_id']);
-
-        return $c !== null && ($c->status === 'done' || $c->floor_id !== null);
+        return FidelioSyncService::finished($propertyId, 'reservations');
     }
 
     /**

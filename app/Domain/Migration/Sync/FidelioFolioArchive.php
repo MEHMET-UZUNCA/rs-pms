@@ -27,8 +27,7 @@ use Throwable;
  * eski konumu yazmaz. Pencere başlamadan hata sayacı artırılır (süreç çöker ya da süre sınırına takılırsa sayılır), biten pencere sıfırlar;
  * üç hatada imleç duraklar.
  *
- * Başlatma koşulları: rezervasyon aktarımı bitmiş olmalı (rezervasyon imleci "done"); hazırlanan varlık (FidelioSyncService::PREPARING,
- * 'postings') panelden ve zamanlayıcıdan başlatılamaz.
+ * Başlatma koşulu: rezervasyon aktarımı bir kez sonuna dek bitmiş olmalı (FidelioSyncService::finished).
  */
 class FidelioFolioArchive
 {
@@ -43,9 +42,6 @@ class FidelioFolioArchive
 
     /** Tarih pencereli aşama */
     public const DATED = 'revenue_none';
-
-    /** Hazırlık denetiminde kullanılan varlık adı (FidelioSyncService::PREPARING) */
-    public const ENTITY = 'postings';
 
     public const DEFAULT_BATCH = 1000;
 
@@ -158,19 +154,8 @@ class FidelioFolioArchive
     /** Başlatılabilir mi: null ya da engelin çeviri anahtarı. */
     public function blocker(int $propertyId): ?string
     {
-        if ($this->preparing()) {
-            return 'pms.fidelio_folio.blocked_preparing';
-        }
-        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->first(['status', 'floor_id']);
-
-        // Bitmiş ya da bittikten sonra "Yenileri al" (floor_id: önceki turun başlangıcı) ile yeni kayıtları alıyor: arşiv sürer
-        return $c !== null && ($c->status === 'done' || $c->floor_id !== null) ? null : 'pms.fidelio_folio.blocked_reservations';
-    }
-
-    /** Hazırlanan varlık (ikinci yayın): başlatılamaz, zamanlayıcı çalıştırmaz. Testler alt sınıfta açar. */
-    protected function preparing(): bool
-    {
-        return in_array(self::ENTITY, FidelioSyncService::PREPARING, true);
+        // Bittikten sonra "Yenileri al" ile yeni kayıtları alırken arşiv sürer
+        return FidelioSyncService::finished($propertyId, 'reservations') ? null : 'pms.fidelio_folio.blocked_reservations';
     }
 
     /**

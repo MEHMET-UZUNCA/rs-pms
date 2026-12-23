@@ -49,6 +49,7 @@ class FidelioMigrationsRerunTest extends TestCase
         $cursors = 'pms_fidelio_sync_cursors';
         foreach ([
             '2026_12_28_190000_fidelio_sync_request_open_key.php' => ['pms_fidelio_sync_requests', ['open_key']],
+            '2026_12_29_150000_fidelio_sync_first_done.php' => [$cursors, ['first_done_at']],
             '2026_12_28_180000_fidelio_sync_cursor_pending.php' => [$cursors, ['pending']],
             '2026_12_28_150000_fidelio_sync_cursor_version.php' => [$cursors, ['version']],
             '2026_12_28_120000_fidelio_sync_stats_cutoff.php' => [$cursors, ['stats_cutoff']],

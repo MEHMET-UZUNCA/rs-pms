@@ -12,10 +12,9 @@ use Illuminate\Support\Facades\DB;
  * (sıraya girerken ve çalışırken) ve pms:fidelio-sync --balances yalnız blocker()'ı sorar. Koşullar sırayla:
  *
  *  1. Kip Veri aktarımı ya da Paralel dönem (Fidelio hâlâ okunur; Geçiş tamamlandı kipinde bakiye zaten RS PMS'te).
- *  2. Rezervasyon aktarımı hazırlık listesinde değil (ikinci yayın).
- *  3. Rezervasyon aktarımı bir kez sonuna dek bitti: durumu "bitti" ya da sonradan başlatılmış *Yenileri al* turu (floor_id). Bitmemiş
+ *  2. Rezervasyon aktarımı bir kez sonuna dek bitti: durumu "bitti" ya da sonradan başlatılmış *Yenileri al* turu (floor_id). Bitmemiş
  *     aktarımda içerideki misafirin rezervasyonu RS PMS'te olmayabilir; bakiyesi atlanır ve sonra aynı pencere ikinci kez yazılmaz.
- *  4. Geçiş gecesi: Geçiş Merkezi kontrol listesinde "Eski PMS'te son gece kapanışı" ve "Son rezervasyon eşitlemesi" son MARK_HOURS
+ *  3. Geçiş gecesi: Geçiş Merkezi kontrol listesinde "Eski PMS'te son gece kapanışı" ve "Son rezervasyon eşitlemesi" son MARK_HOURS
  *     saat içinde işaretli. Eski bir provadan kalan işaret kapıyı açık tutmaz.
  */
 class FidelioBalancesGate
@@ -28,8 +27,6 @@ class FidelioBalancesGate
 
     public const MODE = 'pms.fidelio_sync.balances_gate.mode';
 
-    public const PREPARING = 'pms.fidelio_sync.balances_gate.preparing';
-
     public const RESERVATIONS = 'pms.fidelio_sync.balances_gate.reservations';
 
     public const NIGHT = 'pms.fidelio_sync.balances_gate.night';
@@ -40,11 +37,7 @@ class FidelioBalancesGate
         if (! MigrationSettings::for($propertyId)->shadow()) {
             return self::MODE;
         }
-        if ($this->preparing()) {
-            return self::PREPARING;
-        }
-        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->first(['status', 'floor_id']);
-        if ($c === null || ($c->status !== 'done' && $c->floor_id === null)) {
+        if (! FidelioSyncService::finished($propertyId, 'reservations')) {
             return self::RESERVATIONS;
         }
         $marked = DB::table('pms_migration_checklist')->where('property_id', $propertyId)->whereIn('step_key', self::STEPS)
@@ -68,12 +61,6 @@ class FidelioBalancesGate
         if ($key !== null) {
             throw new NotedException($key, $this->params($propertyId, $key));
         }
-    }
-
-    /** Rezervasyon ya da açık bakiye hazırlık listesindeyse (ikinci yayın) kapı kapalı. Testler alt sınıfta açar. */
-    protected function preparing(): bool
-    {
-        return array_intersect(['reservations', 'postings'], FidelioSyncService::PREPARING) !== [];
     }
 
     /** @return array<string, scalar|list<string>> */

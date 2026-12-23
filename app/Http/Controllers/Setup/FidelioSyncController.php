@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Center\NotedException;
 use App\Domain\Migration\Sync\FidelioBalancesGate;
 use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioFolioArchive;
@@ -42,7 +43,7 @@ class FidelioSyncController extends Controller
             'trial' => $trial && $trial->status === 'done' ? (array) json_decode((string) $trial->result, true) : null,
             'heartbeat' => $settings['heartbeat_at'] && Carbon::parse($settings['heartbeat_at'])->gt(now()->subMinutes(FidelioSyncService::HEARTBEAT_MINUTES)),
             'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c), 'batches' => $sync->recentBatches($p->id, $c->entity),
-                'details' => json_decode((string) $c->details, true) ?: []]),
+                'details' => json_decode((string) $c->details, true) ?: [], 'blocked' => $sync->blockedBy($p->id, $c->entity) !== null]),
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
             'detailCounts' => self::detailCounts($p->id),
@@ -153,19 +154,18 @@ class FidelioSyncController extends Controller
         abort_unless(in_array($entity, FidelioSyncService::ENTITIES, true), 404);
         $p = app(Property::class);
         $name = __('pms.fidelio_sync.entities.'.$entity);
-        try {
-            FidelioSyncService::assertReady($entity, $action);
-        } catch (\InvalidArgumentException $e) {
-            return back()->withErrors(['sync' => $e->getMessage()]);
-        }
         if (in_array($action, ['estimate', 'run'], true)) {   // Fidelio'yu okur: sıraya girer
+            if ($action === 'run' && $sync->blockedBy($p->id, $entity) !== null) {
+                return back()->withErrors(['sync' => __('pms.fidelio_sync.order_'.$entity)]);
+            }
+
             return $this->queued(app(FidelioRequests::class)->queue($p->id, $action === 'run' ? 'batch' : 'estimate', $entity, $request->user()?->id));
         }
         try {
             $sync->control($p->id, $entity, $action, $request->user()?->id);
 
             return back()->with('status', __('pms.fidelio_sync.done_'.$action, ['entity' => $name]));
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException|NotedException $e) {
             return back()->withErrors(['sync' => $e->getMessage()]);
         }
     }

@@ -51,6 +51,11 @@ class FidelioSync extends Command
             }
             if ($this->option('next')) {
                 $entity = $this->option('entity') ?: $sync->cursors($propertyId)->first(fn ($c) => $c->status !== 'done')?->entity;
+                if ($entity && $sync->blockedBy($propertyId, (string) $entity) !== null) {
+                    $this->error(__('pms.fidelio_sync.order_'.$entity));
+
+                    return self::FAILURE;
+                }
                 $c = $entity ? $sync->runIsolated($propertyId, (string) $entity) : null;
                 if (! $entity) {
                     $this->line('Aktarılacak varlık kalmadı.');

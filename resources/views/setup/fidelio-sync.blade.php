@@ -104,7 +104,7 @@
                     $d = $row->details;
                     $name = __('pms.fidelio_sync.entities.'.$entity);
                     $act = fn (string $a) => route('setup.fidelio-sync.control', ['entity' => $entity, 'action' => $a]);
-                    $preparing = in_array($entity, \App\Domain\Migration\Sync\FidelioSyncService::PREPARING, true);
+                    $blocked = $row->blocked;   // önceki varlık bitmedi
                 @endphp
                 <section class="win !min-h-fit max-w-6xl" data-sync-cursor="{{ $entity }}" data-state="{{ $c->status }}" data-phase="{{ $c->phase }}">
                     <div class="px-3 py-2 border-b border-line flex flex-wrap items-center gap-2 text-[13px]">
@@ -113,12 +113,11 @@
                             'bg-brand-50 text-brand-600' => $c->status === 'running', 'bg-danger/10 text-danger' => $c->status === 'paused', 'bg-panel text-muted' => $c->status === 'stopped'])
                               data-sync-state>{{ __('pms.fidelio_sync.states.'.$c->status) }}</span>
                         <span class="text-muted text-[12px]">{{ __('pms.fidelio_sync.by.'.$entity) }}</span>
-                        @if ($preparing)
-                            <span class="rounded px-2 py-0.5 text-[12px] font-semibold bg-amber-100 text-amber-800" data-sync-preparing="{{ $entity }}"
-                                  title="{{ __('pms.fidelio_sync.preparing_hint') }}">{{ __('pms.fidelio_sync.preparing_badge') }}</span>
+                        @if ($blocked)
+                            <span class="rounded px-2 py-0.5 text-[12px] font-semibold bg-amber-100 text-amber-800" data-sync-blocked="{{ $entity }}">{{ __('pms.fidelio_sync.order_'.$entity) }}</span>
                         @endif
                         <div class="ml-auto flex flex-wrap gap-1">
-                            @if ($preparing)
+                            @if ($blocked && in_array($c->status, ['stopped', 'paused'], true))
                             @elseif ($c->status === 'stopped')
                                 {{-- Elle duraklatılmış (daha önce çalışmış) varlık "Sürdür"; hiç çalışmamış "Başlat". Hatayla duran (paused) "Tekrar dene" --}}
                                 <form method="POST" action="{{ $act('start') }}">@csrf<button class="btn btn-primary !h-7" data-sync-start>{{ __($c->last_run_at ? 'pms.fidelio_sync.continue' : 'pms.fidelio_sync.start') }}</button></form>
@@ -131,10 +130,10 @@
                                 <form method="POST" action="{{ $act('skip_in_house') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.skip_in_house_confirm')))">@csrf
                                     <button class="btn !h-7" data-sync-skip-in-house>{{ __('pms.fidelio_sync.skip_in_house') }}</button></form>
                             @endif
-                            @if ($c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null)
+                            @if ($c->status === 'done' && ! $blocked && $c->strategy === 'id' && $c->start_id !== null)
                                 <form method="POST" action="{{ $act('catchup') }}">@csrf<button class="btn btn-primary !h-7" data-sync-catchup>{{ __('pms.fidelio_sync.catchup') }}</button></form>
                             @endif
-                            @if ($c->status !== 'done' && ! $preparing)
+                            @if ($c->status !== 'done' && ! $blocked)
                                 <form method="POST" action="{{ $act('run') }}">@csrf<button class="btn !h-7" data-sync-run>{{ __('pms.fidelio_sync.run') }}</button></form>
                             @endif
                             <form method="POST" action="{{ $act('estimate') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.estimate_confirm')))">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.estimate') }}</button></form>
@@ -168,7 +167,7 @@
                             @endif
                             <div data-sync-remaining>{{ __('pms.fidelio_sync.done_remaining', ['done' => $fmt($c->processed), 'remaining' => $p['remaining'] !== null ? $fmt($p['remaining']) : '—']) }}
                                 · {{ __('pms.fidelio_sync.current_size', ['count' => $fmt($c->batch_size)]) }}</div>
-                            @if ($p['next_at'])
+                            @if ($p['next_at'] && ! $blocked)
                                 <div data-sync-next>{{ __('pms.fidelio_sync.next_batch', ['at' => $p['next_at']->format('H:i')]) }}</div>
                             @endif
                             <div class="text-muted">{{ __('pms.fidelio_sync.counts', ['processed' => $fmt($c->processed), 'created' => $fmt($c->created), 'updated' => $fmt($c->updated),

@@ -16,7 +16,7 @@ use Tests\Feature\Domain\DomainTestCase;
 
 /**
  * Açık bakiye kapısı (docs/28 §28.8): panel düğmesi, adres, istek kuyruğu ve pms:fidelio-sync --balances yalnız geçiş gecesi koşullarında
- * açık (kip, hazırlık, rezervasyon aktarımı bitti, kontrol listesinde son kapanış + son eşitleme taze işaretli). Kapı açıkken bu testte
+ * açık (kip, rezervasyon aktarımı bitti, kontrol listesinde son kapanış + son eşitleme taze işaretli). Kapı açıkken bu testte
  * içeride misafir yoktur: iş "içeride misafir yok" ile biter (kapıdan geçtiğinin kanıtı).
  */
 class FidelioBalancesGateTest extends DomainTestCase
@@ -27,15 +27,6 @@ class FidelioBalancesGateTest extends DomainTestCase
     {
         parent::setUp();
         $this->app->instance(FidelioSource::class, new FakeFidelioSource([]));
-        $this->app->bind(FidelioBalancesGate::class, fn () => new class extends FidelioBalancesGate
-        {
-            public static bool $ready = true;
-
-            protected function preparing(): bool
-            {
-                return ! self::$ready;
-            }
-        });
         app(FidelioSyncService::class)->cursors($this->property);
         $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
@@ -63,6 +54,7 @@ class FidelioBalancesGateTest extends DomainTestCase
     private function night(): void
     {
         $this->mode('parallel');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['status' => 'done']);   // sıra: profil önce
         $this->reservations('done');
         $this->mark(FidelioBalancesGate::STEPS);
     }
@@ -81,12 +73,6 @@ class FidelioBalancesGateTest extends DomainTestCase
         $this->assertSame(FidelioBalancesGate::MODE, $this->gate()->blocker($this->property), 'geçiş tamamlandıysa bakiye zaten RS PMS\'te');
 
         $this->mode('sync');
-        $this->gate()::$ready = false;
-        try {
-            $this->assertSame(FidelioBalancesGate::PREPARING, $this->gate()->blocker($this->property));
-        } finally {
-            $this->gate()::$ready = true;
-        }
         $this->assertSame(FidelioBalancesGate::RESERVATIONS, $this->gate()->blocker($this->property), 'rezervasyon aktarımı sürüyor');
         $this->reservations('stopped');
         $this->assertSame(FidelioBalancesGate::RESERVATIONS, $this->gate()->blocker($this->property));
@@ -101,10 +87,6 @@ class FidelioBalancesGateTest extends DomainTestCase
         $this->mark(FidelioBalancesGate::STEPS);
         $this->assertNull($this->gate()->blocker($this->property));
         $this->assertNull($this->gate()->message($this->property));
-
-        // Varsayılan (alt sınıfsız) kapı: rezervasyon hazırlık listesindeyken kapalı
-        $this->assertSame(in_array('reservations', FidelioSyncService::PREPARING, true) ? FidelioBalancesGate::PREPARING : null,
-            (new FidelioBalancesGate)->blocker($this->property));
     }
 
     public function test_route_queue_and_command_refuse_with_the_reason_and_the_card_shows_it(): void

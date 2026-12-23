@@ -20,7 +20,7 @@ use Tests\Feature\Domain\DomainTestCase;
 
 /**
  * Folyo arşivi (docs/06 §6.11): PRO_ISV_POSTINGS ve PRO_ISV_RESERVATIONREVENUE bütün kolonlarıyla tipli, salt okunur arşiv tablolarına; RS PMS
- * folyosuna, defterine, gelirine karışmaz. Ayrı imleç: rezervasyon aktarımı bitmeden ve hazırlanan varlıkken başlamaz; kimlik pencereleriyle
+ * folyosuna, defterine, gelirine karışmaz. Ayrı imleç: rezervasyon aktarımı bitmeden başlamaz; kimlik pencereleriyle
  * en büyükten küçüğe, tekil, duraklat / sürdür. Veriler uydurmadır.
  */
 class FidelioFolioArchiveTest extends DomainTestCase
@@ -32,15 +32,6 @@ class FidelioFolioArchiveTest extends DomainTestCase
         parent::setUp();
         $this->source = new FakeFidelioSource([]);
         $this->app->instance(FidelioSource::class, $this->source);
-        $this->app->bind(FidelioFolioArchive::class, fn ($app) => new class($app->make(FidelioSyncService::class)) extends FidelioFolioArchive
-        {
-            public static bool $ready = true;
-
-            protected function preparing(): bool
-            {
-                return ! self::$ready;
-            }
-        });
         app(FidelioSyncService::class)->cursors($this->property);
         $this->reservationsDone(true);
         FidelioFolioArchive::$budgetSeconds = 0;   // bir çalıştırma bir pencere (süre bütçesi testi ayrı)
@@ -139,7 +130,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->assertStringContainsString('DDATE IS NULL', $odbc->pageSql('revenue_none', ['strategy' => 'date', 'from' => '1990-01-01', 'to' => '1990-01-01', 'rest' => true], 100));
     }
 
-    public function test_archive_waits_for_reservations_and_the_preparing_guard(): void
+    public function test_archive_waits_for_reservations(): void
     {
         $this->reservationsDone(false);
         try {
@@ -156,16 +147,6 @@ class FidelioFolioArchiveTest extends DomainTestCase
         DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['floor_id' => null]);   // baştan alındı
         $this->assertSame('pms.fidelio_folio.blocked_reservations', $this->archive()->blocker($this->property));
         $this->reservationsDone(true);
-
-        // Gerçek sınıf: 'postings' hazırlanan varlık (ikinci yayın) olduğu sürece başlatılamaz
-        $real = new FidelioFolioArchive(app(FidelioSyncService::class));
-        if (in_array('postings', FidelioSyncService::PREPARING, true)) {
-            $this->assertSame('pms.fidelio_folio.blocked_preparing', $real->blocker($this->property));
-            $this->expectException(\InvalidArgumentException::class);
-            $real->control($this->property, 'start');
-        } else {
-            $this->assertNull($real->blocker($this->property));
-        }
     }
 
     public function test_every_posting_and_revenue_row_is_archived_typed_once_and_never_touches_the_live_folio(): void

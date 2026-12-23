@@ -6,8 +6,10 @@ use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\NotedException;
-use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\Connection\BridgeException;
+use App\Domain\Migration\Sync\FidelioBalancesGate;
+use App\Domain\Migration\Sync\FidelioFolioArchive;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
@@ -88,8 +90,8 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame('done', $this->cursor($entity)->status);
     }
 
-    /** Hazırlanan varlık (panelden başlatılamaz): aktarım mantığı testleri imleci doğrudan açar (ikinci yayında panel açar). */
-    private function startPreparing(string $entity): void
+    /** Aktarım mantığı testleri imleci doğrudan açar: sıra koşulu (profil bitmiş olmalı) ayrı test edilir. */
+    private function activate(string $entity): void
     {
         $this->sync->cursors($this->property);
         DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update(['status' => 'active']);
@@ -425,24 +427,18 @@ class FidelioSyncTest extends DomainTestCase
 
     /**
      * Zamanlayıcı adil sıra: vadesi gelenlerden en uzun bekleyen çalışır; profil partisi aralığından uzun sürse de rezervasyon aç kalmaz.
-     * Bağımlılık korunur: profil dilimi daha bitmemişken çalışan rezervasyon partisi, profili gelmemiş rezervasyonun profilini kimliğiyle
-     * Fidelio'dan okur (profil sırasını beklemeden), sonraki profil partisi aynı profili ikinci kez açmaz.
+     * Profil bir kez bitmiş, *Yenileri al* turu sürüyor: rezervasyon partisi, profili gelmemiş rezervasyonun profilini kimliğiyle
+     * Fidelio'dan okur, sonraki profil partisi aynı profili ikinci kez açmaz. İlk profil turu bitmeden rezervasyon çalışmaz.
      */
     public function test_scheduler_runs_the_entity_waiting_longest_and_a_reservation_still_brings_its_missing_profile(): void
     {
         $this->reservationRows();
-        $this->sync = new class(app(FidelioImporter::class)) extends FidelioSyncService
-        {
-            protected function preparing(string $entity): bool
-            {
-                return false;   // rezervasyon ikinci yayında açılır; sıra burada denenir
-            }
-        };
         $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 5], null);
         $this->batchSize('profiles', 2);
         $this->batchSize('reservations', 10);
         $this->sync->control($this->property, 'profiles', 'start');
-        $this->startPreparing('reservations');
+        $this->activate('reservations');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['floor_id' => 0]);   // *Yenileri al* turu
 
         $first = $this->sync->runDue($this->property);   // ikisi de hiç çalışmadı: eşit bekleme, ENTITIES sırası
         $this->assertSame('profiles', $first->entity);
@@ -468,7 +464,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->reservationRows();
         $this->runUntilDone('profiles');
         $this->batchSize('reservations', 2);
-        $this->startPreparing('reservations');
+        $this->activate('reservations');
 
         $inHouse = $this->sync->runBatch($this->property, 'reservations');   // ilk parti: içerideki misafirler
         $this->assertSame(['id', 1, 1, null], [$inHouse->phase, (int) $inHouse->last_rows, (int) $inHouse->created, $inHouse->last_key]);
@@ -601,7 +597,7 @@ class FidelioSyncTest extends DomainTestCase
         // Ana anahtarlar
         $this->post(route('setup.fidelio-sync.master', 'auto_on'))->assertSessionHas('status');
         $this->assertTrue($this->sync->settings($this->property)['auto']);
-        $this->startPreparing('reservations');
+        $this->activate('reservations');
         $this->post(route('setup.fidelio-sync.master', 'pause_all'))->assertSessionHas('status');
         $this->assertSame(['stopped', 'stopped'], $this->sync->cursors($this->property)->pluck('status')->values()->all());
         $this->post(route('setup.fidelio-sync.master', 'auto_off'));
@@ -743,7 +739,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->reservationRows();
         $this->runUntilDone('profiles');
         $this->sync->configure($this->property, 'reservations', ['in_house_days' => 30]);   // 9002 40 gün önce geldi: aralık dışında
-        $this->startPreparing('reservations');
+        $this->activate('reservations');
         $c = $this->sync->runBatch($this->property, 'reservations');
         $this->assertSame(['id', 0, null], [$c->phase, (int) $c->last_rows, $c->in_house_ids]);   // içeride (aralıkta) kimse yok: geçiş biter
         $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', '9002')->count());
@@ -892,10 +888,10 @@ class FidelioSyncTest extends DomainTestCase
 
     /**
      * Otel 5: profil kartında parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, tahmini bitiş ve son partiler listesi
-     * (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma, toplam, sonuç). Rezervasyon ve folyo hazırlanıyor:
-     * panelden başlatılamaz, zamanlayıcı da çalıştırmaz.
+     * (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma, toplam, sonuç). Sıra: profil bitmeden rezervasyon,
+     * rezervasyon bitmeden açık bakiye başlatılamaz (panel, sıradaki istek, CLI, zamanlayıcı); bitince de kendiliğinden başlamaz.
      */
-    public function test_profile_card_shows_progress_and_last_batches_and_reservations_are_preparing(): void
+    public function test_profile_card_shows_progress_and_last_batches_and_transfer_order_is_enforced(): void
     {
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
@@ -910,16 +906,115 @@ class FidelioSyncTest extends DomainTestCase
             ->assertSee('1005 – 1006');
         $this->assertSame(2, substr_count($page->getContent(), 'data-sync-batch-row'));
 
-        foreach (['reservations'] as $entity) {   // folyo (kayıt arşivi) bu ekranda ayrı imleç değil; PREPARING listesinde de
-            $page->assertSee('data-sync-preparing="'.$entity.'"', false);
-            $this->post(route('setup.fidelio-sync.control', [$entity, 'start']))->assertSessionHasErrors('sync');
-            $this->assertSame('stopped', $this->cursor($entity)->status);
-            $this->post(route('setup.fidelio-sync.control', [$entity, 'run']))->assertSessionHasErrors('sync');
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $this->sync->save($this->property, ['auto' => true], null);
+        $set = fn (string $entity, array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update($v);
+        $control = fn (string $action) => $this->post(route('setup.fidelio-sync.control', ['reservations', $action]));
+        $page->assertSee('data-sync-blocked="reservations"', false)->assertSee('data-balances-blocker', false);
+        foreach (['start', 'resume', 'run'] as $action) {
+            $control($action)->assertSessionHasErrors(['sync' => __('pms.fidelio_sync.order_reservations')]);
         }
-        DB::table('pms_fidelio_sync_cursors')->where('entity', 'reservations')->update(['status' => 'active', 'last_run_at' => null]);   // eski kurulumda açık kalmış
-        DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => 'done']);
+        $control('restart')->assertSessionHasNoErrors();   // yalnız konumu sıfırlar
+        $this->assertSame('stopped', $this->cursor('reservations')->status);
+        $set('reservations', ['status' => 'paused']);
+        $control('restart')->assertSessionHasErrors('sync');   // duraklatılmışı yeniden başlatmak çalıştırırdı
+        $this->artisan('pms:fidelio-sync --next --entity=reservations')->expectsOutputToContain(__('pms.fidelio_sync.order_reservations'))->assertFailed();
+        $r = app(FidelioRequests::class)->runNow($this->property, 'batch', 'reservations');   // sıradayken profil yeniden başlatılmış
+        $this->assertSame(['failed', __('pms.fidelio_sync.order_reservations')], [$r->status, MigrationNote::render($r->error)]);
+        $set('profiles', ['status' => 'stopped']);
+        $set('reservations', ['status' => 'active', 'last_run_at' => null]);
+        $this->assertNull($this->sync->runDue($this->property), 'zamanlayıcı sırası gelmemiş varlığı çalıştırmaz');
+        $this->assertSame(0, (int) $this->cursor('reservations')->batches);
+
+        // Profil bitti: rezervasyon yine kendiliğinden başlamaz, elle başlar; açık bakiye rezervasyonu bekler
+        $set('profiles', ['status' => 'done']);
+        $set('reservations', ['status' => 'stopped']);
+        $this->assertNull($this->sync->runDue($this->property));
+        $this->get(route('setup.fidelio-sync'))->assertDontSee('data-sync-blocked', false)->assertSee('data-balances-blocker', false);
+        $wait = __(FidelioBalancesGate::RESERVATIONS);
+        $this->post(route('setup.fidelio-sync.balances'))->assertSessionHasErrors(['sync' => $wait]);
+        $this->artisan('pms:fidelio-sync --balances')->expectsOutputToContain($wait)->assertFailed();
+        $this->assertSame('pms.fidelio_folio.blocked_reservations', app(FidelioFolioArchive::class)->blocker($this->property));
+        $control('start')->assertSessionHasNoErrors();
+        $this->assertSame('active', $this->cursor('reservations')->status);
+        $this->assertSame(FidelioBalancesGate::RESERVATIONS, app(FidelioBalancesGate::class)->blocker($this->property), 'başladı, bitmedi');
+        $set('reservations', ['status' => 'done']);   // arşiv açılır; açık bakiye yalnız geçiş gecesi (kapının kendi testi: FidelioBalancesGateTest)
+        $this->assertSame([null, FidelioBalancesGate::NIGHT], [app(FidelioFolioArchive::class)->blocker($this->property), app(FidelioBalancesGate::class)->blocker($this->property)]);
+        $this->assertSame('idle', app(FidelioFolioArchive::class)->state($this->property)['status'], 'arşiv de elle başlatılır');
+    }
+
+    /** Profil bir kez bittiyse en yeniden başlatmak rezervasyonu ve Yenileri al turunu durdurmaz; ilk turda ve kayıtsız eski işarette kapalı. */
+    public function test_restarting_finished_profiles_does_not_block_reservations(): void
+    {
         $this->sync->save($this->property, ['auto' => true], null);
         MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
-        $this->assertNull($this->sync->runDue($this->property), 'zamanlayıcı hazırlanan varlığı çalıştırmaz');
+        $blocked = fn () => $this->sync->blockedBy($this->property, 'reservations');
+        $set = fn (string $entity, array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update($v);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->assertSame('profiles', $blocked(), 'ilk tur bitmeden baştan alındı');
+        $this->assertNull($this->cursor('profiles')->first_done_at);
+
+        for ($i = 0; $i < 50 && $this->cursor('profiles')->status !== 'done'; $i++) {
+            $this->sync->runBatch($this->property, 'profiles');
+        }
+        $first = $this->cursor('profiles')->first_done_at;
+        $this->assertNotNull($first);
+        $this->sync->control($this->property, 'reservations', 'start');
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->assertSame(['stopped' => false, 'first' => $first], ['stopped' => FidelioSyncService::finished($this->property, 'profiles'), 'first' => $this->cursor('profiles')->first_done_at]);
+        $this->assertNull($blocked());
+        $set('profiles', ['status' => 'stopped']);
+        $this->assertSame('reservations', $this->sync->dueCursor($this->property)?->entity, 'zamanlayıcı rezervasyonu sürdürür');
+        $set('reservations', ['status' => 'done', 'strategy' => 'id', 'start_id' => 7001]);
+        $this->sync->control($this->property, 'reservations', 'catchup');
+        $this->assertSame('active', $this->cursor('reservations')->status);
+
+        // Eski denemeden kalan işaret, aktarılmış profil yoksa sırayı açmaz
+        DB::table('pms_profiles')->where('property_id', $this->property)->where('legacy_system', 'fidelio')->update(['legacy_system' => null]);
+        $this->assertSame('profiles', $blocked());
+        $this->assertNull($this->sync->dueCursor($this->property));
+    }
+
+    /** Güncellemeden önce bitmiş (ya da bittikten sonra Yenileri al turundaki) imlece ilk bitiş anı yazılır, sürene yazılmaz. */
+    public function test_first_done_is_filled_for_already_finished_cursors(): void
+    {
+        $this->sync->cursors($this->property);
+        $migration = require database_path('migrations/2026_12_29_150000_fidelio_sync_first_done.php');
+        foreach ([[['status' => 'done', 'floor_id' => null], true], [['status' => 'active', 'floor_id' => 900], true], [['status' => 'active', 'floor_id' => null], false]] as [$v, $filled]) {
+            DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update($v + ['first_done_at' => null, 'last_run_at' => '2026-12-20 10:00:00']);
+            $migration->up();
+            $migration->up();
+            $this->assertSame($filled ? '2026-12-20 10:00:00' : null, $this->cursor('profiles')->first_done_at);
+        }
+    }
+
+    /** Yükseltme: etkin kalmış rezervasyon imleci durdurulur, konumu ve profil imleci değişmez; zamanlayıcı ikisini de başlatmaz. */
+    public function test_unlocking_leaves_reservation_transfer_not_started(): void
+    {
+        $this->sync->save($this->property, ['auto' => true], null);
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $migration = require database_path('migrations/2026_12_29_140000_stop_unlocked_reservation_cursors.php');
+        $this->sync->cursors($this->property);
+        $all = fn () => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->orderBy('id')->get();
+        $row = (array) $all()->firstWhere('entity', 'reservations');
+        DB::table('pms_fidelio_sync_cursors')->insert(['id' => $row['id'] + 1000, 'entity' => 'postings'] + $row);
+        foreach (['active', 'running', 'paused', 'stopped'] as $status) {
+            DB::table('pms_fidelio_sync_cursors')->whereIn('entity', ['reservations', 'postings'])->update(['status' => $status, 'last_id' => 42]);
+            DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => 'active', 'last_id' => 77, 'updated_at' => '2026-01-01 00:00:00']);
+            $profile = (array) $all()->firstWhere('entity', 'profiles');
+            $migration->up();
+            $migration->up();
+            $this->assertSame($profile, (array) $all()->firstWhere('entity', 'profiles'));
+            foreach (['reservations', 'postings'] as $entity) {
+                $this->assertSame([$status === 'paused' ? 'paused' : 'stopped', '42'], [($c = $all()->firstWhere('entity', $entity))->status, (string) $c->last_id]);
+            }
+        }
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => 'done']);
+        $this->assertNull($this->sync->runDue($this->property), 'zamanlayıcı başlatılmamış imlece dokunmaz');
+        $this->artisan('pms:fidelio-sync')->assertSuccessful();
+        $this->assertSame(0, DB::table('pms_reservations')->where('legacy_system', 'fidelio')->count());
     }
 }
