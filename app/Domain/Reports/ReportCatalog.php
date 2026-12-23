@@ -36,6 +36,7 @@ class ReportCatalog
         'open_balances' => ['group' => 'finance', 'filters' => [], 'method' => 'openBalances'],
         'credit_limit' => ['group' => 'finance', 'filters' => [], 'method' => 'creditLimit'],   // A4
         'ar_aging' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAging', 'landscape' => true],
+        'ar_aging_by_type' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAgingByType', 'landscape' => true],   // Suite8 4609
         'trial_balance' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'trialBalance'],   // Suite8 Trial Balance
         'adjustments' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'adjustments', 'landscape' => true],   // Suite8 Adjustment Report
         'deposit_ledger' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'depositLedger', 'landscape' => true],   // Suite8 Deposit Ledger
@@ -57,7 +58,8 @@ class ReportCatalog
 
     /**
      * Fidelio Suite8'teki rapor numarası (Suite8'de numara rapor adının başındadır, docs/10 §10.6). Yalnız otelin Fidelio ekranından alınmış
-     * numaralar: zamanlanmış görevler listesi (docs/10 §10.x) ve fiyat raporları (26.11.2026, docs/10 §10.1). Numara uydurulmaz; bilinmeyen
+     * numaralar: zamanlanmış görevler listesi (docs/10 §10.x) ve fiyat raporları (26.11.2026, docs/10 §10.1); harfsiz numara Suite8 resmî
+     * kılavuzundaki standart rapor dosyasından (FCR_PMS_<no>_…), yalnız içeriği bizdeki raporla örtüşüyorsa. Numara uydurulmaz; bilinmeyen
      * raporun numarası yoktur. Birden çok numara: otelde aynı raporun iki sürümü (ör. yönetici raporu C8900 / P4706).
      *
      * @var array<string, list<string>>
@@ -67,6 +69,7 @@ class ReportCatalog
         'manager' => ['C8900', 'P4706'], 'department_totals' => ['C4700'], 'daily_revenue' => ['P4520'], 'cashier' => ['C4504'],
         'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'],
         'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
+        'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'],
     ];
 
     /** Raporun Fidelio numarası ("C8900 / P4706"); yoksa null. */

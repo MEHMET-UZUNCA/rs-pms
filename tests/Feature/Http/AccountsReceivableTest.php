@@ -5,8 +5,10 @@ namespace Tests\Feature\Http;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reservations\Models\Reservation;
 use App\Mail\StatementMail;
 use App\Models\User;
@@ -40,6 +42,53 @@ class AccountsReceivableTest extends DomainTestCase
     private function cityLedger(): int
     {
         return (int) TransactionCode::where('property_id', $this->property)->where('payment_kind', 'city_ledger')->value('id');
+    }
+
+    /**
+     * Suite8 4610 A/R Aging Report - 30 (alfabetik) ve 4609 (hesap türüne göre gruplu, tür başına toplam): aynı 30 günlük dönemler;
+     * bakiyesi 0 hesap listelenmez; türsüz hesap en sonda.
+     */
+    public function test_ar_aging_alphabetical_and_by_account_type(): void
+    {
+        $ar = app(ArService::class);
+        $type = fn (string $code, string $name) => DB::table('pms_ar_account_types')->where('property_id', $this->property)->where('code', $code)->value('id')
+            ?? DB::table('pms_ar_account_types')->insertGetId(['property_id' => $this->property, 'code' => $code, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        $open = function (string $name, ?int $typeId, float $amount, string $date) use ($ar) {
+            $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'company', 'company_name' => $name, 'display_name' => $name,
+                'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('pms_ar_accounts')->insertGetId(['property_id' => $this->property, 'ar_account_type_id' => $typeId, 'account_number' => 'T'.$profile,
+                'profile_id' => $profile, 'name' => $name, 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
+            if ($amount) {
+                $ar->manualCharge(DB::table('pms_ar_accounts')->find($id), $amount, $date, 'test', null);
+            }
+        };
+        [$ta, $cmp] = [$type('TAG', 'Acenta'), $type('CMP', 'Şirket')];
+        $c = 'CMP '.DB::table('pms_ar_account_types')->where('id', $cmp)->value('name');
+        $open('Zeta Tur', $ta, 300, '2026-09-01');
+        $open('Alfa Ltd', $cmp, 200, '2026-11-20');
+        $open('Beta Ltd', $cmp, 100, '2026-09-01');
+        $open('Sıfır Ltd', $cmp, 0, '2026-11-20');
+        $open('Türsüz', null, 50, '2026-11-20');
+        $property = Property::query()->findOrFail($this->property);
+        $f = ['from' => CarbonImmutable::parse('2026-12-01'), 'to' => CarbonImmutable::parse('2026-12-01')];
+
+        $alpha = app(ReportBuilder::class)->run('ar_aging', $property, $f);
+        $names = collect($alpha['rows'])->pluck('name')->intersect(['Zeta Tur', 'Alfa Ltd', 'Beta Ltd', 'Sıfır Ltd', 'Türsüz'])->values()->all();
+        $this->assertSame(['Alfa Ltd', 'Beta Ltd', 'Türsüz', 'Zeta Tur'], $names, 'alfabetik, bakiyesi 0 yok');
+        $this->assertArrayNotHasKey('group', $alpha);
+
+        $byType = app(ReportBuilder::class)->run('ar_aging_by_type', $property, $f);
+        $this->assertSame('account_type', $byType['group']['by']);
+        $order = collect($byType['rows'])->whereIn('name', ['Zeta Tur', 'Alfa Ltd', 'Beta Ltd', 'Türsüz'])->map(fn ($r) => $r['account_type'].'|'.$r['name'])->values()->all();
+        $this->assertSame([$c.'|Alfa Ltd', $c.'|Beta Ltd', 'TAG Acenta|Zeta Tur', '|Türsüz'], $order, 'türe göre, tür içinde alfabetik, türsüz sonda');
+        $this->assertSame(collect($alpha['rows'])->sum('total'), collect($byType['rows'])->sum('total'));
+        $this->assertEquals($alpha['totals'], $byType['totals']);
+
+        $html = $this->actingAs($this->user)->get('/reports?r=ar_aging_by_type&show=1&from=01.12.2026')->assertOk()
+            ->assertSee('<span class="font-mono text-[12px] text-muted" data-report-number>4609</span>', false)->assertSee('data-report-group="'.$c.'"', false)->getContent();
+        preg_match('/data-report-subtotal="'.preg_quote($c, '/').'">(.*?)<\/tr>/s', $html, $m);
+        $this->assertStringContainsString('300,00', $m[1] ?? '', 'CMP ara toplamı 200 + 100');
+        $this->actingAs($this->user)->get('/reports?r=ar_aging&show=1&from=01.12.2026')->assertOk()->assertSee('4610 '.__('pms.reports.r.ar_aging'));
     }
 
     public function test_city_ledger_payment_creates_ar_invoice_with_auto_account_and_checkout(): void

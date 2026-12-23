@@ -87,6 +87,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI11 | Depozito defteri (Deposit Ledger) | Suite8 Deposit Ledger: gün sonunda depozito defterinde bakiyesi olan ya da o gün hareketi olan rezervasyonlar / hesaplar — onay no, misafir, oda, geliş, durum, folyo, alınan, girişte aktarılan, günün hareketi, bakiye. Toplam bakiye Trial Balance depozito kapanışının eksisiyle aynı (defter alacak tutar). Gece kapanışı paketinde | Tarih |
 | FI12 | Fatura listesi (Invoice Journal) | Suite8 Invoice Journal: aralıkta kesilen faturalar ve iade faturaları (proforma hariç) — tarih, numara (iade faturasında ← asıl fatura no), tür, durum (kesildi / iptal), oda / hesap, folyo, faturalanan, net, vergi, toplam, para birimi, kesen. Gece kapanışı paketinde | Tarih aralığı, kullanıcı |
 | FI8 | Credit Limit Report | Kredi limitini aşan açık hesaplar, en çok aşan önce: oda, ad, rez. no, folyo, limitin kaynağı (folyo / rezervasyon / Genel Ayarlar varsayılanı), limit, bakiye, aşım. Limit ve bakiye kapsamı `CreditLimitService`'ten (kasadaki uyarı ve aşım listesiyle aynı). Gece kapanışı paketinde, oda ücretleri yazıldıktan sonraki haliyle (A4) | — |
+| FI13 | A/R Aging 30 (4610 alfabetik, 4609 hesap türüne göre) | Cari hesap başına açık bakiye: vadesi gelmemiş, 1–30, 31–60, 61–90, 90+, dağıtılmamış tahsilat, toplam, kredi limiti. Geçmiş tarih seçilirse o günkü hal. 4609 hesap türüne göre gruplu (tür başına ara toplam; türsüz hesaplar sonda). 4610 gece kapanışı paketinde | Tarih |
 
 ### Fiyat (Rates) — Fidelio'da kullanılan raporlardan (26.11.2026)
 | # | Fidelio raporu | RS PMS karşılığı | Veri |
@@ -146,12 +147,19 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Günlük gelir (FI2) | daily_revenue | P4520 | Otel, zamanlanmış görevler |
 | Kasa raporu (FI5) | cashier | C4504 | Otel, zamanlanmış görevler |
 | RT1–RT9 | by_rate_code, forecast_segment, acg_summary, rate_discrepancy, rate_changes, rate_distribution, discounts, blocks_by_type | C4330, P4473 / C4473, P4333, P4324, P4341, P4039, P4326, P4375 | Otel, fiyat raporları (26.11.2026) |
+| Cari yaşlandırma 30, alfabetik | ar_aging | 4610 | Suite8 Cashier Manual s.289 (`FCR_PMS_4610_AR_AGING_REPORT_30_ALPHA`): 30 günlük dönemler, hesaplar alfabetik |
+| Cari yaşlandırma 30, hesap türüne göre | ar_aging_by_type | 4609 | Suite8 Cashier Manual s.289 (`FCR_PMS_4609_AR_AGING_REPORT_30_BY_TYPE`): aynı dönemler, türe göre gruplu, tür başına toplam |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
-departman toplamları; bizde ayrı rapor değil); P4329 (ayrıntılı fiyat farkı, yok). Suite8 kılavuzunda numarasıyla geçen ama otelin
-kullandığı bilinmeyen standart raporlar: 4415 HSK Rooms per Search, 4420 HSK Rooms per Attendant (Rooms Management / Setup Manual),
-4501 Trial Balance Sep VAT (How To Manual), 4589 Simple Commission (Miscellaneous Manual), 4609 / 4610 AR Aging 30 by type / alpha (Cashier
-Manual). Otelin kullandığı numara listesi gelince eksikler aynı numarayla eklenir.
+departman toplamları; bizde ayrı rapor değil); P4329 (ayrıntılı fiyat farkı, yok).
+
+Suite8 kılavuzunda numarasıyla geçen standart raporlar (kullanıcı kararı: içeriği uyan aynı numarayla eklenir):
+- **4609 / 4610** A/R Aging 30 by type / alpha → bağlandı (yukarıda). Suite8'deki "eski hesaplar dahil" ve "bakiyesi 0 hesaplar dahil"
+  parametreleri bizde sabit: silinmiş ve bakiyesi 0 hesap listelenmez. A/R Aging 15 (15 günlük dönem) yok.
+- **4501** Trial Balance Sep VAT → **bağlanmadı.** Kılavuza göre (How To Manual s.193) İsrail'e özel denge raporu: KDV'yi yalnız kapanış
+  günü faturası basılmış kayıtlar için ayrı hesaplar, özel Oracle görünümleri ve gece kapanışı yordamı ister. Bizim defter dengesi (FI9)
+  standart Trial Balance'tır (misafir / depozito / cari defterleri); içerik uymaz, standart raporun numarası kılavuzda yok.
+- **4420** HSK Rooms per Attendant → otelde kat görevlisi (attendant) ataması kullanılmıyor; eklenmedi.
 
 ## 10.4 Otelden beklenen
 
