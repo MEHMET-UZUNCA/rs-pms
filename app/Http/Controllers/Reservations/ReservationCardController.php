@@ -444,24 +444,24 @@ class ReservationCardController extends Controller
         $data = $request->validate(['block_id' => ['required', 'integer'], 'use_block_rate' => ['nullable', 'boolean']], [], ['block_id' => __('pms.block.attach_to'), 'use_block_rate' => __('pms.block.use_rate')]);
         $rate = $request->boolean('use_block_rate');
         try {
-            $warnings = $blocks->attach($reservation, (int) $data['block_id'], $rate, $request->user()->id);
+            $done = $blocks->attach($reservation, (int) $data['block_id'], $rate, $request->user()->id);
         } catch (ReservationException $e) {
             return $this->overbookRetry($e, route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => (int) $rate]));
         }
 
-        return back()->with('status', __('pms.block.attached', ['block' => DB::table('pms_blocks')->where('id', $data['block_id'])->value('code')]))->with('warning', $warnings);
+        return back()->with('status', $done['message'])->with('warning', $done['warnings']);
     }
 
     public function detachBlock(Request $request, Reservation $reservation, BlockService $blocks): RedirectResponse
     {
         $this->authorizeProperty($reservation);
         try {
-            $block = $blocks->detach($reservation, $request->user()->id);
+            $message = $blocks->detach($reservation, $request->user()->id);
         } catch (ReservationException $e) {
             return $this->overbookRetry($e, route('reservations.block.detach', $reservation), 'DELETE');
         }
 
-        return back()->with('status', __('pms.block.detached', ['block' => $block->code]));
+        return back()->with('status', $message);
     }
 
     /** Hata iletisi; overbooking'e düştüyse yetkiliye "yine de" düğmesi. */

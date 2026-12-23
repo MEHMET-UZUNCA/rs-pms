@@ -267,6 +267,7 @@ class ReservationService
             }
 
             $this->assertRoomFreeOn($reservation->fresh(), $oldDates);   // HATA-114
+            $this->recountStay($reservation->fresh(), $oldDates);
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
             // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
             $rules = app(BookingRules::class);
@@ -390,6 +391,7 @@ class ReservationService
                 if ($roomId === $reservation->room_id) {
                     $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114
                 }
+                $this->recountStay($reservation, $manualOldDates);
                 $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                 $rules = app(BookingRules::class);
                 $rules->assertCapacity($reservation, $from, CarbonImmutable::parse($oldFrom));
@@ -1379,6 +1381,19 @@ class ReservationService
     {
         if (in_array($reservation->status, ['cancelled', 'no_show', 'checked_out'], true)) {
             throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
+        }
+    }
+
+    /**
+     * Blok üyesinin tarihi değişti: eklenen gecede kota yetmezse ya da gece blok tarihinin dışındaysa uyarır, kaydeder (HATA-149, SORU-42).
+     *
+     * @param  list<string>  $oldDates  değişiklikten önceki geceler
+     */
+    private function recountStay(Reservation $reservation, array $oldDates): void
+    {
+        if ($reservation->block_id && ! $reservation->is_day_use) {
+            $added = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->reject(fn ($d) => in_array($d, $oldDates, true))->sort()->values()->all();
+            array_push($this->warnings, ...BlockService::recountStay($reservation, $added));
         }
     }
 
