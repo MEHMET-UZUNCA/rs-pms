@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Paylaşımlı odada fiyat seçimi (SORU-49) — Varsayılan (Suite8):** paylaştırırken ya da sonradan kartta seçilir: her kayıt kendi fiyatı
+  (kılavuzun varsayılanı, bugünkü davranış), fiyat bölüşülür, tam fiyat bir kayıtta. Kuruş farkı kaybolmaz; kişi sayısı, pansiyon, promosyon,
+  tek tarafın uzaması / erken çıkışı, iptal, geri alma ve ayrılma payı kendiliğinden günceller; yazılmış ve elle fiyatlı geceye dokunulmaz.
+  Aynı gecede iki kayıt da fiyat ödüyorsa kart uyarır. Fidelio'dan aktarılan paylaşımların gece tutarı değişmez. Migration
+  `2026_12_31_120000_share_rate_mode` (boş geçilebilir tek sütun, yeniden çalıştırılabilir). docs/03, docs/07. Test: `ShareRateTest`. (M.U)
 - **Sonradan eklenen fiyat kısıtlaması var olan kaydı kilitlemez (QA bi):** kartta yalnız tarih, fiyat kodu ya da oda tipi değişince
   denetlenir. Firma / acenta değişikliği bütün satış kurallarını yeniden denetliyordu; artık yalnız anlaşmalı fiyatı denetler. docs/21.
   Test: `RestrictionAddedLaterTest`. (M.U)

@@ -258,10 +258,22 @@
                         @can('permission', 'reservations.edit')
                             @if (! in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true))
                                 <input name="partner" form="share-form" class="input w-28 !h-7" placeholder="{{ __('pms.res.conf_no') }}" aria-label="{{ __('pms.share.partner') }}">
+                                {{-- SORU-49 (Suite8 Shares: Spread Price / Full Price); varsayılan her kaydın kendi fiyatı --}}
+                                @if (! $shareImported && Gate::allows('permission', 'reservations.rate_override'))
+                                    <select name="share_price" form="share-form" class="input !h-7 !w-auto max-w-full" aria-label="{{ __('pms.share.price') }}" title="{{ __('pms.share.price_hint') }}" data-share-price>
+                                        @if ($r->share_rate_mode === 'zero')<option value="keep" selected>{{ __('pms.share.prices.zero') }}</option>@endif
+                                        @foreach (\App\Domain\Reservations\Support\ShareRate::CHOICES as $choice)<option value="{{ $choice }}" @selected(($r->share_rate_mode ?? 'own') === $choice)>{{ __('pms.share.prices.'.$choice) }}</option>@endforeach</select>
+                                @endif
                                 <button form="share-form" class="btn !h-7">{{ __('pms.share.add') }}</button>
-                                @if ($sharePartners->isNotEmpty())<button form="unshare-form" class="btn !h-7">{{ __('pms.share.remove') }}</button>@endif
+                                @if ($sharePartners->isNotEmpty())
+                                    @if (! $shareImported && Gate::allows('permission', 'reservations.rate_override'))<button form="share-form" formaction="{{ route('reservations.share-price', $r) }}" class="btn !h-7" data-share-price-apply>{{ __('pms.share.price_apply') }}</button>@endif
+                                    <button form="unshare-form" class="btn !h-7">{{ __('pms.share.remove') }}</button>
+                                @endif
                             @endif
                         @endcan
+                        @if ($r->share_rate_mode && ! Gate::allows('permission', 'reservations.rate_override'))<span class="text-muted">{{ __('pms.share.prices.'.$r->share_rate_mode) }}</span>@endif
+                        @if ($shareImported)<div class="w-full text-[12px] text-muted" data-share-imported>{{ __('pms.share.imported_hint') }}</div>
+                        @elseif ($shareDoubled['nights'])<div class="w-full text-[12px] text-amber-700" data-share-doubled>{{ __('pms.share.doubled', ['n' => $shareDoubled['nights'], 'total' => $money($shareDoubled['total']).' '.$r->currency_code]) }}</div>@endif
                     </div>
                     {{-- Bloğa bağla / bloktan çıkar: tarihi ve oda tipi uyan bloklar (docs/03 blok kuralları) --}}
                     <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-block>

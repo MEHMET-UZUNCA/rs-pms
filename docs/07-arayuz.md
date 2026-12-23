@@ -110,6 +110,9 @@ geçirir (içeridekilere ayrı oda değişim kaydı yazılır). Kartta oda tipi 
 değilse) paylaşımcılarda da yeni tipi izler ve gelmemiş geceleri yeniden fiyatlanır (elle fiyatlar korunur). Oda ataması kaldırılınca bütün
 paylaşımcılardan kalkar; paylaşımcılardan biri içerideyse kaldırılamaz. Paylaşımcılardan birinde "Oda değiştirilmez" varsa hiçbiri
 taşınmaz; ileti işaretli paylaşımcıyı söyler. Eski PMS eşitlemesi her rezervasyonu ayrı gönderdiği için orada grup uygulanmaz.
+**Paylaşım fiyatı (SORU-49, Suite8 Shares → Price):** *Paylaş*ın yanındaki seçim: *Her kayıt kendi fiyatını öder* (varsayılan), *Fiyat bölüşülür*,
+*Tam fiyat bu kayıtta, diğerleri 0*. Sonradan *Fiyatı uygula* ile değişir. Yetki `reservations.rate_override`; yetkisi olmayan paylaştırabilir,
+fiyat seçemez. Aynı gecede birden çok kayıt fiyat ödüyorsa kartta oda toplamıyla uyarı görünür. Kurallar: docs/03 rezervasyon kuralları.
 **Başka tipteki odaya taşıma (HATA-140) — Varsayılan (Suite8):** Room Rack'te rezervasyon başka oda tipindeki odaya sürüklenince oda
 denetimlerinden (Oda değiştirilmez, dolu, arızalı) sonra "Oda tipi değişsin mi?" sorulur; onaylanmadan hiçbir şey değişmez. Onaylanınca
 rezervasyonun ve bütün paylaşımcıların oda tipi (ve gelmemiş gecelerin oda tipi) odanın tipi olur; fiyat oda tipi (charge / Suite8 rate

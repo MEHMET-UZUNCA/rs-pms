@@ -29,6 +29,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\NightRows;
+use App\Domain\Reservations\Support\ShareRate;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -268,6 +269,7 @@ class ReservationService
 
             $this->assertRoomFreeOn($reservation->fresh(), $oldDates);   // HATA-114
             $this->recountStay($reservation->fresh(), $oldDates);
+            $this->followShareRate($reservation->fresh(), $oldDates);
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
             // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
             $rules = app(BookingRules::class);
@@ -392,6 +394,7 @@ class ReservationService
                     $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114
                 }
                 $this->recountStay($reservation, $manualOldDates);
+                $this->followShareRate($reservation, $manualOldDates);
                 $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                 $rules = app(BookingRules::class);
                 $rules->assertCapacity($reservation, $from, CarbonImmutable::parse($oldFrom));
@@ -464,12 +467,14 @@ class ReservationService
                 throw new ReservationException(__('pms.err.cancel_status'));
             }
             $from = $reservation->status;
+            $oldDates = $this->nightDates($reservation);
             $reservation->update([
                 'status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $userId, 'cancel_reason_code_id' => $reasonCodeId,
                 'cancellation_number' => $this->numbers->next($reservation->property_id, 'cancellation'), 'room_id' => null,
             ]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
             $this->log($reservation, $from, 'cancelled', $userId, $reasonCodeId);
+            $this->followShareRate($reservation, $oldDates);
             app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
@@ -485,7 +490,7 @@ class ReservationService
     public function confirmWaitlist(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
-            $reservation = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
+            $this->lockForWrite($reservation);   // paylaşım grubu da kilitlenir (SORU-49)
             if ($reservation->status !== 'waitlist') {
                 throw new ReservationException(__('pms.res.err_waitlist_status'));
             }
@@ -497,6 +502,7 @@ class ReservationService
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
             $this->log($reservation, 'waitlist', 'confirmed', $userId);
+            $this->followShareRate($reservation, []);
 
             return $reservation->fresh();
         });
@@ -535,6 +541,7 @@ class ReservationService
             $bands = $reservation->childBands();
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta, replaced: $replaced);
             $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
+            $this->followShareRate($reservation->fresh(), []);
             $this->recountStay($reservation->fresh(), []);   // 2.1: dönen bütün geceler eklenen sayılır; kota yetmezse uyarır, kaydeder
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
@@ -893,8 +900,10 @@ class ReservationService
             // Eşitlemeyle çıkışta bakiyesi olan folyo açık kalır (eski PMS ana kaynak; mutabakatta işaretlenir — HATA-30)
             $reservation->folios()->where('status', 'open')->when($sync, fn ($q) => $q->where('balance', 0))
                 ->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId, 'closed_source' => SyncContext::source()]);
+            $oldDates = $this->nightDates($reservation);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
             $this->refreshTotals($reservation);
+            $this->followShareRate($reservation, $oldDates);
             app(DepositPolicyService::class)->cancelPending($reservation);   // HATA-96: kapanmış rezervasyonda bekleyen talep kalmaz
             if ($reservation->room_id) {
                 $other = $this->otherInRoom($reservation);
@@ -1021,6 +1030,7 @@ class ReservationService
             // Oda bu arada başka rezervasyona verilmiş ya da arızaya alınmışsa çıkış geri alınamaz (bugün: misafir odaya döner)
             $this->assertRoomFreeOn($reservation->fresh(), $oldDates, $bd);
             if ($restore) {
+                $this->followShareRate($reservation->fresh(), $oldDates, true);
                 $this->recountStay($reservation->fresh(), $oldDates);   // 2.1: geri gelen gecelerde kota yetmezse uyarır, kaydeder
                 $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
                 app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
@@ -1066,9 +1076,11 @@ class ReservationService
                 throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
             $from = $reservation->status;
+            $oldDates = $this->nightDates($reservation);
             $reservation->update(['status' => 'no_show', 'no_show_at' => now(), 'room_id' => null, 'updated_by' => $userId]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
             $this->log($reservation, $from, 'no_show', $userId, source: $source);   // night_audit: eşitleme bunu elle değişiklik saymaz
+            $this->followShareRate($reservation, $oldDates);
             app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
@@ -1092,14 +1104,18 @@ class ReservationService
         }
     }
 
-    /** HATA-140: paylaşımcının gelmemiş geceleri yeni fiyat oda tipiyle yeniden fiyatlanır (elle fiyat, pansiyon ve override bilgisi korunur). */
-    private function repriceExpected(Reservation $reservation): void
+    /**
+     * HATA-140: paylaşımcının gelmemiş geceleri yeni fiyat oda tipiyle yeniden fiyatlanır (elle fiyat, pansiyon ve override bilgisi korunur).
+     *
+     * @param  list<string>|null  $dates  verilirse yalnız bu tarihlerin elle fiyatlı olmayan geceleri (SORU-49); öteki gecelere dokunulmaz
+     */
+    private function repriceExpected(Reservation $reservation, ?array $dates = null): void
     {
         // nights:all — elle fiyatlar tarih bazında korunur (yeniden canlanan gece de)
         $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
         $boards = $this->nightBoards($reservation);
         $meta = $this->overrideMeta($reservation);
-        $replaced = $this->dropNights($reservation, ['expected']);
+        $replaced = $this->dropNights($reservation, ['expected'], $dates === null ? null : fn ($q) => $q->where('is_overridden', false)->whereIn('stay_date', $dates));
         $this->buildNights($reservation->fresh(), $reservation->childBands(),
             (int) $reservation->extra_beds, null, $kept, $boards, $meta, replaced: $replaced);
     }
@@ -1189,6 +1205,7 @@ class ReservationService
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
         $belowPackage = [];   // HATA-100
+        $shareOthers = ShareRate::others($reservation);   // SORU-49: paylaşım fiyatı seçiliyse, geceye göre diğer paylaşanlar
         // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz. Bağlanırken
         // kendi fiyatını koruyan üye (uses_block_rate = false) sonraki tarih / kişi değişikliğinde de blok fiyatına geçmez
         $blockRates = $reservation->block_id && DB::table('pms_reservations')->where('id', $reservation->id)->value('uses_block_rate') ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
@@ -1211,8 +1228,12 @@ class ReservationService
             if ($amount === null) {
                 throw new ReservationException(__('pms.err.no_rate', ['rate' => $rateCode->code, 'date' => $day->format('d.m.Y')]));
             }
-            $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];
             $date = $day->toDateString();
+            $shared = $override === null && isset($shareOthers[$date]);
+            if ($shared) {
+                $amount = ShareRate::portion($reservation->share_rate_mode, (int) $reservation->id, $shareOthers[$date], (float) $amount);
+            }
+            $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];
             $packageId = array_key_exists($date, $boards) ? $boards[$date]
                 : ($lastBoardDate !== null && $date > $lastBoardDate ? $boards[$lastBoardDate] : $rateCode->package_id);
             [$packageAmount, $included] = [$quote->packageAmount, $rateCode->package?->is_included_in_rate ? $quote->packageAmount : 0];
@@ -1230,6 +1251,9 @@ class ReservationService
             $nightBoard = $packageId ? ($packages[$packageId] ?? ((int) $packageId === (int) $rateCode->package_id ? $rateCode->package : null)) : null;
             if ($nightBoard && ($nightBoard->posting_rhythm ?? 'every_night') !== 'every_night' && ! PackagePosting::applies($nightBoard, $reservation, $date)) {
                 [$packageAmount, $included] = [0.0, 0];
+            }
+            if ($shared && (float) $included > (float) $amount) {   // gece kapanışı da pansiyonu gece tutarına oranlar (HATA-93)
+                $packageAmount = $included = (float) $amount;
             }
             // HATA-93: kartta girilen elle fiyat fiyata dahil pansiyon payının altına inemez (oda payı eksi olurdu)
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
@@ -1416,12 +1440,14 @@ class ReservationService
 
     /**
      * Paylaşımlı oda (Fidelio Share): iki rezervasyon aynı odada kalır. Tarihleri çakışmalı ve ikisi de açık (beklenen / içeride) olmalı.
-     * Ortak share_group_id alırlar; birinin odası varsa diğerine de o oda atanır. Fiyatlar değişmez (genellikle biri 0 fiyatla girilir).
-     * Müsaitlik ve doluluk raporlarında grup tek oda sayılır.
+     * Ortak share_group_id alırlar; birinin odası varsa diğerine de o oda atanır. Müsaitlik ve doluluk raporlarında grup tek oda sayılır.
+     *
+     * @param  ?string  $price  SORU-49 (Suite8 Shares → Price): own = herkes kendi fiyatı, split = bölüşülür, full = tam fiyat $reservation'da.
+     *                          Verilmezse grubun seçimi sürer; seçim yoksa fiyatlar değişmez (kılavuzun varsayılanı).
      */
-    public function share(Reservation $reservation, Reservation $partner, ?int $userId = null): void
+    public function share(Reservation $reservation, Reservation $partner, ?int $userId = null, ?string $price = null): void
     {
-        DB::transaction(function () use ($reservation, $partner, $userId) {
+        DB::transaction(function () use ($reservation, $partner, $userId, $price) {
             $this->lockForWrite([$reservation, $partner], [$reservation->room_id, $partner->room_id]);
             foreach ([$reservation, $partner] as $r) {
                 if (! in_array($r->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
@@ -1458,7 +1484,127 @@ class ReservationService
             foreach (Reservation::query()->whereIn('id', $members)->get() as $m) {
                 $this->refreshAvailability($m, $m->arrival_date->toImmutable(), $m->departure_date->toImmutable());
             }
+            $this->setShareRate($reservation->fresh(), $price, $userId);
         });
+    }
+
+    /** SORU-49 (Suite8 Shares → Spread Price / Full Price / Calculated Price): kurulmuş paylaşımın fiyat seçimi değişir. */
+    public function changeShareRate(Reservation $reservation, string $price, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($reservation, $price, $userId) {
+            $this->lockForWrite($reservation);
+            $this->assertActive($reservation);
+            if (! $reservation->share_group_id) {
+                throw new ReservationException(__('pms.share.err_not_shared'));
+            }
+            $this->setShareRate($reservation, $price, $userId);
+        });
+    }
+
+    /**
+     * Grubun fiyat seçimini yazar, yalnız paylaşılan gelmemiş geceleri yeniden fiyatlar. Seçim yoksa ve verilmediyse hiçbir geceye
+     * dokunulmaz. Fidelio'dan aktarılan paylaşımda seçim yapılmaz: gece tutarları Fidelio'daki gibi kalır.
+     */
+    private function setShareRate(Reservation $reservation, ?string $price, ?int $userId): void
+    {
+        $members = Reservation::query()->where('share_group_id', $reservation->share_group_id)->orderBy('id')->get();
+        $had = $members->contains(fn ($m) => $m->share_rate_mode !== null);
+        if (! $had && in_array($price, [null, 'own'], true)) {
+            return;
+        }
+        if (in_array($price, [ShareRate::SPLIT, ShareRate::FULL], true) && ShareRate::imported((int) $reservation->property_id, (int) $reservation->share_group_id)) {
+            throw new ReservationException(__('pms.share.err_imported'));
+        }
+        $payer = (int) $reservation->id;
+        if ($price === null) {   // yeni katılan, grubun seçimine uyar
+            $current = $reservation->share_rate_mode ?? $members->pluck('share_rate_mode')->filter()->first();
+            $price = $current === ShareRate::SPLIT ? ShareRate::SPLIT : ShareRate::FULL;
+            $payer = $reservation->share_rate_mode === ShareRate::FULL ? $payer : (int) ($members->firstWhere('share_rate_mode', ShareRate::FULL)?->id ?? $members->first()->id);
+        }
+        foreach ($members as $m) {
+            $mode = match ($price) {
+                'own' => null, ShareRate::SPLIT => ShareRate::SPLIT, default => (int) $m->id === $payer ? ShareRate::FULL : ShareRate::ZERO
+            };
+            if ($m->share_rate_mode !== $mode) {
+                $m->update(['share_rate_mode' => $mode, 'updated_by' => $userId]);
+            }
+        }
+        $this->repriceShared($members, $this->sharedDates($members), true);
+    }
+
+    /** @return list<string> gruptan en az iki kaydın iptal olmayan gecesinin bulunduğu tarihler */
+    private function sharedDates(Collection $members): array
+    {
+        return array_keys(array_filter(array_count_values($members->flatMap(fn ($m) => $this->nightDates($m))->all()), fn ($n) => $n > 1));
+    }
+
+    /** @return list<string> rezervasyonun iptal olmayan gecelerinin tarihleri */
+    private function nightDates(Reservation $reservation): array
+    {
+        return $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->values()->all();
+    }
+
+    /**
+     * SORU-49: fiyat seçimi olan paylaşımda bir kaydın geceleri değişince (uzama, kısalma, erken çıkış, iptal, no-show, geri alma) yalnız
+     * değişen gecelerde diğer paylaşanların payı yenilenir: tek kalan tam fiyat öder, yeniden paylaşılan gece yine bölüşülür.
+     *
+     * @param  list<string>  $oldDates  değişiklikten önceki geceler
+     */
+    private function followShareRate(Reservation $reservation, array $oldDates, bool $withSelf = false): void
+    {
+        if (! $reservation->share_group_id || ! $reservation->share_rate_mode) {
+            return;
+        }
+        $now = $this->nightDates($reservation);
+        $changed = [...array_diff($oldDates, $now), ...array_diff($now, $oldDates)];
+        if ($changed) {
+            $this->repriceShared(Reservation::query()->where('share_group_id', $reservation->share_group_id)
+                ->when(! $withSelf, fn ($q) => $q->where('id', '<>', $reservation->id))->orderBy('id')->get(), $changed, false);
+        }
+    }
+
+    /**
+     * Verilen tarihlerin gelmemiş, iş gününden önce olmayan ve elle fiyatlı olmayan gecelerini yeniden fiyatlar; eski / yeni tutar denetim
+     * kaydına yazılır. Yazılmış geceye dokunulmaz.
+     *
+     * @param  iterable<Reservation>  $members
+     * @param  list<string>  $dates
+     * @param  bool  $strict  true: fiyat bulunamazsa işlem durur (kullanıcının seçimi); false: asıl işlem sürer, uyarı verilir
+     */
+    private function repriceShared(iterable $members, array $dates, bool $strict): void
+    {
+        foreach ($members as $member) {
+            $m = $member->fresh();
+            if (! in_array($m->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
+                continue;
+            }
+            $bd ??= Property::query()->findOrFail($m->property_id)->current_business_date->toDateString();
+            $open = array_values(array_filter($dates, fn ($d) => $d >= $bd));
+            $amounts = fn () => $m->nightRows()->where('status', 'expected')->where('is_overridden', false)->whereIn('stay_date', $open)->orderBy('stay_date')->get(['stay_date', 'amount'])
+                ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => round((float) $n->amount, 2)])->all();
+            $old = $open ? $amounts() : [];
+            if (! $old) {
+                continue;
+            }
+            if ($m->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $m->property_id, min(array_keys($old)), max(array_keys($old)));   // FD-3
+            }
+            try {
+                DB::transaction(fn () => $this->repriceExpected($m, array_keys($old)));
+            } catch (ReservationException $e) {
+                if ($strict) {
+                    throw $e;
+                }
+                $this->warnings[] = __('pms.share.warn_reprice', ['no' => $m->confirmation_number ?: '#'.$m->id, 'reason' => $e->getMessage()]);
+
+                continue;
+            }
+            $new = $amounts();
+            if ($changes = array_filter($new, fn ($amount, $date) => $amount !== ($old[$date] ?? null), ARRAY_FILTER_USE_BOTH)) {
+                Audit::record('reservation', (int) $m->id, 'share_price_changed', array_intersect_key($old, $changes), $changes, null, (int) $m->property_id);
+                app(DepositPolicyService::class)->sync($m->fresh());
+            }
+        }
     }
 
     /**
@@ -1493,6 +1639,11 @@ class ReservationService
             $shared = (clone $others)->whereIn('status', ['inquiry', 'tentative', 'confirmed', 'in_house'])->where('arrival_date', '<', $reservation->departure_date->toDateString())
                 ->where('departure_date', '>', $reservation->arrival_date->toDateString())->selectRaw('MIN(arrival_date) AS f, MAX(departure_date) AS t')->first();
             $values = ['share_group_id' => null, 'updated_by' => $userId];
+            // SORU-49: ayrılan kayıt kendi odasını tutar, kendi fiyatına döner; kalanların payı yeniden hesaplanır
+            $priced = $reservation->share_rate_mode !== null;
+            $rest = $priced ? (clone $others)->orderBy('id')->get() : collect();
+            $sharedDates = $priced ? $this->sharedDates($rest->concat([$reservation])) : [];
+            $values += $priced ? ['share_rate_mode' => null] : [];
             if ($reservation->status !== 'in_house' && $reservation->room_id && (clone $others)->where('room_id', $reservation->room_id)->exists()) {
                 $values += ['room_id' => null];
                 $reservation->nightRows()->update(['room_id' => null /* nights:all */]);
@@ -1501,6 +1652,16 @@ class ReservationService
             if ((clone $others)->count() === 1) {
                 $this->auditShare((clone $others)->pluck('share_group_id', 'id')->all(), null, (int) $reservation->property_id);
                 $others->update(['share_group_id' => null]);
+            }
+            if ($priced) {
+                foreach ($rest as $i => $m) {   // tek kalanda seçim kalkar; tam fiyatı ödeyen ayrıldıysa sıradaki öder
+                    $mode = $rest->count() === 1 ? null : ($i === 0 && $m->share_rate_mode === ShareRate::ZERO && ! $rest->contains('share_rate_mode', ShareRate::FULL) ? ShareRate::FULL : $m->share_rate_mode);
+                    $m = $m->fresh();
+                    if ($m->share_rate_mode !== $mode) {
+                        $m->update(['share_rate_mode' => $mode, 'updated_by' => $userId]);
+                    }
+                }
+                $this->repriceShared([...$rest, $reservation], $sharedDates, false);
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());
             if ($shared?->f) {

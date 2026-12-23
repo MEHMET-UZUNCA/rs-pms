@@ -632,6 +632,7 @@ group_profile_id     FK            null
 block_id             FK            null      — Allotman / grup bloğu
 uses_block_rate      BOOLEAN def true        — Üye blok gece fiyatında mı; "Blok fiyatını uygula" işaretlenmeden bağlananda false
 share_group_id       BIGINT        null      — Aynı odayı paylaşan rezervasyonlar ‹F: SHARENUMBER›
+share_rate_mode      VARCHAR(10)   null      — Paylaşım fiyatı seçimi: boş = kendi fiyatı, split = bölüşülür, full = tam fiyat burada, zero = 0 (SORU-49)
 booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 -- Tarih
 arrival_date         DATE
@@ -760,6 +761,18 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
 - **Girişi geri alma:** rezervasyon girişten önceki durumuna (kesin / opsiyon) döner.
 - **Paylaşım:** farklı odalarda içerideki misafirler paylaşamaz. Paylaşımdan ayrılan bir oda daha tutar: müsaitlik denetlenir, yetkili "yine de"
   ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
+- **Paylaşım fiyatı (SORU-49) — Varsayılan (Suite8, Reservation Manual 8.9, Display Shares):** varsayılan her kaydın kendi fiyatıdır; paylaşma
+  hiçbir fiyatı değiştirmez. `share_rate_mode` seçilirse: *split* (Spread Price) kaydın kendi hesaplanan fiyatı ÷ o gece odayı paylaşan kayıt
+  sayısı; *full* / *zero* (Full Price) bir kayıt tam fiyatını öder, diğerleri 0. Kural `App\Domain\Reservations\Support\ShareRate`, hesap
+  `buildNights` içinde:
+  - Yalnız odanın gerçekten paylaşıldığı gecelere uygulanır; odada tek kalınan gece tam fiyattır. Artan kuruşlar küçük numaralı kayda yazılır.
+  - Kişi sayısı, fiyat kodu ya da oda tipi değişince pay yeniden hesaplanır. Promosyon paydan sonra düşülür. Fiyata dahil pansiyon payı gece
+    tutarını aşamaz (0 fiyatlı kayıtta 0).
+  - Uzama, kısalma, erken çıkış, iptal, no-show ve geri almada diğer paylaşanların yalnız **değişen** geceleri yenilenir; ayrılmada iki taraf
+    da kendi fiyatına döner. Tam fiyatı ödeyen odada yoksa kalanların küçük numaralısı öder.
+  - Yazılmış, iş gününden önceki ve elle fiyatlı geceye dokunulmaz. Değişen tutarlar `share_price_changed` denetim kaydındadır.
+  - Fidelio'dan aktarılan paylaşımda (`pms_legacy_share_numbers`) seçim yapılamaz; gece tutarları Fidelio'daki gibi kalır. RS PMS'te yapılan
+    seçim elle fiyat değişikliği sayılır, paralel dönemde eşitleme ezmez.
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
   depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
   yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.
