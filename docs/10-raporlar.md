@@ -125,7 +125,7 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
   sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun düzenini anlatmaz
   (Crystal / RTF şablonunun içindedir); rapor başına düzen otelin örnek çıktısından alınır.
 - **Gruplu düzen** (Suite8 komisyon raporundaki gibi grup başlığı, ayrıntı satırları, grup toplamı, Miscellaneous Manual s.105; zebra satırlar
-  Software Description s.83): grup kolonu ayrıntıdan çıkar, grubun başına "Kolon: değer" satırı, altına **Ara toplam**, en altta genel toplam.
+  Software Description s.83): grup kolonu ayrıntıdan çıkar, grubun başına "Kolon: değer" satırı, altına **Ara toplam** (grupta hiç değeri olmayan kolon boş kalır, 0 yazılmaz), en altta genel toplam.
   Gruplu raporlar: departman kodu toplamları (türe göre: gelir, ödeme, paid-out, depozito …; genel toplam yine gelir toplamı), kasa raporu
   (kasiyere göre; döviz tutarı karışık para biriminde olduğundan ara toplama girmez, ana para birimi tutarı girer), fiyat koduna göre
   (para birimine göre; gelir yalnız para birimi içinde toplanır), cari yaşlandırma türe göre (4609), basit komisyon (acentaya göre, 4589).

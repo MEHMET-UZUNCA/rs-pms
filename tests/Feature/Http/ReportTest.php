@@ -107,6 +107,17 @@ class ReportTest extends DomainTestCase
         }
     }
 
+    /** Ara toplam: gruptaki bütün değerleri boş kolon (ör. fiyat kodu o gece fiyat vermiyor) 0 değil boş yazılır. */
+    public function test_subtotal_leaves_columns_without_values_empty(): void
+    {
+        $html = view('reports._table', ['result' => ['columns' => [['date', 'text'], ['code_price', 'money'], ['rate', 'money']],
+            'rows' => [['g' => 'A', 'date' => 'x', 'code_price' => null, 'rate' => 5.0], ['g' => 'A', 'date' => 'y', 'code_price' => null, 'rate' => 7.5]],
+            'totals' => null, 'group' => ['by' => 'g', 'sum' => ['code_price', 'rate']]]])->render();
+        preg_match('/data-report-subtotal="A">(.*?)<\/tr>/s', $html, $m);
+        $this->assertStringContainsString('12,50', $m[1]);
+        $this->assertStringNotContainsString('0,00', $m[1]);
+    }
+
     /** P4329 Rate Discrepancy Detailed: elle fiyatlı geceler rezervasyona göre gruplu; fiyat kodunun o gece fiyatı, yazılan fiyat, fark, ara toplam. */
     public function test_rate_discrepancy_detailed_compares_with_rate_code_price(): void
     {
