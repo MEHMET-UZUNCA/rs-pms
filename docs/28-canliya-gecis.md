@@ -356,7 +356,13 @@ Fidelio en az 30 gün kurulu ve okunabilir kalır: kapatılmaz, silinmez. Geçmi
 2. yayın, Fidelio'dan **rezervasyonları** (gece satırlarıyla), **ek misafirleri** ve geçiş gecesinde **açık bakiyeleri** getirir; paralel
 dönemde canlı eşitleme ve mutabakat bunların üstünde çalışır. 1. yayın (profil aktarımı) çalışır durumda olmalıdır. Prova:
 `tests/Feature/Migration/ReleaseTwoRehearsalTest.php` (sıfırdan kurulmuş MariaDB'de profil → rezervasyon → devir → canlı eşitleme →
-mutabakat, iki kez; toplamlar değişmez).
+mutabakat, iki kez; toplamlar değişmez). Ölçekli prova: `tests/Feature/Migration/MigrationRehearsalScaleTest.php` bu bölümün ve §28.8'in
+sırasını ekrandan (düğme ve kart metinleriyle) yürütür: profiller (Oracle kopması, Duraklat → bakım → ölen parti → Sürdür, sonradan eklenen
+profil) → Tamamlama → eksik kodlar (Hepsini aç, elle oda tipi / kanal) → rezervasyonlar (çok odalı, paylaşımlı, grup, dövizli, iptal /
+no-show, içeride, geç konaklama) → *Yeniden başlat* → folyo arşivi → paralel dönem canlı eşitleme → geçiş gecesi (7.1–7.4, devir, ikinci
+devir 0). Her adımda toplamlar kaynakla karşılaştırılır. Varsayılan 600 profil / 160 rezervasyon; ölçek `PMS_PROVA_PROFILES=20000
+PMS_PROVA_RESERVATIONS=3000` (MariaDB'de çalıştırın: SQLite yabancı anahtarlara dizin açmaz, kolon genişliğini denetlemez),
+`PMS_PROVA_DUMP=klasör` ekran metinlerini, `PMS_PROVA_TRACE=dosya` komut sürelerini ve en pahalı sorguları yazar.
 
 ### Başlamadan önce (IT + FOM)
 

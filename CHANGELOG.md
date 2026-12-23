@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Geçiş provası (ölçekli, belge sırasıyla):** `MigrationRehearsalScaleTest` docs/28 §28.7–28.8'i sahte Fidelio kaynağıyla ekrandan
+  baştan sona yürütür (profiller, Oracle kopması, bakım modu ve ölen parti, Tamamlama, eksik kodlar, rezervasyonlar, *Yeniden başlat*,
+  folyo arşivi, canlı eşitleme, mutabakat, geçiş gecesi ve devir) ve her adımda toplamları kaynakla karşılaştırır. 20 000 profil /
+  3 000 rezervasyonla MariaDB'de çalıştırıldı. Sahte kaynağın kimlik araması büyük listede doğrusal. docs/28. Test:
+  `MigrationRehearsalScaleTest`. (M.U)
 - **Mutabakat: aktarımdan önce çıkmış konaklama fark sayılmaz:** geçiş provasında (docs/28 adım 7.2) rezervasyonlar aktarılmadan önce
   Fidelio'da çıkış yapmış bugünkü konaklamalar (bilerek aktarılmaz: yalnız ham kayıt, konaklama folyo arşivinde) "RS PMS'te yok (eski
   PMS: Çıkış yaptı)" farkı olarak listeleniyordu; hiçbir işlemle kapanmadığı için 7.2 temiz olmuyordu. Artık bilgi satırıdır; içerideki
