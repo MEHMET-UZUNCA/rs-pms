@@ -185,6 +185,7 @@ class FidelioImportTest extends DomainTestCase
         // Doğum tarihi: yüzyılı belirsiz iki haneli yıl okunmaz; 20yy ilerideyse 19yy
         $this->assertSame([null, null, '1980-03-15', '1945-03-15', '1915-03-15'], [FidelioImporter::birthDate('15.03.15'), FidelioImporter::birthDate('15-MAR-15'),
             FidelioImporter::birthDate('15.03.80'), FidelioImporter::birthDate('15-MAR-45'), FidelioImporter::birthDate('15.03.1915')]);
+        $this->assertSame(FidelioImporter::date('80-12-31'), FidelioImporter::birthDate('80-12-31'), 'yıl başta: gün yıl sanılmaz (inceleme Dev4)');
         $this->assertSame(1234.56, FidelioImporter::number('1.234,56'));
         $this->assertSame(1234.56, FidelioImporter::number('1,234.56'));
         $this->assertSame(-12.5, FidelioImporter::number('-12,5'));

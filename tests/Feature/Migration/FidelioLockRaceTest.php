@@ -62,8 +62,9 @@ class FidelioLockRaceTest extends TestCase
             try {
                 DB::reconnect();
                 Auth::setUser($this->user);
-                DB::transaction(function () use ($staff) {
+                DB::transaction(function () use ($staff, $file) {
                     $staff();
+                    file_put_contents($file.'.held', '1');   // kilit alındı: üst süreç ancak şimdi aktarımı başlatır
                     usleep(2_000_000);
                 });
                 $result = 'ok';
@@ -74,11 +75,16 @@ class FidelioLockRaceTest extends TestCase
             posix_kill(getmypid(), SIGKILL);
         }
         DB::reconnect();
-        usleep(700_000);   // personel işlemi kilidi almış olsun
+        // Sabit bekleme yerine sinyal: yüklü makinede çocuk geç başlasa da aktarım personelin kilidinden önce çalışmaz (en çok 30 sn)
+        for ($waited = 0; ! file_exists($file.'.held') && ! file_exists($file) && $waited < 30_000; $waited += 20) {
+            usleep(20_000);
+        }
+        $this->assertFileExists($file.'.held', 'personel işlemi kilidi almadı: '.(string) @file_get_contents($file));
         $import();
         pcntl_waitpid($pid, $status);
         $result = (string) @file_get_contents($file);
         @unlink($file);
+        @unlink($file.'.held');
 
         return $result;
     }

@@ -178,6 +178,8 @@ class FidelioRecordScreenTest extends DomainTestCase
             ->assertSee('data-legacy-posting="901"', false)->assertSee('href="'.route('reservations.navigator').'"', false);
         $this->actingAs($this->user('GOR2', 'res_view', ['reservations.view']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
         $this->actingAs($this->user('KASA', 'billing_only', ['cashiering.billing']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
+        // Yetki rota başına: profili görmek rezervasyon yolunu açmaz
+        $this->actingAs($this->user('PROF', 'prof_folio', ['profiles.view', 'cashiering.billing']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
         $this->actingAs($this->admin)->get(route('reservations.fidelio', $ids['R851']))->assertOk();
 
         DB::table('pms_profiles')->where('legacy_id', '1002')->update(['anonymized_at' => now()]);   // misafiri anonim: yok
