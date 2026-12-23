@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.
 - Folyo arşivi kartı ve komutu QA notlarına göre düzeltildi (ap, aq, ar, at).
   - Notlar: view başına bir kez çıkıyor ve aşamanın adını söylüyor. Gelir view'ı yoksa üç not yerine tek not yazılıyor.
   - Başlat: bittikten sonraki *Başlat* önceki turun notlarını, son hatasını ve tur sayaçlarını siliyor.
