@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Blok durumu kuralı ekranda yazıyor:** yeni blokta DEF seçilememesi (Suite8 Block Status → *Can Start?*) ve grup giriş / çıkış yapınca
+  durumun TEN kalması (Suite8'de durum yalnız *Change Status* ile değişir) kılavuza uygundur, davranış değişmedi. Blok formu nedeni ve ayarın
+  yerini, blok sayfası opsiyonda kalmış girişli grubu söyler; başlıkta durum kodu görünür. docs/03. Test: `BlockStatusHintTest`. (M.U)
 - **Paylaşımlı odada fiyat seçimi (SORU-49) — Varsayılan (Suite8):** paylaştırırken ya da sonradan kartta seçilir: her kayıt kendi fiyatı
   (kılavuzun varsayılanı, bugünkü davranış), fiyat bölüşülür, tam fiyat bir kayıtta. Kuruş farkı kaybolmaz; kişi sayısı, pansiyon, promosyon,
   tek tarafın uzaması / erken çıkışı, iptal, geri alma ve ayrılma payı kendiliğinden günceller; yazılmış ve elle fiyatlı geceye dokunulmaz.

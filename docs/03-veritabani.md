@@ -850,6 +850,8 @@ Kurallar (Suite8 davranışı):
   tarih / sayı düzenleme ve gece gece kota aynı denetimden geçer; oda tipi kilidi altında, müsaitlik yenilendikten sonra. Yalnız iş gününden sonraki
   ve bu kayıtta artan geceler denetlenir (onaylı aşım yeniden sorulmaz). Opsiyon blokta yalnız uyarı. Kesin bloktan alımda oda zaten ayrılmıştır:
   kapasite yeniden denetlenmez, kalan kota denetlenir.
+- **Blok durumu yalnız elle değişir — Varsayılan (Suite8):** grup girişi / çıkışı durumu değiştirmez (kılavuz: *Change Status*). Yeni blok yalnız
+  `pms_block_statuses.can_start` açık durumla başlar (*Can Start?*; başlangıçta DEF kapalı, Kod tabloları'ndan açılır). İkisi de ekranda yazar.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kotadan yeni alım, üyenin oda tipini dolu kotaya taşımak ve paylaşımdan ayrılan üyenin ikinci odası iletiyle reddedilir; işlem geri
