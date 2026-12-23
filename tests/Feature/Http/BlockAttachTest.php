@@ -112,6 +112,32 @@ class BlockAttachTest extends ReservationFixtureTestCase
         $this->assertSame(1400.0, (float) $without->fresh()->total_room_amount);
     }
 
+    /** HATA-149 + HATA-150: blok fiyatlı Fidelio üyesi uzayıp kısalınca geceler yerinde kalır, yeni gece blok fiyatını alır, kota izler. */
+    public function test_extending_a_block_rate_member_keeps_its_nights_and_uses_the_block_rate(): void
+    {
+        $this->actingAs($this->user());
+        $r = $this->book('2026-12-10', '2026-12-11');
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['rate_override' => 700]);
+        $promo = DB::table('pms_promotions')->insertGetId(['property_id' => $this->property, 'code' => 'FID', 'name' => 'FID', 'rule_type' => 'percent', 'value' => 0, 'is_active' => false]);
+        $night = (int) DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->value('id');
+        DB::table('pms_reservation_nights')->where('id', $night)->update(['legacy_id' => '800001']);
+        DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $night, 'promotion_id' => $promo, 'amount' => 245, 'legacy_system' => 'fidelio']);
+        $rows = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->get()->map(fn ($n) => [(int) $n->id, $n->legacy_id, (float) $n->amount])->all();
+
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->assertSame([[$night, '800001', 700.0]], $rows());
+        $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12');
+        $this->assertSame([$night, '800001', 700.0], $rows()[0]);
+        $this->assertSame([null, 700.0], array_slice($rows()[1], 1));
+        $this->assertSame([1400.0, 1, 1], [(float) $r->fresh()->total_room_amount, $this->state($block)[1], $this->state($block, '2026-12-11')[1]]);
+
+        $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-11');
+        $this->assertSame([[$night, '800001', 700.0]], $rows());
+        $this->assertSame([700.0, 0], [(float) $r->fresh()->total_room_amount, $this->state($block, '2026-12-11')[1]]);
+        $this->assertSame([245.0], DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->pluck('amount')->map(fn ($v) => (float) $v)->all());
+    }
+
     public function test_short_allotment_warns_and_saves(): void
     {
         $this->actingAs($this->user());
