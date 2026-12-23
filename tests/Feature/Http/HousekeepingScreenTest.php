@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Reports\ReportCatalog;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,22 @@ class HousekeepingScreenTest extends DomainTestCase
 
         $vd = $this->actingAs($this->user)->get('/housekeeping?f=vd')->getContent();
         $this->assertSame(2, substr_count($vd, 'data-room="'));
+    }
+
+    /** Suite8 4415 HSK Rooms per Search: ekrandaki arama (süzgeç, kat) aynı satırlarla, numarası ve parametre satırıyla yazdırılır. */
+    public function test_search_result_prints_as_report_4415(): void
+    {
+        $board = $this->actingAs($this->user)->get('/housekeeping?f=vd')->assertOk()->assertSee('data-hk-print', false)->getContent();
+        $this->assertStringContainsString(e(route('housekeeping.print', ['f' => 'vd'])), $board);
+        $print = $this->actingAs($this->user)->get('/housekeeping/print?f=vd')->assertOk()
+            ->assertSee('<span data-report-number>4415</span> · '.e(__('pms.reports.r.housekeeping_search')), false)
+            ->assertSee(__('pms.reports.hk_filter').': '.__('pms.hkscreen.filters.vd'))->getContent();
+        $rows = substr_count(explode('<tfoot>', explode('</thead>', $print)[1])[0], '<tr>');
+        $this->assertSame(2, $rows, '1106, 1107');
+        $this->assertStringContainsString('1106', $print);
+        $this->assertSame('4415 '.__('pms.reports.r.housekeeping_search'), ReportCatalog::label('housekeeping_search'));
+        $all = $this->actingAs($this->user)->get('/housekeeping/print')->assertOk()->getContent();
+        $this->assertSame(155, substr_count(explode('<tfoot>', explode('</thead>', $all)[1])[0], '<tr>'));
     }
 
     public function test_status_and_flags_for_selected_rooms_are_logged(): void

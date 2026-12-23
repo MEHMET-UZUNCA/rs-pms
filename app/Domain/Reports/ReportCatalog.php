@@ -72,7 +72,11 @@ class ReportCatalog
         'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'], 'rate_discrepancy_detailed' => ['P4329'],
         'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
         'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'], 'commission' => ['4589'],
+        'housekeeping_search' => ['4415'],   // rapor ağacında değil: kat hizmetleri ekranından yazdırılır (SCREEN_PRINTS)
     ];
+
+    /** Rapor ağacında olmayan, ekrandan yazdırılan numaralı raporlar: anahtar → yazdırma adresinin route adı. */
+    public const SCREEN_PRINTS = ['housekeeping_search' => 'housekeeping.print'];
 
     /** Raporun Fidelio numarası ("C8900 / P4706"); yoksa null. */
     public static function number(string $key): ?string

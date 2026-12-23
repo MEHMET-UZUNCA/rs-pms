@@ -51,7 +51,7 @@ class ReportTest extends DomainTestCase
         $numbers = array_merge(...array_values(ReportCatalog::FIDELIO));
         $this->assertSame($numbers, array_values(array_unique($numbers)), 'numara tekil');
         foreach (ReportCatalog::FIDELIO as $key => $list) {
-            $this->assertArrayHasKey($key, ReportCatalog::REPORTS);
+            $this->assertTrue(isset(ReportCatalog::REPORTS[$key]) || isset(ReportCatalog::SCREEN_PRINTS[$key]), $key);
             foreach ($list as $no) {
                 $this->assertMatchesRegularExpression('/^[CP]?\d{4}$/', $no);   // C / P: otelin ekranı; harfsiz: Suite8 kılavuzu
             }
