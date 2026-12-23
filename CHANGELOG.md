@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Fidelio aktarımı → Rezervasyonlar kartındaki sıra notu artık ne yapılacağını söylüyor (HATA-155): rezervasyon, profil turu bir kez sonuna dek bitince açılır; sonradan *En yeniden başla* kapatmaz. Bu sürümden önce bitip en yeniden başlatılmış profil turu kanıtsız açılmaz (yarım aktarılmış otelde sırayı yanlışlıkla açmamak için); profil turunu sonuna dek bitirmek yeter. Kod değişmedi; docs/28 §28.8 ve yarım profille yükseltme testi eklendi.
 - Canlıya geçiş yönergesi (docs/28 §28.8) geçiş gecesine adım 7.5 eklendi: iş günü eşitlendikten sonra Müsaitlik ekranında paralel dönem aralığı için 31 günlük parçalarla *Yeniden hesapla*. Paralel dönemde geride kalan günlerde çıkmış misafirin kalınan gecesi böylece satışa girer (HATA-153). Fidelio'dan yazılan geçmiş günlerin oda sayısı korunur.
 - Doğum tarihinde yıl başta yazılmış tireli tarih (`80-12-31`) artık gün iki haneli yıl sanılarak 1931 olmuyor. Tireli biçimde iki haneli yıl yalnız harfli ayla (`15-MAR-45`) aranıyor (inceleme Dev4).
 - Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.

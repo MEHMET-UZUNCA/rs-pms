@@ -991,6 +991,36 @@ class FidelioSyncTest extends DomainTestCase
         }
     }
 
+    /**
+     * HATA-155: eski sürüm "bir kez bitti" bilgisini saklamaz. Yarım aktarılmış profille (ilk tur sürüyor ya da baştan alınmış) yükseltmede
+     * göç tahminle açmaz: rezervasyon kapalı kalır, kart ne yapılacağını söyler; profil turu sonuna dek bitince açılır.
+     */
+    public function test_upgrade_with_half_imported_profiles_keeps_reservations_closed(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->assertGreaterThan(0, DB::table('pms_profiles')->where('property_id', $this->property)->where('legacy_system', 'fidelio')->count(), 'yarım aktarılmış');
+        $migration = require database_path('migrations/2026_12_29_150000_fidelio_sync_first_done.php');
+        foreach (['active', 'stopped'] as $status) {
+            DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => $status, 'floor_id' => null, 'first_done_at' => null]);
+            $migration->up();
+            $this->assertNull($this->cursor('profiles')->first_done_at, $status);
+            $this->assertSame('profiles', $this->sync->blockedBy($this->property, 'reservations'), $status);
+            $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-blocked="reservations"', false)->assertSee(__('pms.fidelio_sync.order_reservations'));
+        }
+
+        $this->sync->control($this->property, 'profiles', 'resume');
+        for ($i = 0; $i < 50 && $this->cursor('profiles')->status !== 'done'; $i++) {
+            $this->sync->runBatch($this->property, 'profiles');
+        }
+        $this->assertNotNull($this->cursor('profiles')->first_done_at);
+        $this->assertNull($this->sync->blockedBy($this->property, 'reservations'));
+    }
+
     /** Yükseltme: etkin kalmış rezervasyon imleci durdurulur, konumu ve profil imleci değişmez; zamanlayıcı ikisini de başlatmaz. */
     public function test_unlocking_leaves_reservation_transfer_not_started(): void
     {

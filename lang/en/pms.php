@@ -1374,7 +1374,7 @@ Müller, Anna
         'request_kinds' => ['batch' => 'Run one batch now', 'trial' => 'Trial batch', 'test' => 'Connection test', 'estimate' => 'Count total', 'balances' => 'Open balances', 'live' => 'Live sync', 'components' => 'Component check', 'complete' => 'Completion batch', 'daily' => 'Daily totals and rates', 'folio' => 'Folio archive window'],
         'request_expired' => 'Waited in the queue for more than :minutes minutes (the scheduler was not running); it was not run. Request it again if needed.', 'request_lost' => 'The process ended without writing a result or was cut off; request it again.',
         'child_failed' => 'The separate process ended with exit code :code (crash or signal); the batch counted as failed. The unfinished slice was rolled back, earlier slices remain; the cursor did not move and running it again is safe.',
-        'order_reservations' => 'Reservations can be transferred only after the profile transfer has finished.',
+        'order_reservations' => 'The reservation transfer opens once a profile pass has run to the end; a later Start again from the newest does not close it. If no profile pass has finished yet (or it finished and was started again from the newest before this version), let the profile pass run to the end.',
         'done_remaining' => 'Transferred :done · remaining :remaining',
         'next_batch' => 'Next batch: :at',
         'batches_title' => 'Last batches (:count)',

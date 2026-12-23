@@ -1375,7 +1375,7 @@ Kaya, Ayşe
         'request_kinds' => ['batch' => 'Şimdi bir parti', 'trial' => 'Deneme partisi', 'test' => 'Bağlantı denemesi', 'estimate' => 'Toplamı say', 'balances' => 'Açık bakiyeler', 'live' => 'Canlı eşitleme', 'components' => 'Bileşen denetimi', 'complete' => 'Tamamlama partisi', 'daily' => 'Günlük toplamlar ve kurlar', 'folio' => 'Folyo arşivi penceresi'],
         'request_expired' => 'Sırada :minutes dakikadan uzun bekledi (zamanlayıcı çalışmıyordu); çalıştırılmadı. Gerekirse yeniden isteyin.', 'request_lost' => 'Süreç sonuç yazmadan bitti ya da yarıda kaldı; yeniden isteyin.',
         'child_failed' => 'Ayrı süreç :code çıkış koduyla bitti (çökme ya da sinyal); parti hatalı sayıldı. Yarıdaki dilim geri alındı, önceki dilimler kaldı; imleç ilerlemedi, yeniden çalıştırmak güvenli.',
-        'order_reservations' => 'Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir.',
+        'order_reservations' => 'Rezervasyon aktarımı, profil turu bir kez sonuna dek bitince açılır; sonradan En yeniden başla sırayı kapatmaz. Profil turu henüz bitmediyse (ya da bu sürümden önce bitip en yeniden başlatıldıysa) Profiller turunu sonuna dek tamamlayın.',
         'done_remaining' => 'Aktarılan :done · kalan :remaining',
         'next_batch' => 'Sıradaki parti: :at',
         'batches_title' => 'Son partiler (:count)',
