@@ -363,8 +363,8 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertSame([true, 2, '2026-03-01'], [$s['inventory_done'], $s['inventory_written'], $s['inventory_floor']]);
         $this->assertCount(2, array_filter($this->source->dateReads, fn ($r) => $r[1] === 'oldest'), 'turda bir kez (iki view)');
 
-        // En eski gün okunamaz: yedek, art arda 12 boş dilim (Kasım → Mart arası 7 boş dilim geçilir)
-        $this->source->oldestFails = true;
+        // En eski gün sorgusu desteklenmiyor: yedek, art arda 12 boş dilim (Kasım → Mart arası 7 boş dilim geçilir)
+        $this->source->oldestFails = 'unsupported';
         $this->source->byDate['room_beds'][] = ['ROOMTYPE_ID' => '41', 'DDATE' => '2025-01-01', 'NOOFROOMS' => '3'];   // Mart'tan 14 dilim geride: okunmaz
         DB::table('pms_inventory_daily')->where('legacy_system', 'fidelio')->delete();
         $completion->control($this->property, 'restart');
@@ -393,5 +393,75 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertCount(45, iterator_to_array($odbc->rowsByIds('promotions', ['800001']), false));
         $this->assertStringContainsString("SELECT * FROM (SELECT MIN(DDATE) AS OLDEST FROM PROISV.PRO_ISV_OOOROOMBEDS_ROOMTYPE WHERE DDATE >= TO_DATE('1900-01-01'", $odbc->oldestSql('ooo_beds', '2026-11-20'));
         OdbcFidelioSource::assertBounded($odbc->oldestSql('room_beds', '2026-11-20'));
+    }
+
+    /** İnceleme Dev4: müsaitlik yeniden hesabı Fidelio'nun yazdığı geçmiş günün oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez. */
+    public function test_availability_rebuild_keeps_the_fidelio_room_counts_of_past_days(): void
+    {
+        app(FidelioProisvExtras::class)->inventory($this->property,
+            [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-09-05', 'NOOFROOMS' => '12']], [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-09-05', 'OOOROOMS' => '2', 'OOSROOMS' => '1']], '2026-11-20');
+        app(AvailabilityService::class)->rebuild($this->property, CarbonImmutable::parse('2026-09-04'), CarbonImmutable::parse('2026-09-06'));
+        $row = DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->where('date', '2026-09-05')->first();
+        $this->assertSame([12, 2, 1, 10, 'fidelio'], [(int) $row->physical_rooms, (int) $row->out_of_order, (int) $row->out_of_service, (int) $row->available, $row->legacy_system]);
+        $this->assertSame(3, (int) DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->where('date', '2026-09-04')->value('physical_rooms'), 'Fidelio satırı olmayan gün bugünkü odalardan');
+    }
+
+    /** İnceleme Dev2: en eski gün okumasındaki geçici hata parti hatasıdır; yedek sınıra geçilmez, sonraki partide yeniden denenir. */
+    public function test_a_transient_error_on_the_oldest_day_is_retried_not_replaced_by_the_fallback(): void
+    {
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => '2026-11-20', 'status' => 'completed']);
+        $this->source->byDate['room_beds'] = [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-03-01', 'NOOFROOMS' => '3']];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $this->source->oldestFails = 'transient';
+        for ($i = 0; $i < 5 && ($s = $completion->runBatch($this->property))['phase'] !== 'inventory'; $i++);
+        if ($s['failures'] === 0) {
+            $s = $completion->runBatch($this->property);
+        }
+        $this->assertSame([1, null, 'running'], [$s['failures'], $s['inventory_floor'], $s['status']]);
+        $this->source->oldestFails = false;
+        $s = $this->runUntilDone($completion);
+        $this->assertSame(['2026-03-01', true, 1], [$s['inventory_floor'], $s['inventory_done'], $s['inventory_written']]);
+    }
+
+    /**
+     * Karar (koordinatör, inceleme Dev2): Fidelio'dan artık gelmeyen gece promosyonu silinmez, "Fidelio'da artık yok" (removed_at) işaretlenir
+     * ve toplama girmez; geri gelirse işaret kalkar. Kodsuz kuralın adı değişince toplam iki katına çıkmaz. Elle girilen satıra dokunulmaz;
+     * view tümden boş dönerse işaretlenmez.
+     */
+    public function test_promotions_no_longer_in_fidelio_are_marked_removed_and_leave_the_totals(): void
+    {
+        $promo = fn ($night, $rule, $name, $local) => ['RESDETAIL_ID' => $night, 'PROM_SHORTDESC' => 'LNG', 'RULE_SHORTDESC' => $rule, 'RULE_LONGDESC' => $name,
+            'RULE_TYPE' => '1', 'LOCAL_AMOUNT' => $local];
+        $manualPromo = DB::table('pms_promotions')->insertGetId(['property_id' => $this->property, 'code' => 'EAR', 'name' => 'Erken', 'rule_type' => 'percent',
+            'value' => 10, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $n2 = (int) DB::table('pms_reservation_nights')->where('legacy_id', '800002')->value('id');
+        DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $n2, 'promotion_id' => $manualPromo, 'amount' => 20]);   // elle girilen
+        $completion = app(FidelioCompletion::class);
+        $round = function (array $rows) use ($completion) {
+            $this->source->promotions = $rows;
+            $completion->control($this->property, 'restart');
+            $this->runUntilDone($completion);
+        };
+        $active = fn () => (float) DB::table('pms_reservation_night_promotions')->whereNull('removed_at')->sum('amount');
+        $view = fn () => (float) DB::table('pro_isv_promotions')->sum('LOCAL_AMOUNT');
+
+        $round([$promo('800001', null, 'Kural A', '100'), $promo('800001', 'R2', 'İkinci', '30'), $promo('800002', 'R1', 'Kural', '50')]);
+        $this->assertSame([200.0, 200.0], [$active(), $view()]);
+
+        // Kodsuz kuralın adı değişti, R2 geceden kalktı, 800002'nin Fidelio'da hiç satırı kalmadı
+        $round([$promo('800001', null, 'Kural B', '100')]);
+        $this->assertSame([120.0, 120.0], [$active(), $view()]);
+        $this->assertSame(['Kural', 'Kural A', 'İkinci'], DB::table('pms_reservation_night_promotions')->whereNotNull('removed_at')->pluck('rule_name')->sort()->values()->all());
+        $this->assertNull(DB::table('pms_reservation_night_promotions')->where('promotion_id', $manualPromo)->value('removed_at'), 'elle girilen satıra dokunulmaz');
+        $this->assertSame(5, DB::table('pms_reservation_night_promotions')->count(), 'hiçbir satır silinmez');
+
+        // Geri gelen kuralın işareti kalkar
+        $round([$promo('800001', null, 'Kural B', '100'), $promo('800002', 'R1', 'Kural', '50')]);
+        $this->assertSame([170.0, 5], [$active(), DB::table('pms_reservation_night_promotions')->count()]);
+
+        // View tümden boş: işaretlenmez
+        $round([]);
+        $this->assertSame(170.0, $active());
     }
 }

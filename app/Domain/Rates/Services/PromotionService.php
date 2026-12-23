@@ -5,9 +5,7 @@ namespace App\Domain\Rates\Services;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
-use App\Domain\Reservations\Support\NightRows;
 use App\Support\Audit\Audit;
-use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -119,12 +117,6 @@ class PromotionService
         }
         if ($old) {
             DB::table('pms_promotions')->where('id', $old)->where('times_used', '>', 0)->decrement('times_used');
-            // HATA-150: Fidelio gecesi yerinde güncellenir; bırakılan promosyonun RS PMS satırı gelmemiş geceden izi yazılarak kalkar
-            $nights = $reservation->nightRows()->where('status', 'expected')->whereNotNull('legacy_id')->pluck('id')->all();
-            if ($nights) {
-                DeletedRows::of('reservation', (int) $reservation->id, (int) $reservation->property_id,
-                    NightRows::ownPromotions($old)->whereIn('reservation_night_id', $nights)->orderBy('id'));
-            }
         }
         Audit::record('reservation', $reservation->id, 'promotion_changed', ['promotion_id' => $old], ['promotion_id' => $new], null, $reservation->property_id);
     }

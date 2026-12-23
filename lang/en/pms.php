@@ -785,7 +785,7 @@ Müller, Anna
             'override_source' => 'Source of manual price', 'override_reason_code_id' => 'Price change reason', 'exchange_rate' => 'Exchange rate',
             'foreign_amount' => 'Foreign amount', 'foreign_net_amount' => 'Foreign net amount', 'package_foreign_amount' => 'Board share (foreign)',
             'package_included_foreign_amount' => 'Board share included in rate (foreign)', 'manual_foreign_amount' => 'Manual price (foreign)',
-            'posted_posting_id' => 'Folio posting', 'rule_code' => 'Rule code', 'rule_name' => 'Rule name', 'rule_type' => 'Rule type',
+            'posted_posting_id' => 'Folio posting', 'rule_code' => 'Rule code', 'rule_name' => 'Rule name', 'rule_type' => 'Rule type', 'removed_at' => 'No longer in Fidelio',
             'schedule_time' => 'Sending time',
         ],
     ],

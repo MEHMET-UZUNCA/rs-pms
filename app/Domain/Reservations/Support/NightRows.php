@@ -41,11 +41,4 @@ final class NightRows
         Audit::recordOrFail('reservation', $reservationId, 'updated', ['pms_reservation_nights' => [$row + ['legacy_id' => (string) $night->legacy_id]]],
             ['pms_reservation_nights' => [$row + ['legacy_id' => $legacyId]]], null, $propertyId);
     }
-
-    /** RS PMS'in kendi hesapladığı promosyon satırları: kural ve döviz tutarı yok (Fidelio satırı kuralıyla / döviz tutarıyla gelir). */
-    public static function ownPromotions(int $promotionId): Builder
-    {
-        return DB::table('pms_reservation_night_promotions')->where('promotion_id', $promotionId)
-            ->whereNull('rule_code')->whereNull('rule_name')->whereNull('rule_type')->whereNull('foreign_amount');
-    }
 }

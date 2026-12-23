@@ -543,7 +543,8 @@ block_remaining_tentative SMALLINT           — Opsiyon blokta kalan ‹F: TENT
 overbooking_limit    SMALLINT
 out_of_service       SMALLINT                — Bilgi (envanterden düşmez) ‹F: OOSROOMS›
 available            SMALLINT                — physical − ooo − definite − block_remaining_definite
-legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir)
+legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir;
+                                               müsaitlik yeniden hesabı oda / OOO / OOS sayısını korur, yalnız satış / blok kolonlarını yazar)
 updated_at
 UQ(property_id, room_type_id, date)
 ```
@@ -572,6 +573,8 @@ pms_promotions:                   id, property_id, code VARCHAR(20), name,
 pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
                                   amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null,
                                   rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
+                                  legacy_system VARCHAR(20) null — 'fidelio': tamamlama imleci yazdı (elle girilen satırda null)
+                                  removed_at TIMESTAMP null — Fidelio'da artık yok (silinmez, toplama ve PROISV view'ına girmez; geri gelirse null)
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›

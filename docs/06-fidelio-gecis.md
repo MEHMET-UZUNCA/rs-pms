@@ -767,10 +767,14 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   birleşmez. Gecede aynı promosyonun her kuralı ayrı satırdır: kural kodu, adı ve türü gece satırında aynen saklanır (türün eşlemesi
   doğrulanmadığından veri farkında "Eşleme doğrulanacak"). Gece satırının anahtarı promosyon + kural kodudur (harfe duyarlı; kuralın adı
   ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
-  hiçbir tutar kaybolmaz. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
+  hiçbir tutar kaybolmaz. Gecenin okuması başarılıyken Fidelio'da artık olmayan (kuralı kalkmış, kodu ya da kodsuz kuralın adı / türü
+  değişmiş, gecenin hiç satırı kalmamış) aktarım satırı silinmez: "Fidelio'da artık yok" (`removed_at`) işaretlenir, toplama ve PROISV
+  view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz; view tümden boş dönerse ya da okunamazsa işaretlenmez;
+  gecenin bir satırı eşlenemezse o gece işaretlenmez. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
   sayfalanır.
 - **Gece satırı yerinde kalır (HATA-150):** RS PMS'te kişi sayısı, fiyat kodu, oda tipi, promosyon, elle fiyat ya da tarih değişince tarihi
-  süren gecenin satırı güncellenir: id, `legacy_id` (DETAIL_ID) ve Fidelio gece promosyonları kalır, fiyat yeni hesaptan gelir. Fidelio
+  süren gecenin satırı güncellenir: id, `legacy_id` (DETAIL_ID) ve Fidelio gece promosyonları (`legacy_system`, `removed_at` dahil) kalır,
+  fiyat yeni hesaptan gelir; yalnız RS PMS'in kendi promosyon satırı (`legacy_system` boş) yenilenir. Fidelio
   promosyon tutarı yeni hesaba **girmez** (bilgi satırıdır). Konaklamadan kalkan (kısaltma, geri alınan rezervasyonun geçmiş gecesi,
   eşitlemede Fidelio'nun kaldırdığı) gece, promosyonlarıyla değişiklik kaydına yazılarak silinir (`row_deleted`); eşitleme gecenin
   DETAIL_ID'sini değiştirirse eskisi değişiklik kaydında kalır (`updated`). Kod: `ReservationService::dropNights / discardNights`, `NightRows`.
@@ -781,7 +785,8 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
   tipinde RS PMS satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Tamamlamanın
   yazdığı satır (`legacy_system` = fidelio) yeniden okumada Fidelio'daki düzeltmeyle güncellenir; RS PMS'in satırına dokunulmaz.
-  `available` = oda − OOO, eksiye düşmez. Geçmiş günün
+  `available` = oda − OOO, eksiye düşmez. Müsaitliğin yeniden hesabı (rezervasyon aktarımının sonu, tarih değişikliği, blok, müsaitlik
+  ekranı) bu günlerin oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez; satış ve blok kolonları eskisi gibi hesaplanır. Geçmiş günün
   istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
   (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
   bulunmayan oda tipi "tanınmayan kod".
@@ -795,8 +800,9 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
 3. Geçmiş konaklamalar: rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan Fidelio konaklamaları (geçmiş konaklama listesinin
    kaynağı); gecelerinin (ham kayıttaki `DETAIL_ID`) promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır.
 4. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın `MIN(DDATE)`'i turda bir
-   kez okunur; kapalı sezon gibi boş aylar geçilir, bir partide en çok 12 boş dilim). En eski gün okunamazsa art arda 12 boş dilimde ya da
-   1990-01-01'de biter. Biten envanter sonraki *Başlat*'ta yeniden okunmaz (*Baştan* okur).
+   kez okunur; kapalı sezon gibi boş aylar geçilir, bir partide en çok 12 boş dilim). En eski gün sorgusu desteklenmiyorsa (ORA-00904 /
+   00932 / 01031) art arda 12 boş dilimde ya da 1990-01-01'de biter; geçici hata (zaman aşımı vb.) parti hatasıdır, sonraki partide yeniden
+   denenir (üç ardışık hatada imleç duraklar). Biten envanter sonraki *Başlat*'ta yeniden okunmaz (*Baştan* okur).
    View'lardan biri okunamıyorsa (ORA-00942) aşama o turda atlanır ("atlandı" notu), konum ilerlemez ve "bitti" yazılmaz; izin verilince
    *Başlat* envanteri yeniden okur.
 

@@ -10,7 +10,7 @@ class NightRowsKeptTest extends ReservationFixtureTestCase
 {
     private int $promo;
 
-    /** 3 gecelik Fidelio rezervasyonu: her gecede kurallı 100 ve kuralsız 145 TL Fidelio promosyonu. */
+    /** 3 gecelik Fidelio rezervasyonu: her gecede kurallı 100 ve kuralsız, Fidelio'da artık olmayan (removed_at) 145 TL Fidelio promosyonu. */
     private function imported(string $from = '2026-12-05', string $to = '2026-12-08', array $extra = []): Reservation
     {
         $r = $this->book($from, $to, $extra);
@@ -19,8 +19,8 @@ class NightRowsKeptTest extends ReservationFixtureTestCase
         foreach (DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->pluck('id') as $i => $night) {
             DB::table('pms_reservation_nights')->where('id', $night)->update(['legacy_id' => (string) (800001 + $i), 'exchange_rate' => 1, 'foreign_amount' => 1000]);
             $row = ['reservation_night_id' => $night, 'promotion_id' => $this->promo];
-            DB::table('pms_reservation_night_promotions')->insert($row + ['rule_code' => 'R1', 'rule_name' => 'Kural', 'rule_type' => '1', 'amount' => 100, 'foreign_amount' => 2.5]);
-            DB::table('pms_reservation_night_promotions')->insert($row + ['amount' => 145]);
+            DB::table('pms_reservation_night_promotions')->insert($row + ['rule_code' => 'R1', 'rule_name' => 'Kural', 'rule_type' => '1', 'amount' => 100, 'foreign_amount' => 2.5, 'legacy_system' => 'fidelio']);
+            DB::table('pms_reservation_night_promotions')->insert($row + ['amount' => 145, 'legacy_system' => 'fidelio', 'removed_at' => '2026-12-01 10:00:00']);
         }
 
         return $r->fresh();
@@ -38,11 +38,12 @@ class NightRowsKeptTest extends ReservationFixtureTestCase
             ->mapWithKeys(fn ($n) => [substr((string) $n->stay_date, 0, 10) => [(int) $n->id, $n->legacy_id, (float) $n->amount]])->all();
     }
 
-    /** @return list<array{int, int, float}> gece id, promosyon satırı id, tutar */
+    /** @return list<array{int, int, float, ?string, ?string}> gece id, promosyon satırı id, tutar, kaynak, işaret */
     private function promoRows(Reservation $r): array
     {
         return DB::table('pms_reservation_night_promotions as np')->join('pms_reservation_nights as n', 'n.id', '=', 'np.reservation_night_id')
-            ->where('n.reservation_id', $r->id)->orderBy('np.id')->get(['n.id as night', 'np.id', 'np.amount'])->map(fn ($p) => [(int) $p->night, (int) $p->id, (float) $p->amount])->all();
+            ->where('n.reservation_id', $r->id)->orderBy('np.id')->get(['n.id as night', 'np.id', 'np.amount', 'np.legacy_system', 'np.removed_at'])
+            ->map(fn ($p) => [(int) $p->night, (int) $p->id, (float) $p->amount, $p->legacy_system, $p->removed_at])->all();
     }
 
     /** @return list<array<string, mixed>> silinen satır izleri */
@@ -100,6 +101,7 @@ class NightRowsKeptTest extends ReservationFixtureTestCase
         $this->assertSame(['800003'], array_column($trace['pms_reservation_nights'], 'legacy_id'));
         $this->assertEquals([100, 145], array_column($trace['pms_reservation_night_promotions'], 'amount'));
         $this->assertSame(['R1', null], array_column($trace['pms_reservation_night_promotions'], 'rule_code'));
+        $this->assertSame([null, '2026-12-01 10:00:00'], array_column($trace['pms_reservation_night_promotions'], 'removed_at'));
 
         // Elle fiyatla birlikte tarih değişikliği: kaydırılan konaklamada ortak gece yerinde
         $this->svc->update($r->fresh(), ['arrival_date' => '2026-12-06', 'departure_date' => '2026-12-08', 'manual_amount' => 700]);

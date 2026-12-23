@@ -22,6 +22,8 @@ class ActiveNightsGuardTest extends TestCase
         'app/Http/Controllers/Setup/PackageController.php' => 'kullanımda mı (silme denetimi)',
         'app/Http/Controllers/Setup/RoomController.php' => 'kullanımda mı (silme denetimi)',
         'app/Http/Controllers/Setup/RoomTypeController.php' => 'kullanımda mı (silme denetimi)',
+        'app/Domain/Migration/FidelioProisvExtras.php' => 'Fidelio satırını geceye legacy_id ile bağlar (durumundan bağımsız)',
+        'app/Domain/Migration/Sync/FidelioCompletion.php' => 'eski PMS satırı okunacak gecelerin legacy_id listesi (durumundan bağımsız)',
         'app/Domain/Reservations/Support/NightRows.php' => 'kalkan geceyi izi yazılarak siler (satır id ile, durumundan bağımsız)',
         'app/Console/Commands/SeedVolume.php' => 'geliştirme aracı: hacim verisi yazar, geceleri okumaz',
         'app/Domain/Migration/FidelioColumns.php' => 'sorgu yok: Fidelio kolonunun RS PMS karşılığını anlatan açıklama metinleri (Fidelio kaydı ekranı)',

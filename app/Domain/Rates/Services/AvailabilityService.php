@@ -92,6 +92,15 @@ class AvailabilityService
                 $overbooking[(int) $row->room_type_id][$day($row->date)] = (int) $row->limit;
             });
 
+        // Fidelio tamamlamasının yazdığı geçmiş gün (legacy_system dolu): oda / OOO / OOS sayısı Fidelio'nunki kalır, bugünkü oda tablosuyla
+        // ezilmez (o günlerin istatistiği bundan hesaplanır); yalnız satış / blok kolonları yeniden yazılır (inceleme Dev4).
+        $legacy = [];
+        DB::table('pms_inventory_daily')->where('property_id', $propertyId)->whereIn('room_type_id', $roomTypes)->whereBetween('date', [$f, $t])
+            ->whereNotNull('legacy_system')->get(['room_type_id', 'date', 'physical_rooms', 'out_of_order', 'out_of_service'])
+            ->each(function ($row) use (&$legacy, $day) {
+                $legacy[(int) $row->room_type_id][$day($row->date)] = [(int) $row->physical_rooms, (int) $row->out_of_order, (int) $row->out_of_service];
+            });
+
         $rows = [];
         $now = now();
         for ($d = $from; $d->lte($to); $d = $d->addDay()) {
@@ -107,6 +116,9 @@ class AvailabilityService
                 [$blockDefinite, $blockTentative] = $blocks[$typeId][$date] ?? [0, 0];
                 $soldDefinite = $s['def'] ?? 0;
                 $count = (int) ($physical[$typeId] ?? 0);
+                if (isset($legacy[$typeId][$date])) {
+                    [$count, $ooo, $oos] = $legacy[$typeId][$date];
+                }
                 $rows[] = ['property_id' => $propertyId, 'room_type_id' => $typeId, 'date' => $date,
                     'physical_rooms' => $count, 'out_of_order' => $ooo, 'out_of_service' => $oos,
                     'sold_definite' => $soldDefinite, 'sold_tentative' => ($s['td'] ?? 0) + ($s['tn'] ?? 0),

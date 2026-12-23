@@ -216,7 +216,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $first = $nights();
         $promo = DB::table('pms_promotions')->insertGetId(['property_id' => $r->property_id, 'code' => 'FID', 'name' => 'FID', 'rule_type' => 'percent', 'value' => 0, 'is_active' => false]);
         foreach ($first as [$id]) {
-            DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $id, 'promotion_id' => $promo, 'rule_code' => 'R1', 'amount' => 245]);
+            DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $id, 'promotion_id' => $promo, 'rule_code' => 'R1', 'amount' => 245, 'legacy_system' => 'fidelio']);
         }
         $rows = $this->rows('8852', $this->d(2), $this->d(4), 0);   // son gece kalktı, ilk gece Fidelio'da yeniden açılmış
         $rows[0]['DETAIL_ID'] = '990001';

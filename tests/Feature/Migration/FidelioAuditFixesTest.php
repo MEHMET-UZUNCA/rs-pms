@@ -8,6 +8,8 @@ use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -192,5 +194,39 @@ class FidelioAuditFixesTest extends DomainTestCase
         $this->assertSame([1, 0], [$this->sold($this->d(2)), $this->sold($this->d(10))]);
         $this->import('reservations', $this->rows('8731', $this->d(10), $this->d(11), 0));
         $this->assertSame([0, 1], [$this->sold($this->d(2)), $this->sold($this->d(10))]);
+    }
+
+    /**
+     * İnceleme Dev4: Fidelio'nun yazdığı geçmiş günün (legacy_system) oda / OOO / OOS sayısı müsaitlik yeniden hesabında bugünkü oda tablosuyla
+     * ezilmez; satılan oda eskisi gibi sayılır. Üç yol: rezervasyon aktarımının sonu, eski gelişli içerideki misafirin tarih değişikliği,
+     * müsaitlik ekranındaki "yeniden hesapla". Bugünkü ve gelecek günler bugünkü odalardan.
+     */
+    public function test_rebuild_keeps_fidelio_room_counts_of_past_days_on_every_path(): void
+    {
+        foreach ([-3, -2] as $d) {
+            DB::table('pms_inventory_daily')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'date' => $this->d($d), 'physical_rooms' => 12,
+                'out_of_order' => 2, 'out_of_service' => 1, 'available' => 10, 'legacy_system' => 'fidelio']);
+        }
+        $row = fn (int $d) => array_map(fn ($v) => is_numeric($v) ? (int) $v : $v, (array) DB::table('pms_inventory_daily')->where('room_type_id', $this->type)
+            ->where('date', $this->d($d))->first(['physical_rooms', 'out_of_order', 'out_of_service', 'sold_definite', 'available', 'legacy_system']));
+        $past = ['physical_rooms' => 12, 'out_of_order' => 2, 'out_of_service' => 1, 'sold_definite' => 1, 'available' => 9, 'legacy_system' => 'fidelio'];
+        $today = ['physical_rooms' => 8, 'out_of_order' => 0, 'out_of_service' => 0, 'sold_definite' => 1, 'available' => 7, 'legacy_system' => null];
+
+        // 1) Rezervasyon aktarımının sonu: içerideki misafir 3 gün önce geldi
+        $this->import('reservations', $this->rows('8741', $this->d(-3), $this->d(2), 3, 'DBL3'));
+        $this->assertSame(['8741' => 'in_house'], $this->statuses('8741'));
+        $this->assertSame([$past, $past, $today], [$row(-3), $row(-2), $row(0)]);
+
+        // 2) Tarih değişikliği (ayrılış kısalır; yeniden hesap eski gelişten başlar)
+        $this->flatRate('BAR', 4500, $this->d(-10), $this->d(30));
+        $res = Reservation::query()->where('legacy_id', '8741')->firstOrFail();
+        app(ReservationService::class)->changeDates($res, $this->d(-3), $this->d(1), null, null, true);
+        $this->assertSame([$past, $past, $today, array_merge($today, ['sold_definite' => 0, 'available' => 8])], [$row(-3), $row(-2), $row(0), $row(1)]);
+
+        // 3) Müsaitlik ekranı: gösterilen aralığı yeniden hesapla
+        $user = User::create(['username' => 'ON', 'name' => 'Ön büro', 'email' => 'on@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
+        $this->actingAs($user)->post(route('availability.rebuild', ['from' => date('d.m.Y', strtotime($this->d(-3))), 'days' => 7]))->assertRedirect();
+        $this->assertSame([$past, $past, $today, array_merge($today, ['sold_definite' => 0, 'available' => 8])], [$row(-3), $row(-2), $row(0), $row(1)]);
     }
 }

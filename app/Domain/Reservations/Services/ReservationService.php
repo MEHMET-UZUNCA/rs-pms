@@ -31,7 +31,6 @@ use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\NightRows;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
-use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -1111,34 +1110,6 @@ class ReservationService
     }
 
     /**
-     * Yerinde güncellenen gecenin promosyon satırları: RS PMS'in kendi hesabı yenilenir, Fidelio'dan gelen satırlar kalır. Fidelio gecesinde
-     * değişen satır (kuralsız Fidelio satırı da olabilir) izi yazılarak silinir.
-     *
-     * @return bool aynı satır zaten var, yeniden yazılmaz
-     */
-    private function renewNightPromotion(Reservation $reservation, ReservationNight $night, ?int $promotionId, float $discount): bool
-    {
-        if ($night->legacy_id === null) {
-            DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night->id)->delete();
-
-            return false;
-        }
-        if (! $promotionId) {
-            return false;
-        }
-        $own = NightRows::ownPromotions($promotionId)->where('reservation_night_id', $night->id)->orderBy('id');
-        $rows = (clone $own)->pluck('amount');
-        if ($discount > 0 && $rows->count() === 1 && abs((float) $rows[0] - $discount) < 0.005) {
-            return true;
-        }
-        if ($rows->isNotEmpty()) {
-            DeletedRows::of('reservation', (int) $reservation->id, (int) $reservation->property_id, $own);
-        }
-
-        return false;
-    }
-
-    /**
      * Yerinde güncellenen gecenin Fidelio döviz alanları: yeni hesabın karşılığı değişmediyse kalır, değiştiyse boşalır (eski tutar kalmaz).
      *
      * @param  array<string, mixed>  $new
@@ -1262,15 +1233,15 @@ class ReservationService
                 'is_complimentary' => (bool) $reservation->is_complimentary, 'is_house_use' => (bool) $reservation->is_house_use,
             ];
             if ($old = $revive[$date] ?? null) {
-                $promoKept = $this->renewNightPromotion($reservation, $old, $reservation->promotion_id ? (int) $reservation->promotion_id : null, $promoDiscount);
+                // HATA-150: yalnız RS PMS'in kendi promosyon satırı yenilenir; Fidelio satırı (legacy_system) işaretiyle (removed_at) olduğu gibi kalır
+                DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $old->id)->whereNull('legacy_system')->delete();
                 $old->update($attributes + $this->staleForeign($old, $attributes) + ['status' => 'expected', 'posted_posting_id' => null]);
                 $night = $old;
                 $replaced = array_diff($replaced, [(int) $old->id]);
             } else {
-                $promoKept = false;
                 $night = ReservationNight::create($attributes);
             }
-            if ($promoDiscount > 0 && ! $promoKept) {
+            if ($promoDiscount > 0) {
                 $promoRows[] = ['reservation_night_id' => $night->id, 'promotion_id' => $promoPlan['promo']->id, 'amount' => $promoDiscount];
             }
         }

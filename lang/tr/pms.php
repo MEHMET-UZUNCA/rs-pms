@@ -786,7 +786,7 @@ Kaya, Ayşe
             'override_source' => 'Elle fiyatın kaynağı', 'override_reason_code_id' => 'Fiyat değişikliği nedeni', 'exchange_rate' => 'Kur',
             'foreign_amount' => 'Döviz tutarı', 'foreign_net_amount' => 'Döviz net tutarı', 'package_foreign_amount' => 'Pansiyon payı (döviz)',
             'package_included_foreign_amount' => 'Fiyata dahil pansiyon payı (döviz)', 'manual_foreign_amount' => 'Elle fiyat (döviz)',
-            'posted_posting_id' => 'Folyo kaydı', 'rule_code' => 'Kural kodu', 'rule_name' => 'Kural adı', 'rule_type' => 'Kural türü',
+            'posted_posting_id' => 'Folyo kaydı', 'rule_code' => 'Kural kodu', 'rule_name' => 'Kural adı', 'rule_type' => 'Kural türü', 'removed_at' => "Fidelio'da artık yok",
             'columns' => 'Sütunlar', 'filters' => 'Süzgeçler', 'recipients' => 'Alıcılar', 'schedule' => 'Zamanlama', 'schedule_time' => 'Gönderim saati',
         ],
     ],

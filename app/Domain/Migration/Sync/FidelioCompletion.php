@@ -301,6 +301,13 @@ class FidelioCompletion
         foreach ($this->chunks($read['promotions'], 'RESDETAIL_ID', 100) as $chunk) {
             $s['promotions_added'] += $this->extras->promotions($propertyId, $chunk)['added'];
         }
+        // Okuması başarılı, hiç satırı gelmeyen gece: aktarım satırları "Fidelio'da artık yok". View tümden boş ya da okunamadıysa işaretlenmez.
+        if ($read['promotions'] && ! isset($s['notes']['promotions'])) {
+            $seen = array_flip(array_map(fn ($r) => trim((string) ($r['RESDETAIL_ID'] ?? '')), $read['promotions']));
+            foreach (array_chunk(array_values(array_filter($nights, fn ($n) => ! isset($seen[$n]))), 100) as $absent) {
+                $this->extras->promotions($propertyId, [], $absent);
+            }
+        }
         foreach ($this->chunks($read['virtual_numbers'], 'RESERVATION_ID', 100) as $chunk) {
             $s['virtual_added'] += $this->extras->virtualNumbers($propertyId, $chunk)['added'];
         }
@@ -397,8 +404,13 @@ class FidelioCompletion
                 }
                 $s['inventory_floor'] = $missing ? null : (array_filter($oldest) ? min(array_filter($oldest)) : $before);
                 $s['inventory_empty'] = 0;
-            } catch (Throwable $e) {   // okunamadı (zaman aşımı vb.): yedek sınır
-                Log::warning('Fidelio en eski envanter günü okunamadı, yedek sınır: '.SafeError::of($e));
+            } catch (Throwable $e) {
+                // Sorgu desteklenmiyor (kolon / tür / yetki): yedek sınır. Geçici hata (zaman aşımı vb.) parti hatasıdır: sonraki partide
+                // yeniden denenir, en eski gün okunmadan yedeğe geçilmez (inceleme Dev2).
+                if (! preg_match('/ORA-(00904|00932|01031)/', $e->getMessage())) {
+                    throw $e;
+                }
+                Log::warning('Fidelio en eski envanter günü sorgusu desteklenmiyor, yedek sınır: '.SafeError::of($e));
                 $s['inventory_floor'] = 'fallback';
                 $s['inventory_empty'] = 0;
             }

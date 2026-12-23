@@ -8,6 +8,17 @@
   kalkan gece promosyonlarıyla, eşitlemenin değiştirdiği DETAIL_ID eskisiyle değişiklik kaydına yazılır. RS PMS'in kendi promosyon satırı
   yenilenir. Fidelio promosyon tutarı yeni toplamı etkilemez. Folyoya işlenmiş gece değişmez. EN + TR. Belge: docs/06, docs/22.
   Test: `NightRowsKeptTest`, `ParallelPeriodFixesTest`. (M.U)
+- **Fidelio'da artık olmayan gece promosyonu "artık yok" işaretlenir; en eski gün okumasında geçici hata yeniden denenir (Dev2
+  incelemesi, koordinatör kararı):** tamamlama imlecinin yazdığı gece promosyonu satırı (`legacy_system`) gecenin okuması başarılıyken
+  Fidelio'da artık yoksa (kural kalktı, kod ya da kodsuz kuralın adı / türü değişti, gecenin satırı kalmadı) silinmez, `removed_at` ile
+  işaretlenir; toplama ve PROISV view'ına girmez, geri gelirse işaret kalkar. Kodsuz kuralın adı değişince gece toplamı iki katına çıkmaz.
+  Elle girilen satıra dokunulmaz; view tümden boş dönerse işaretlenmez. En eski envanter günü sorgusunda geçici hata parti hatasıdır
+  (yedek sınıra geçilmez); yedek yalnız sorgu desteklenmiyorsa. Belge: docs/03, docs/06 §6.10. Test: `FidelioProisvExtrasTest`. (M.U)
+- **Müsaitlik yeniden hesabı Fidelio'nun geçmiş gün envanterini ezmez (Dev4 incelemesi):** `AvailabilityService` aralığı yeniden
+  hesaplarken tamamlama imlecinin yazdığı günde (`legacy_system` dolu) oda / OOO / OOS sayısını Fidelio'nunki olarak bırakır; satılan oda ve
+  blok eskisi gibi hesaplanır, `available` bunlardan. Önceden rezervasyon aktarımının sonu, eski gelişli misafirin tarih değişikliği ya da
+  müsaitlik ekranındaki yeniden hesap bu günleri bugünkü oda sayısıyla eziyordu (o günlerin istatistiği de değişirdi). Bugün ve sonrası
+  değişmez. Belge: docs/03, docs/06 §6.10. Test: `FidelioAuditFixesTest`, `FidelioProisvExtrasTest`. (M.U)
 - **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
   rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
   konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
