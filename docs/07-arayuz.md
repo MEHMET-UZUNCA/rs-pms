@@ -402,8 +402,12 @@ Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve od
 ### Ayarlar menüsü
 
 Üst menüdeki *Ayarlar* gruplu açılır: Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem. Soldaki ayar ağacıyla aynı liste
-(`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında arar; Enter ilk sonucu
-açar, aşağı ok sonuçlara iner, Esc kapatır.
+(`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında ve ekranın eş
+sözcüklerinde arar (`pms.setup_kw`, ekran etiketinin dil anahtarı nokta yerine `_`: "rate code" / "fiyat kodu" → Fiyat kodları, "permission"
+/ "yetki" → Roller, "night audit" / "gece kapanışı" → Genel ayarlar, "source" / "kaynak kodu" → Kod tabloları, "parola" / "password" →
+Kullanıcılar …). Türkçe ek farkı tolere edilir: sözcük ya da eki (-ı/-i/-u/-sı/-lar/-ları …) atılmış kökü geçmeli ("fiyat kodu" →
+"Fiyat kodları"). Yeni ekrana eş sözcük `setup_kw`'ye iki dilde eklenir. Enter ilk sonucu açar, aşağı ok sonuçlara iner, Esc kapatır.
+Rapor ekranının ağaç araması da aynı kuralla iki dilde ad ve numarada arar.
 
 ### Ayar listeleri (Fidelio "Setup → Configuration" düzeni)
 

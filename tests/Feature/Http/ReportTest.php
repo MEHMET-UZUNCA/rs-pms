@@ -290,6 +290,32 @@ class ReportTest extends DomainTestCase
         $this->assertTrue(collect($now['rows'])->contains(fn ($r) => $r['room'] === $dueToday->room?->number && $r['kind'] === __('pms.reports.pending_kind.departure')));
     }
 
+    /** Ayarlar ve rapor ağacı araması iki dilde: ekran başına eş sözcükler; rapor adı her iki dilde ve numarayla; 4415 ağaçta ekrana götürür. */
+    public function test_setup_and_report_tree_search_text_in_both_languages(): void
+    {
+        $rates = \App\Support\SetupMenu::searchText('pms.setup.rate_management', 'pms.rates.title');
+        foreach (['Fiyat kodları', 'Rates', 'rate code', 'fiyat kodu'] as $w) {
+            $this->assertStringContainsString($w, $rates);
+        }
+        $this->assertStringContainsString('permission', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.roles.title'));
+        $this->assertStringContainsString('night audit', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.global.title'));
+        $this->assertStringContainsString('parola', \App\Support\SetupMenu::searchText('pms.setup.system', 'pms.users.title'));
+        $this->assertStringContainsString('source', \App\Support\SetupMenu::searchText('pms.setup.reservation', 'pms.codes.title'));
+        $tree = $this->actingAs($this->user)->get('/reports')->assertOk();
+        preg_match('/data-search="(P4001 [^"]*)"/', $tree->getContent(), $m);
+        $this->assertStringContainsString(e(__('pms.reports.r.in_house', [], 'tr')), $m[1] ?? '');
+        $this->assertStringContainsString(e(__('pms.reports.r.in_house', [], 'en')), $m[1] ?? '');
+        $tree->assertSee('<a href="'.route('housekeeping.index').'" data-report-item data-screen-print="housekeeping_search" data-search="4415', false);
+        // Yazdırma yetkisi olmayan rol satırı görmez
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'RPTX', 'name' => 'Rapor X', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['reports.housekeeping'] as $perm) {
+            DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', $perm)->value('id')]);
+        }
+        $u = \App\Models\User::create(['username' => 'RPT', 'name' => 'Rapor', 'email' => 'rpt@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $this->actingAs($u)->get('/reports')->assertOk()->assertDontSee('data-screen-print', false);
+    }
+
     public function test_in_house_and_forecast_match_reservations(): void
     {
         $inHouse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();

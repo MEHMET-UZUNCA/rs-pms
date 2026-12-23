@@ -119,7 +119,8 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
 - Gece kapanışında üretilen günün raporları (`report_pack`) tarihle geri açılır; sonradan değişmez.
 - **Rapor numarası (§10.6):** Suite8'de numara rapor adının başındadır ("730900 Confirmation …", dosya `FCR_PMS_<no>_<ad>`; Suite8 How To
   Manual 8.9, Appendix C). Ağaçta, başlıkta, zamanlanmış görevlerde ve e-posta konusunda numara önde ("P4001 İçerideki misafirler");
-  aramaya numara yazılabilir ("4001"). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
+  aramaya numara yazılabilir ("4001"). Arama iki dilde (Türkçe ekranda "in house" da bulur), Türkçe ek farkı toleranslı. Ekrandan yazdırılan
+  numaralı rapor (4415) ağaçta kendi grubunda "→ ekrandan yazdırılır" satırıyla görünür ve ekrana götürür (yazdırma yetkisi varsa). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
 - **Basılı düzen:** üstte logo ve otel adı (Suite8 `SP_HOTELNAME`), sağda numara · rapor adı ve tarih / aralık; altında **parametre satırı**
   (raporun süzgeçleri: tarih, oda tipi, kullanıcı, işaretler; "Tümü" de yazılır); altta otel, basım zamanı ve yazdıran (`SP_PRINTUSER`),
   sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun düzenini anlatmaz

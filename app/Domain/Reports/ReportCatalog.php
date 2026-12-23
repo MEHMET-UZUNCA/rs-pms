@@ -75,8 +75,11 @@ class ReportCatalog
         'housekeeping_search' => ['4415'],   // rapor ağacında değil: kat hizmetleri ekranından yazdırılır (SCREEN_PRINTS)
     ];
 
-    /** Rapor ağacında olmayan, ekrandan yazdırılan numaralı raporlar: anahtar → yazdırma adresinin route adı. */
-    public const SCREEN_PRINTS = ['housekeeping_search' => 'housekeeping.print'];
+    /**
+     * Rapor ağacında olmayan, ekrandan yazdırılan numaralı raporlar: anahtar → [yazdırma route'u, ekranın route'u, ağaçta görüneceği grup].
+     * Ağaçta numarasıyla bir satır ekrana götürür (yazdırma yetkisi varsa).
+     */
+    public const SCREEN_PRINTS = ['housekeeping_search' => ['housekeeping.print', 'housekeeping.index', 'housekeeping']];
 
     /** Raporun Fidelio numarası ("C8900 / P4706"); yoksa null. */
     public static function number(string $key): ?string
@@ -88,6 +91,14 @@ class ReportCatalog
     public static function label(string $key): string
     {
         return trim(self::number($key).' '.__('pms.reports.r.'.$key));
+    }
+
+    /** Rapor ağacı aramasının baktığı metin: numara ve rapor adı bütün dillerde ("in house" Türkçe ekranda da bulur). */
+    public static function searchText(string $key): string
+    {
+        $names = array_map(fn ($l) => __('pms.reports.r.'.$key, [], $l), array_keys(config('app.locales')));
+
+        return trim(self::number($key).' '.implode(' ', array_unique($names)));
     }
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Lang;
+
 /**
  * Fidelio ayar ağacı (Setup → Configuration), tek kaynak: ayar ekranlarının sol ağacı, üst menüdeki gruplu Ayarlar menüsü ve ana ekranın
  * ekran listesi bunu okur. Ekran yalnız açılabiliyorsa listelenir (RouteAccess: rota izin tablosu), boş grup gösterilmez.
@@ -74,12 +76,19 @@ class SetupMenu
         return array_map(fn (array $i) => [$i[1], route($i[0])], array_merge(...array_values(self::groups())));
     }
 
-    /** Menü aramasının baktığı metin: ekran ve grup adı bütün dillerde (İngilizce ekranda "kur" da Exchange Rates'i bulur). */
+    /**
+     * Menü aramasının baktığı metin: ekran ve grup adı ve ekranın eş sözcükleri (pms.setup_kw) bütün dillerde — İngilizce ekranda "kur"
+     * Exchange Rates'i, Türkçe ekranda "rate code" Fiyat kodlarını bulur. Ek farkı (kodu / kodları) aramada tolere edilir (app.js).
+     */
     public static function searchText(string $group, string $label): string
     {
         $out = [];
+        $kw = 'pms.setup_kw.'.str_replace('.', '_', substr($label, 4));
         foreach (array_keys(config('app.locales')) as $locale) {
             array_push($out, __($label, [], $locale), __($group, [], $locale));
+            if (Lang::has($kw, $locale)) {
+                $out[] = __($kw, [], $locale);
+            }
         }
 
         return implode(' ', array_unique($out));
