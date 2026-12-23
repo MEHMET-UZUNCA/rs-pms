@@ -11,6 +11,9 @@
         $row = [];
         foreach ($group['sum'] as $k) {
             $type = collect($cols)->firstWhere(0, $k)[1] ?? 'money';
+            if (collect($rows)->every(fn ($r) => ($r[$k] ?? null) === null)) {
+                continue;   // değeri olmayan kolonun ara toplamı boş kalır (0 yazılmaz)
+            }
             $s = collect($rows)->sum(fn ($r) => (float) ($r[$k] ?? 0));
             $row[$k] = $type === 'int' ? (int) round($s) : round($s, 2);
         }
