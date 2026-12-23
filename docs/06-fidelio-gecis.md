@@ -449,7 +449,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     üyelik kartları ve bağlar için aktarım, yazdığı hâlin özetini `pms_legacy_child_marks`'ta tutar. Yeniden aktarımda RS PMS'teki hâl
     özetle tutmuyorsa (personel düzenledi, ekledi ya da sildi; tarama, birleştirme ya da API değiştirdi) o tür yazılmaz, silinen bağ /
     kart geri gelmez; dokunulmamış türler Fidelio'dan güncellenir. Fidelio'da boş olan tür de izlenir (sonradan RS PMS'te eklenen korunur).
-    Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz).
+    Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz). Elle sayılan iz
+    kullanıcılı olandır; 1. yayının (bdf18bdb) aktarımdan kalan kullanıcısız `manual` izi profili korumaz, Fidelio güncellemesi sürer.
   - **İzsiz profil** (izden önce aktarılmış): ilk aktarım değilse ve türün izi yoksa RS PMS'teki değer Fidelio'nunkiyle karşılaştırılır.
     Aynıysa iz benimsenir (sonraki Fidelio değişikliği gelir). Farklıysa RS PMS değeri korunur, iz konmaz ve veri farkı raporuna
     "RS PMS korundu" (`kept_rs_pms`) yazılır; partide "korunan" ve `kept_unmarked` sayılır. İzsiz profilde RS PMS'te olmayan bağ / kart /

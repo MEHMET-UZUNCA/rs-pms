@@ -273,6 +273,26 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(1, (int) $this->cursor('profiles')->skipped);
     }
 
+    /**
+     * 1. yayından (bdf18bdb) yükseltme: o sürüm aktarımın izini kaynak "manual", kullanıcısız yazar (zamanlayıcı / ayrı süreç). Bu iz profili
+     * "RS PMS'te elle değişmiş" yapmaz, Fidelio güncellemesi engellenmez; yalnız kullanıcılı iz (personel) korur.
+     */
+    public function test_userless_manual_traces_from_the_first_release_do_not_block_profile_updates(): void
+    {
+        $this->runUntilDone('profiles');
+        $id = (int) DB::table('pms_profiles')->where('legacy_id', '1003')->value('id');
+        DB::table('pms_profiles')->where('id', $id)->update(['display_name' => 'ESKI AD']);
+        foreach (['manual', null] as $source) {
+            foreach (['updated', 'merged', 'negotiated_rate_added'] as $action) {
+                DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'user_id' => null, 'auditable_type' => 'profile', 'auditable_id' => $id,
+                    'action' => $action, 'source' => $source, 'new_values' => json_encode(['display_name' => 'ESKI AD']), 'created_at' => now()]);
+            }
+        }
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->runUntilDone('profiles');
+        $this->assertSame(['ACME TUR', 0], [DB::table('pms_profiles')->where('id', $id)->value('display_name'), (int) $this->cursor('profiles')->skipped]);
+    }
+
     public function test_scheduler_waits_for_interval_window_and_lock(): void
     {
         $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 10], null);
