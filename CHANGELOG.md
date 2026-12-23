@@ -7,6 +7,22 @@
 - Rezervasyon Navigatörü'nün alt özetinde (*Folyolar* satırı) Fidelio rezervasyonunun *Folyo hareketleri* bağlantısı var (QA aw). Görme + folyo yetkisi olan (ör. muhasebe) rezervasyonun folyo arşivi sayfasını artık açabildiği bir ekrandan buluyor; *Fidelio kaydı* ekranı düzenleme yetkisi istiyor. Folyo yetkisi yoksa, arşivde satır yoksa ya da misafir anonimse bağlantı görünmüyor.
 - Fidelio aktarımı → *İstekler* listesinde folyo arşivi ve tamamlama satırı artık "Okunan: 0" göstermiyor; o çalıştırmada okunan satırı ve aşamayı yazıyor (QA au). `pms:fidelio-folio`, arşiv aktarım partisine ya da başka isteğe okumadan yol verdiğinde önceki turun sayısını basmıyor: "0 satır" ve "yol verdi" diyor (QA av).
 - Fidelio aktarımı → Rezervasyonlar kartındaki sıra notu artık ne yapılacağını söylüyor (HATA-155): rezervasyon, profil turu bir kez sonuna dek bitince açılır; sonradan *En yeniden başla* kapatmaz. Bu sürümden önce bitip en yeniden başlatılmış profil turu kanıtsız açılmaz (yarım aktarılmış otelde sırayı yanlışlıkla açmamak için); profil turunu sonuna dek bitirmek yeter. Kod değişmedi; docs/28 §28.8 ve yarım profille yükseltme testi eklendi.
+- **HATA-154 ek (düzen):** `FidelioImporter::rsNightPrice` açıklaması yeniden metodun üstünde (inceleme notu). (M.U)
+- **HATA-154 ek:** tarihi elle değişmiş Fidelio rezervasyonunda yalnız RS PMS'te olan geçmiş (iş gününden önceki) gece artık hiç değişmez
+  (yeniden fiyatlanmaz, oda tipi / kişi kalır); Fidelio'da karşılığı olan geçmiş gece Fidelio'ya uyar. Yeniden fiyatlanan gecede para birimi
+  değişirse eski kur ve döviz tutarları boşalır. Belge: docs/18 §3. Test: `ManualDatesNightsTest`. (M.U)
+- **SORU-46 — Fidelio rezervasyonunun geçişten önceki geceleri "ücreti yazılmamış gece" uyarısına girmez:** gece kapanışı kontrolü
+  Fidelio'dan gelen rezervasyonun RS PMS'in ilk kendi gününden önceki gecelerini saymaz (Fidelio yazdı, bakiye 879 ile devredildi); kaç
+  gecenin bu nedenle atlandığı kontrolün altında görünür. RS PMS'in kendi rezervasyonları ve geçişten sonraki geceler eskisi gibi uyarılır.
+  EN + TR. Belge: docs/20. Test: `UnpostedLegacyNightsTest`. (M.U)
+- **Gece kapanışı notu kipin adını söyler (QA ax):** Geçiş Merkezi Veri aktarımı kipindeyken gece kapanışı ekranındaki "kapanış kapalı" notu
+  "Paralel dönem" diyordu; artık o anki kipin adıyla başlar (Veri aktarımı / Paralel dönem). EN + TR. Test: `ParallelBusinessDayTest`. (M.U)
+- **HATA-154 — tarihi elle değişmiş Fidelio rezervasyonunda başlık ile geceler ayrışmaz:** RS PMS'te tarihi elle değişmiş rezervasyonda
+  Fidelio'nun oda tipi / fiyat değişikliği yalnız başlığa yazılıyordu (geceler eski oda tipi, kod ve fiyatla kalıyordu). Artık elle
+  değişmeyen alanlar korunan tarihlerin gecelerine de yazılır: oda tipi; kişi sayısı (elle değişmediyse); fiyat (elle değişmediyse) Fidelio'da
+  da olan gecede Fidelio'nun gece fiyatı ve kodu, yalnız RS PMS'te olan gecede yeni koda göre RS PMS fiyatı. Elle değişen alan başlıkta da
+  gecede de korunur. Elle fiyatlı ve folyoya işlenmiş gece değişmez; başlık toplamı gecelerden. Belge: docs/18 §3. Test:
+  `ManualDatesNightsTest` (tarih / kişi / fiyat birleşimleri). (M.U)
 - Canlıya geçiş yönergesi (docs/28 §28.8) geçiş gecesine adım 7.5 eklendi: iş günü eşitlendikten sonra Müsaitlik ekranında paralel dönem aralığı için 31 günlük parçalarla *Yeniden hesapla*. Paralel dönemde geride kalan günlerde çıkmış misafirin kalınan gecesi böylece satışa girer (HATA-153). Fidelio'dan yazılan geçmiş günlerin oda sayısı korunur.
 - Doğum tarihinde yıl başta yazılmış tireli tarih (`80-12-31`) artık gün iki haneli yıl sanılarak 1931 olmuyor. Tireli biçimde iki haneli yıl yalnız harfli ayla (`15-MAR-45`) aranıyor (inceleme Dev4).
 - Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.
