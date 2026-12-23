@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Paketler ekranı:** elemanın harcama hakkı alanları ikinci satıra alındı; tablo 1366 genişlikte taşmıyor, tutar kutuları okunuyor. (M.U)
 - **HATA-160 devamı: yönlendirilen bütün harcamalarda kaynak "oda no · misafir"** (minibar, Simphony, telefon, sabit ücret, elle kayıt); ters
   kayıt, bölme, aktarma, düzeltme, indirim ve faturada korunur. Kaynağı yazılmamış eski kayıtta boş kalır. **Ana folyoya yönlenen oda ücreti
   artık konaklayan rezervasyonun acenta komisyonuna sayılır** (Varsayılan (Suite8)), hedef rezervasyonda sayılmaz; aktarılmış kaydın yeniden
