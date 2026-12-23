@@ -68,6 +68,9 @@ class SavedReportController extends Controller
                 $filters[$f] = true;
             }
         }
+        if (! empty($report['modes'])) {
+            $filters['mode'] = ReportCatalog::mode($report, $request->input('mode'));
+        }
         $id = DB::table('pms_saved_reports')->insertGetId(['property_id' => $p->id, 'user_id' => $request->user()->id, 'title' => $data['title'],
             'is_shared' => $shared, 'dataset' => $data['r'], 'filters' => json_encode($filters), 'created_at' => now(), 'updated_at' => now()]);
 
@@ -107,7 +110,7 @@ class SavedReportController extends Controller
                 $q[$k] = ($f['dates'] ?? 'relative') === 'fixed' ? CarbonImmutable::parse($f[$k])->format('d.m.Y') : $bd->addDays((int) $f[$k])->format('d.m.Y');
             }
         }
-        foreach (['room_type', 'user', 'unassigned', 'clean'] as $k) {
+        foreach (['room_type', 'user', 'unassigned', 'clean', 'mode'] as $k) {
             if (! empty($f[$k])) {
                 $q[$k] = $f[$k] === true ? 1 : $f[$k];
             }

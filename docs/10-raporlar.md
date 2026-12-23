@@ -76,7 +76,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 ### Finans (Cashiering)
 | # | Rapor | İçerik | Süzgeç |
 |---|---|---|---|
-| FI1 | Department Code Totals | Departman kodu bazında adet, net, vergi, brüt (Fidelio P4556 benzeri), grup ara toplamları | Tarih aralığı, kod grubu |
+| FI1 | Department Code Totals (C4700) | Departman kodu bazında adet, net, vergi, brüt, grup ara toplamları | Tarih aralığı, kod grubu |
 | FI2 | Daily Revenue | Gün gün gelir (oda, yiyecek, içecek, diğer), toplam | Tarih aralığı |
 | FI3 | Revenue by Room | Oda bazında: her oda için gün gün oda geliri ve ekstra harcamalar | Tarih aralığı, oda tipi, kat |
 | FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kaynak (dil dosyasından: Gece kapanışı, İptal cezası, Ön fatura, Giriş … — `pms.reports.posting_sources`; tanımsız kaynak ham yazılır), kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
@@ -96,14 +96,14 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 |---|---|---|---|
 | RT1 | C4330 Reservations by rate code (daily), alphabetic | Fiyat koduna göre rezervasyonlar (gün gün) | Gece fiyat satırları (`pms_reservation_nights`) |
 | RT2 | P4473 / C4473 Forecast occupancy and price (date period), Individual/Group | Doluluk ve ortalama fiyat tahmini, bireysel / grup ayrımı | Gece satırları + bloklar |
-| RT3 | P4333 Reservations summary info for A/C/G by Arrival / by Departure date period | Acenta / şirket / grup bazında giriş ya da çıkış tarihine göre özet | Rezervasyon + profil bağlantıları |
-| RT4 | P4324 Rate Discrepancy (In House today / date period / creation date) | Fiyat farkı: gece fiyatı fiyat kodundaki fiyattan farklı olanlar | Elle fiyat (`is_rate_overridden`, `manual_amount`) ile hesaplanan fiyat karşılaştırması |
+| RT3 | P4333 Reservations summary info for A/C/G by Arrival / by Departure date period | Acenta / şirket / grup bazında giriş ya da çıkış tarihine göre özet. Seçim: Geliş tarihi (varsayılan) / Çıkış tarihi | Rezervasyon + profil bağlantıları |
+| RT4 | P4324 Rate Discrepancy (In House today / date period / creation date) | Fiyat farkı: gece fiyatı fiyat kodundaki fiyattan farklı olanlar. Seçim: Konaklama tarihi aralığı (varsayılan), İçeridekiler (bugün: içerideki rezervasyonların iş günü gecesi), Oluşturma tarihi (rezervasyonu aralıkta oluşturulanların bütün elle fiyatlı geceleri) | Elle fiyat (`is_rate_overridden`, `manual_amount`) ile hesaplanan fiyat karşılaştırması |
 | RT5 | P4329 Rate Discrepancy Detailed (In house / Arrival / Departure) | Fiyat farkı ayrıntılı (`rate_discrepancy_detailed`): aralıktaki elle fiyatlı geceler rezervasyona göre gruplu (oda · misafir · onay no); gece gece fiyat kodunun o geceki fiyatı (fiyat tablosundan, fiyat oda tipi ve kişi / çocuk kategorisiyle), yazılan fiyat, fark, para birimi, elle fiyatın kaynağı (kart, gece fiyatı, Multiboard, sabit fiyat uzatması, eski PMS) ve neden; rezervasyon başına ara toplam. Kod o gece fiyat vermiyorsa kod fiyatı ve fark boş. Genel toplam: tek para biriminde kod fiyatı, fiyat ve fark toplamı (ve para birimi); karışık para biriminde toplam boş, para birimi başına toplamlar raporun altında not; iki para birimli rezervasyonun ara toplamı da boş (farklı para birimleri toplanmaz). Kod fiyatı, fiyat ve fark toplamları (genel ve ara) aynı gecelerden,
-  yalnız kod fiyatı olan gecelerden gelir; böylece Fiyat − Kod fiyatı = Fark. Dışarıda kalan varsa altta "Kod fiyatı olmayan n gece toplama girmedi". Suite8'deki In house / Arrival / Departure seçimi yok: süzgeç gece tarihi aralığı | Gece satırları + `RateCalculator` |
+  yalnız kod fiyatı olan gecelerden gelir; böylece Fiyat − Kod fiyatı = Fark. Dışarıda kalan varsa altta "Kod fiyatı olmayan n gece toplama girmedi". **Seçim** (Suite8 In house / Arrival / Departure): Konaklama tarihi aralığı (varsayılan; gecesi aralıkta), İçeridekiler (şu an içerideki rezervasyonların bütün elle fiyatlı geceleri; tarih kullanılmaz), Geliş tarihi / Çıkış tarihi (gelişi / çıkışı aralıktaki rezervasyonların bütün elle fiyatlı geceleri) | Gece satırları + `RateCalculator` |
 | RT6 | P4341 Reservation Rate Changes | Rezervasyonda fiyat değişiklikleri (kim, ne zaman, eski / yeni) | Fiyat değişikliği kaydı gerekiyor (`pms_reservation_rate_changes` — eklenecek) |
-| RT7 | P4039 Guest in House (date period) Rate Distribution | İçerideki misafirlerin fiyat kodu / fiyat dağılımı | Gece satırları |
+| RT7 | P4039 Guest in House (date period) Rate Distribution | İçerideki misafirlerin fiyat kodu / fiyat dağılımı. Tarih aralığı (varsayılan tek gün: iş günü, gece kapanışı paketiyle aynı): iş gününden önceki geceler o gece konaklayanlar (içeride / çıkmış), iş günü şu an içeridekiler, sonraki geceler beklenenler (kesin, içeride, opsiyon; günübirlik hariç, alt başlıkta "beklenen" notu); birden çok gecede oda sütunu oda gecesidir | Gece satırları |
 | RT8 | P4326 Discount Report for A/C/S (date period) | Acenta / şirket / kaynak bazında indirimler | İndirim kayıtları |
-| RT9 | P4375 Blocks by Room Type and Rate Room Type | Blokların oda tipi ve fiyat oda tipi kırılımı | Bloklar (blok ekranı gelince) |
+| RT9 | P4375 Blocks by Room Type and Rate Room Type | Blokların oda tipi ve fiyat oda tipi kırılımı: blok, ad, durum, cut-off tarihi, oda tipi, aralıktaki ayrılan / alınan (pick-up) / bırakılan / kalan oda gecesi. Blok pick-up raporu budur (ayrıca yapılmadı) | Bloklar (blok ekranı gelince) |
 
 | RT10 | Statistics by Market / Source | Pazar segmenti ve kaynak koduna göre: rezervasyon, oda gecesi, pay %, kişi, gelir (gece fiyatı, rezervasyon dövizinde), ortalama fiyat. Kapsam RT1 ile aynı | Gece satırları + rezervasyonun segmenti / kaynağı |
 
@@ -162,7 +162,11 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Kat hizmetleri arama sonucu (HK6) | housekeeping_search | 4415 | Suite8 Rooms Management Manual s.39, Setup Manual s.416 (`FCR_PMS_4415_HSK_ROOMS_PER_SEARCH`): Housekeeping ekranındaki aramanın yazdırılması |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
-departman toplamları; bizde ayrı rapor değil).
+departman toplamları; henüz ayrı rapor değil).
+
+**Seçim kipi:** bazı raporlarda süzgeç satırında "Seçim" listesi vardır (RT3 P4333, RT4 P4324, RT5 P4329). İlk kip
+varsayılandır; gece kapanışı paketi ve zamanlanmış görevler varsayılan kiple çalışır, eski çıktı değişmez. Seçilen kip basılı raporun
+parametre satırında yazar, favori raporda saklanır; bilinmeyen değer varsayılana düşer.
 
 Suite8 kılavuzunda numarasıyla geçen standart raporlar (kullanıcı kararı: içeriği uyan aynı numarayla eklenir):
 - **4609 / 4610** A/R Aging 30 by type / alpha → bağlandı (yukarıda). Suite8'deki "eski hesaplar dahil" ve "bakiyesi 0 hesaplar dahil"

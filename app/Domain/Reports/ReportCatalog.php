@@ -12,7 +12,12 @@ class ReportCatalog
 {
     public const GROUPS = ['front_office', 'housekeeping', 'occupancy', 'finance', 'rates'];
 
-    /** @var array<string, array{group: string, filters: list<string>, method: string, landscape?: bool}> */
+    /**
+     * modes: raporun seçim kipleri (ilki varsayılan; gece kapanışı paketi ve zamanlanmış görev varsayılanla çalışır, pms.reports.modes.<kip>).
+     * default_days: tarih aralığının varsayılan uzunluğu (bitiş = başlangıç + gün; yoksa 13, finans grubunda ay başından iş gününe).
+     *
+     * @var array<string, array{group: string, filters: list<string>, method: string, landscape?: bool, modes?: list<string>, default_days?: int}>
+     */
     public const REPORTS = [
         'arrivals' => ['group' => 'front_office', 'filters' => ['date', 'room_type', 'unassigned'], 'method' => 'arrivals', 'landscape' => true],
         'departures' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'departures'],
@@ -46,16 +51,16 @@ class ReportCatalog
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
         'revenue_by_room' => ['group' => 'finance', 'filters' => ['range', 'room_type'], 'method' => 'revenueByRoom'],
         'forecast_segment' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'forecastSegment', 'landscape' => true],
-        'acg_summary' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'acgSummary'],
-        'rate_distribution' => ['group' => 'rates', 'filters' => [], 'method' => 'rateDistribution'],
+        'acg_summary' => ['group' => 'rates', 'filters' => ['range'], 'modes' => ['arrival', 'departure'], 'method' => 'acgSummary'],
+        'rate_distribution' => ['group' => 'rates', 'filters' => ['range'], 'default_days' => 0, 'method' => 'rateDistribution'],
         'discounts' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'discounts'],
         'blocks_by_type' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'blocksByType'],
         'rate_changes' => ['group' => 'rates', 'filters' => ['range', 'user'], 'method' => 'rateChanges', 'landscape' => true],
         'migration_reconciliation' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'migrationReconciliation'],
         'by_rate_code' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'byRateCode'],
         'segment_statistics' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'segmentStatistics', 'landscape' => true],   // Suite8 Statistics by Market / Source
-        'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancy', 'landscape' => true],
-        'rate_discrepancy_detailed' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancyDetailed', 'landscape' => true],   // P4329
+        'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'modes' => ['period', 'in_house', 'created'], 'method' => 'rateDiscrepancy', 'landscape' => true],
+        'rate_discrepancy_detailed' => ['group' => 'rates', 'filters' => ['range'], 'modes' => ['period', 'in_house', 'arrival', 'departure'], 'method' => 'rateDiscrepancyDetailed', 'landscape' => true],   // P4329
     ];
 
     /**
@@ -112,6 +117,14 @@ class ReportCatalog
     public const NIGHT_AUDIT_SNAPSHOT = ['pending_movements', 'discrepant_rooms', 'room_status'];
 
     /** Rapor grubunun yetkisi; fiyat raporları ön büro yetkisiyle görülür. */
+    /** Raporun seçim kipi (modes): bilinmeyen ya da boş değer varsayılan (ilk) kip; kipsiz raporda null. */
+    public static function mode(array $report, mixed $value): ?string
+    {
+        $modes = $report['modes'] ?? [];
+
+        return in_array($value, $modes, true) ? $value : ($modes[0] ?? null);
+    }
+
     public static function permission(string $group): string
     {
         return 'reports.'.($group === 'rates' ? 'front_office' : $group);

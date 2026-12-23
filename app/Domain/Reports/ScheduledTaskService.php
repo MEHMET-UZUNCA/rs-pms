@@ -158,7 +158,7 @@ class ScheduledTaskService
         };
         $from = CarbonImmutable::parse($from->toDateString());
         $range = in_array('range', $report['filters'], true);
-        $to = $range ? ($task->range_days ? $from->addDays(max(0, (int) $task->range_days - 1)) : ($report['group'] === 'finance' ? ($closedDay ?? $bd) : $from->addDays(13))) : $from;
+        $to = $range ? ($task->range_days ? $from->addDays(max(0, (int) $task->range_days - 1)) : ($report['group'] === 'finance' ? ($closedDay ?? $bd) : $from->addDays($report['default_days'] ?? 13))) : $from;
         if ($to->lt($from)) {
             $to = $from;
         }

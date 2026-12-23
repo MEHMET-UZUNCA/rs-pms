@@ -14,6 +14,7 @@
             $result['subtitle'] ?? null,   // HATA-157: gelecek tarihte "beklenen"
             in_array('room_type', $report['filters'], true) ? __('pms.reports.col.room_type').' '.($filters['room_type'] ? $roomTypes->firstWhere('id', $filters['room_type'])?->code : __('pms.audit_log.all')) : null,
             in_array('user', $report['filters'], true) ? __('pms.moves.user').' '.($filters['user'] ? $users->firstWhere('id', $filters['user'])?->username : __('pms.audit_log.all')) : null,
+            ! empty($report['modes']) && ! empty($filters['mode']) ? __('pms.reports.mode').' '.__('pms.reports.modes.'.$filters['mode']) : null,
             in_array('unassigned', $report['filters'], true) && $filters['unassigned'] ? __('pms.reports.unassigned') : null,
             in_array('clean', $report['filters'], true) && $filters['clean'] ? __('pms.reports.clean_only') : null,
         ]);

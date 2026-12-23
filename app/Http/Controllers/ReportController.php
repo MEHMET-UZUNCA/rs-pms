@@ -40,7 +40,7 @@ class ReportController extends Controller
             $hasRange = in_array('range', $report['filters'], true);
             $monthToDate = $report['group'] === 'finance' || $key === 'budget_actual';   // bütçe / gerçekleşen: ay başından iş gününe
             $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && $monthToDate ? $bd->startOfMonth() : $bd);
-            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($monthToDate ? $bd : $from->addDays(13))) : $from;
+            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($monthToDate ? $bd : $from->addDays($report['default_days'] ?? 13))) : $from;
             if ($to->lt($from)) {
                 [$from, $to] = [$to, $from];
             }
@@ -48,7 +48,7 @@ class ReportController extends Controller
                 $to = $from->addDays(366);
             }
             $filters = ['from' => $from, 'to' => $to, 'room_type' => (int) $request->query('room_type') ?: null, 'user' => (int) $request->query('user') ?: null,
-                'unassigned' => $request->boolean('unassigned'), 'clean' => $request->boolean('clean')];
+                'unassigned' => $request->boolean('unassigned'), 'clean' => $request->boolean('clean'), 'mode' => ReportCatalog::mode($report, $request->query('mode'))];
             if ($request->has('show') || $request->has('format')) {
                 $result = $builder->run($key, $p, $filters);
             }

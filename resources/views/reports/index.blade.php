@@ -77,6 +77,10 @@
                     <label class="flex flex-col"><span class="field-label">{{ __('pms.moves.user') }}</span>
                         <select name="user" class="input w-36"><option value="">{{ __('pms.audit_log.all') }}</option>@foreach ($users as $u)<option value="{{ $u->id }}" @selected($filters['user'] === (int) $u->id)>{{ $u->username }}</option>@endforeach</select></label>
                 @endif
+                @if (! empty($report['modes']))
+                    <label class="flex flex-col"><span class="field-label">{{ __('pms.reports.mode') }}</span>
+                        <select name="mode" class="input w-48" data-report-mode>@foreach ($report['modes'] as $m)<option value="{{ $m }}" @selected($filters['mode'] === $m)>{{ __('pms.reports.modes.'.$m) }}</option>@endforeach</select></label>
+                @endif
                 @if (in_array('unassigned', $report['filters'], true))
                     <label class="flex items-center gap-1 h-8"><input type="checkbox" name="unassigned" value="1" @checked($filters['unassigned'])> {{ __('pms.reports.unassigned') }}</label>
                 @endif
@@ -105,6 +109,7 @@
                         @if ($filters['user'])<input type="hidden" name="user" value="{{ $filters['user'] }}">@endif
                         @if ($filters['unassigned'])<input type="hidden" name="unassigned" value="1">@endif
                         @if ($filters['clean'])<input type="hidden" name="clean" value="1">@endif
+                        @if (! empty($filters['mode']))<input type="hidden" name="mode" value="{{ $filters['mode'] }}">@endif
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.saved.title_field') }}</span><input name="title" value="{{ __('pms.reports.r.'.$key) }}" maxlength="150" class="input w-64" required></label>
                         @if (array_intersect(['date', 'range'], $report['filters']))
                             <label class="flex items-center gap-1 h-8" title="{{ __('pms.saved.fixed_hint') }}"><input type="checkbox" name="fixed_dates" value="1"> {{ __('pms.saved.fixed_dates') }}</label>

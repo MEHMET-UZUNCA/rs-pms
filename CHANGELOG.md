@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Raporlarda seçim kipi: P4333 geliş / çıkış tarihi, P4324 konaklama aralığı / içeridekiler (bugün) / oluşturma tarihi, P4329 konaklama aralığı / içeridekiler / geliş / çıkış; P4039 tarih aralığı (geçmiş geceler konaklayanlar, iş günü içeridekiler, sonraki geceler beklenen); P4375'e cut-off tarihi. Varsayılan kip ve gece kapanışı paketi eskisi gibi; kip basılı raporda ve favoride (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

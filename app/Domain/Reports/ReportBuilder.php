@@ -43,7 +43,7 @@ class ReportBuilder
 
     private Property $property;
 
-    /** @var array{from: CarbonImmutable, to: CarbonImmutable, room_type: ?int, user: ?int, unassigned: bool, clean: bool} */
+    /** @var array{from: CarbonImmutable, to: CarbonImmutable, room_type: ?int, user: ?int, unassigned: bool, clean: bool, mode: ?string} */
     private array $f;
 
     /** @var array{note?: string} rapora eklenen not (noRateNote) */
@@ -58,6 +58,7 @@ class ReportBuilder
         $this->property = $property;
         $this->extra = [];
         $this->f = $filters + ['room_type' => null, 'user' => null, 'unassigned' => false, 'clean' => false];
+        $this->f['mode'] = ReportCatalog::mode(ReportCatalog::REPORTS[$key], $this->f['mode'] ?? null);   // yoksa varsayılan kip (gece kapanışı paketi)
 
         return $this->{ReportCatalog::REPORTS[$key]['method']}();
     }
@@ -853,9 +854,29 @@ class ReportBuilder
             ['by' => 'currency', 'sum' => ['room_nights', 'persons', 'revenue']]);   // gelir para birimi içinde toplanır (genel toplamda toplanmaz)
     }
 
+    /**
+     * P4324 / P4329 kipleri: elle fiyatlı gecelerin kapsamı. period: gecesi tarih aralığında (varsayılan, eski davranış); in_house: şu an
+     * içerideki rezervasyonlar (P4324 "In House today": yalnız iş günü gecesi, P4329: konaklamanın bütün geceleri); created: oluşturma tarihi
+     * aralıkta; arrival / departure: gelişi / çıkışı aralıkta. Durum kuralı nights() ile aynı (iptal gece yok, opsiyonlar dahil).
+     */
+    private function overrideNights(bool $todayOnly): Builder
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $q = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property->id)
+            ->where('n.status', '<>', 'cancelled')->whereIn('r.status', array_merge(self::SOLD, ['tentative']))->where('n.is_overridden', true);
+
+        return match ($this->f['mode']) {
+            'in_house' => $q->where('r.status', 'in_house')->when($todayOnly, fn ($w) => $w->where('n.stay_date', $this->property->current_business_date->toDateString())),
+            'created' => $q->whereBetween('r.created_at', [$this->f['from']->startOfDay()->toDateTimeString(), $this->f['to']->endOfDay()->toDateTimeString()]),
+            'arrival' => $q->whereBetween('r.arrival_date', [$from, $to]),
+            'departure' => $q->whereBetween('r.departure_date', [$from, $to]),
+            default => $q->whereBetween('n.stay_date', [$from, $to]),
+        };
+    }
+
     private function rateDiscrepancy(): array
     {
-        $rows = $this->nights()->where('n.is_overridden', true)->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+        $rows = $this->overrideNights(true)->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'n.override_reason_code_id')
             ->orderBy('n.stay_date')->orderBy('rm.number')
             ->get(['n.stay_date', 'rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'rc.code as rate_code', 'n.amount', 'n.currency_code', 'rs.name as reason', 'r.status']);
@@ -873,7 +894,7 @@ class ReportBuilder
      */
     private function rateDiscrepancyDetailed(): array
     {
-        $rows = $this->nights()->where('n.is_overridden', true)->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+        $rows = $this->overrideNights(false)->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'n.override_reason_code_id')
             ->orderBy('rm.number')->orderBy('p.display_name')->orderBy('r.id')->orderBy('n.stay_date')
             ->get(array_merge(['r.id', 'n.stay_date', 'rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'n.rate_code_id', 'rc.code as rate_code',
@@ -981,11 +1002,12 @@ class ReportBuilder
             $rows, ['date' => __('pms.reports.total'), 'ind_rooms' => $rows->sum('ind_rooms'), 'grp_rooms' => $rows->sum('grp_rooms'), 'sold' => $rows->sum('sold'), 'revenue' => round($rows->sum('revenue'), 2)]);
     }
 
-    /** Acente / şirket / grup bazında, gelişi tarih aralığında olan rezervasyonların özeti (Fidelio P4333). */
+    /** Acente / şirket / grup bazında, gelişi (kip: çıkışı) tarih aralığında olan rezervasyonların özeti (Fidelio P4333 by Arrival / by Departure). */
     private function acgSummary(): array
     {
+        $date = $this->f['mode'] === 'departure' ? 'r.departure_date' : 'r.arrival_date';
         $stays = fn () => DB::table('pms_reservations as r')->where('r.property_id', $this->property->id)
-            ->whereBetween('r.arrival_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])->whereIn('r.status', array_merge(self::SOLD, ['tentative']));
+            ->whereBetween($date, [$this->f['from']->toDateString(), $this->f['to']->toDateString()])->whereIn('r.status', array_merge(self::SOLD, ['tentative']));
         $this->noteMissingRates($stays(), true);
         $rows = $stays()->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.group_profile_id)'))
             ->groupBy('a.id', 'a.display_name', 'a.type')
@@ -1000,19 +1022,32 @@ class ReportBuilder
             ['agent_company' => __('pms.reports.total'), 'reservations' => (int) $rows->sum('res'), 'room_nights' => (int) $rows->sum('nights'), 'revenue' => round($rows->sum('revenue'), 2)]);
     }
 
-    /** İçerideki misafirlerin bugünkü fiyat dağılımı, fiyat koduna göre (Fidelio P4039). */
+    /**
+     * İçerideki misafirlerin fiyat dağılımı, fiyat koduna göre (Fidelio P4039 Guest in House (date period) Rate Distribution). Tarih aralığının
+     * her gecesi: iş gününden önceki gece o gece konaklayanlar (içeride / çıkmış), iş günü şu an içeridekiler, sonraki geceler beklenenler
+     * (kesin, içeride, opsiyon — HATA-157 ile aynı kural). Varsayılan tek gün: iş günü (eski davranış). Birden çok gecede "oda" oda gecesidir.
+     */
     private function rateDistribution(): array
     {
+        $bd = $this->property->current_business_date->toDateString();
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
         $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
-            ->where('r.property_id', $this->property->id)->where('r.status', 'in_house')->where('n.stay_date', $this->property->current_business_date->toDateString())
-            ->where('n.status', '<>', 'cancelled')->groupBy('rc.code', 'rc.name', 'n.currency_code')
+            ->where('r.property_id', $this->property->id)->whereBetween('n.stay_date', [$from, $to])->where('n.status', '<>', 'cancelled')
+            ->where(fn ($w) => $w->where(fn ($q) => $q->where('n.stay_date', '<', $bd)->whereIn('r.status', ['in_house', 'checked_out']))
+                ->orWhere(fn ($q) => $q->where('n.stay_date', $bd)->where('r.status', 'in_house'))
+                ->orWhere(fn ($q) => $q->where('n.stay_date', '>', $bd)->whereIn('r.status', ['confirmed', 'in_house', 'tentative'])->where('r.is_day_use', false)))
+            ->groupBy('rc.code', 'rc.name', 'n.currency_code')
             ->selectRaw('rc.code, rc.name, n.currency_code, COUNT(*) AS rooms, SUM(n.adults + n.children) AS persons, MIN(n.amount) AS mn, MAX(n.amount) AS mx, AVG(n.amount) AS av, SUM(n.amount) AS total')
             ->orderBy('rc.code')->get();
+        if ($to > $bd) {
+            $this->extra['subtitle'] = __($from > $bd ? 'pms.reports.expected_subtitle' : 'pms.reports.expected_part');
+        }
+        $rooms = $from === $to ? 'rooms' : 'room_nights';
 
-        return $this->result([['rate_code', 'text'], ['name', 'text'], ['currency', 'text'], ['rooms', 'int'], ['persons', 'int'], ['min_rate', 'money'], ['max_rate', 'money'], ['adr', 'money'], ['revenue', 'money']],
-            $rows->map(fn ($r) => ['rate_code' => $r->code, 'name' => $r->name, 'currency' => $r->currency_code, 'rooms' => (int) $r->rooms, 'persons' => (int) $r->persons,
+        return $this->result([['rate_code', 'text'], ['name', 'text'], ['currency', 'text'], [$rooms, 'int'], ['persons', 'int'], ['min_rate', 'money'], ['max_rate', 'money'], ['adr', 'money'], ['revenue', 'money']],
+            $rows->map(fn ($r) => ['rate_code' => $r->code, 'name' => $r->name, 'currency' => $r->currency_code, $rooms => (int) $r->rooms, 'persons' => (int) $r->persons,
                 'min_rate' => round((float) $r->mn, 2), 'max_rate' => round((float) $r->mx, 2), 'adr' => round((float) $r->av, 2), 'revenue' => round((float) $r->total, 2)]),
-            ['rate_code' => __('pms.reports.total'), 'rooms' => (int) $rows->sum('rooms'), 'persons' => (int) $rows->sum('persons')]);
+            ['rate_code' => __('pms.reports.total'), $rooms => (int) $rows->sum('rooms'), 'persons' => (int) $rows->sum('persons')]);
     }
 
     /** İndirim raporu: indirim departman kodlarına yapılan kayıtlar, rezervasyonun acente / şirket / kaynağına göre (Fidelio P4326). */
@@ -1036,12 +1071,12 @@ class ReportBuilder
         $rows = DB::table('pms_block_inventory as bi')->join('pms_blocks as b', 'b.id', '=', 'bi.block_id')->join('pms_room_types as t', 't.id', '=', 'bi.room_type_id')
             ->where('b.property_id', $this->property->id)->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')
             ->whereBetween('bi.date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
-            ->groupBy('b.code', 'b.name', 'b.status', 't.code')
-            ->selectRaw('b.code AS block, b.name, b.status, t.code AS room_type, SUM(bi.allotted) AS a, SUM(bi.picked_up) AS p, SUM(bi.released) AS rl')
+            ->groupBy('b.code', 'b.name', 'b.status', 'b.cutoff_date', 't.code')
+            ->selectRaw('b.code AS block, b.name, b.status, b.cutoff_date, t.code AS room_type, SUM(bi.allotted) AS a, SUM(bi.picked_up) AS p, SUM(bi.released) AS rl')
             ->orderBy('b.code')->orderBy('t.code')->get();
 
-        return $this->result([['block', 'text'], ['name', 'text'], ['status', 'text'], ['room_type', 'text'], ['allotted', 'int'], ['picked_up', 'int'], ['released', 'int'], ['remaining', 'int']],
-            $rows->map(fn ($r) => ['block' => $r->block, 'name' => $r->name, 'status' => __('pms.block.statuses.'.$r->status), 'room_type' => $r->room_type, 'allotted' => (int) $r->a,
+        return $this->result([['block', 'text'], ['name', 'text'], ['status', 'text'], ['cutoff', 'date'], ['room_type', 'text'], ['allotted', 'int'], ['picked_up', 'int'], ['released', 'int'], ['remaining', 'int']],
+            $rows->map(fn ($r) => ['block' => $r->block, 'name' => $r->name, 'status' => __('pms.block.statuses.'.$r->status), 'cutoff' => $r->cutoff_date, 'room_type' => $r->room_type, 'allotted' => (int) $r->a,
                 'picked_up' => (int) $r->p, 'released' => (int) $r->rl, 'remaining' => max(0, (int) $r->a - (int) $r->p - (int) $r->rl)]),
             ['block' => __('pms.reports.total'), 'allotted' => (int) $rows->sum('a'), 'picked_up' => (int) $rows->sum('p'), 'released' => (int) $rows->sum('rl')]);
     }
