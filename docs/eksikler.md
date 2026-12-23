@@ -67,14 +67,14 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 ## Kat hizmetleri
 
-- Fidelio "Room Status Reason" listesi (OOO/OOS sebepleri) — şimdilik yalnız "OOO" ve "OOS" genel sebepleri var.
+- OOO / OOS sebepleri: Kod tabloları → Room Status Reasons ekranı var (B7), başlangıçta yalnız "OOO" ve "OOS" kodlu; otel kendi listesini ekrandan ekler.
 - Oda durumu (otel teyidi): oda yalnız **check-out'ta** ve **oda değişiminde (eski oda)** Dirty olur. Girişte, gece kapanışında ve no-show'da kat durumu değişmez; onu housekeeping / resepsiyon değiştirir. Varsayılanlar buna göre; Ayarlar → Rezervasyon seçeneklerinden değiştirilebilir.
 - Oda servis işaretleri MUR / DND (Parti 7): kat durumundan bağımsız, geçmişli; Clean / Inspected MUR'u, check-out ve oda değişimi
   ikisini de kaldırır. Oda otomasyonu / KNX için API hazır (docs/11 §11.6); otelin KNX adres planı ve ağ geçidi (Node-RED / KNX IP)
   gelince eşleme yapılacak. PMS'ten panele anlık bildirim (webhook) "Bekliyor"da.
 - Uyuşmazlıklar (EKSIK-20): skip = ön büro dolu / kat boş, sleep = ön büro boş / kat dolu (Suite8 / Opera tanımı; görev metninde ters
   yazılmıştı, SORU-17 ile teyit edildi). Ekranda açıklama satırı ve süzgeç / rozet ipuçları bu tanımı gösterir.
-- Kat görevlisi görev dağıtımı ekranı.
+- Kat görevlisi görev dağıtımı ekranı yapılmayacak (otel kararı: Attendants alınmayacak).
 
 ## Döviz kurları
 
@@ -116,21 +116,16 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 ## Menü kapsamı (otelin kullandıkları, 26.11.2026)
 
-- Reservation / Front Desk: New Financial Account (yapıldı), Lost & Found (yapıldı), Queue Rooms (yapıldı), Traces, Room Blocking; Group / Block / Waitlist / Quick Reservation kullanımı sorulacak. **Messages + Locator kullanılmayacak** (otel kararı); Simphony kasası mesaj sorduğunda "mesaj yok" cevabı alır. **Kapı kilidi arayüzü şimdilik yapılmayacak** (otel kararı, SORU-25); kartlar kilit üreticisinin yazılımında basılır.
+- Reservation / Front Desk: New Financial Account (yapıldı), Lost & Found (yapıldı), Queue Rooms (yapıldı), Traces (Misafir istekleri; rezervasyon kartından da açılır), Room Blocking (oda atama kartta, oda planında ve blokta toplu), Group / Block, Waitlist ve Quick Reservation (yapıldı). **Messages + Locator kullanılmayacak** (otel kararı); Simphony kasası mesaj sorduğunda "mesaj yok" cevabı alır. **Kapı kilidi arayüzü şimdilik yapılmayacak** (otel kararı, SORU-25); kartlar kilit üreticisinin yazılımında basılır.
 - Lost & Found eşya grupları ve ortak alanlar başlangıç listesi; otelin kendi listesi gelirse değiştirilecek (şimdilik pms_reason_codes: lost_found_group, public_place).
 - Rooms Management: House Status, Out of Order listesi, Room History, Housekeeping alt durum çubuğu (yapıldı). Fidelio'daki kullanıcı tanımlı kayıtlı aramalar yerine sabit süzgeçler (Alt+1–8) var; gerekirse eklenecek. **Attendants ve Maintenance alınmayacak.**
 - Diğer Financial Account grupları (PM Accounts dışında) otelden bekleniyor.
 
 ## Yapılacak ekranlar ve işler (sırayla)
 
-Güncel öncelik listesi: **docs/14-genel-kontrol.md** (27.11.2026 genel kontrol). Kısaca:
-
-1. Fidelio veri aktarımı (profiller, ileri rezervasyonlar, içeridekiler, bakiyeler) — canlıya geçiş ön koşulu
-2. Yedekleme ve sunucu kurulum belgesi (cron, Simphony dinleyicisi için Supervisor / systemd, HTTPS, APP_DEBUG=false)
-3. Raporlar (docs/10-raporlar.md başlangıç seti)
-4. Simphony'de tek kayıt yolu (ChatGPT'nin yerel kodu gelince), Logo aktarımı
-5. Değişiklik kaydı (audit log), servis mesajlarının dil dosyasına taşınması, Reinstate / Undo Check-in, depozito takibi
-6. ~~H2-11: web API anahtarları ekranı~~ yapıldı: Ayarlar → Arayüzler ve aktarım → Web API Anahtarları (docs/11 §11.1)
+Genel kontrol listesi: **docs/14-genel-kontrol.md**. Eski listedeki ekranlar yapıldı: Fidelio aktarımı (docs/06), yedekleme ve sunucu kurulumu
+(docs/15), raporlar (docs/10), değişiklik kaydı, Reinstate / Undo Check-in, depozito takibi, web API anahtarları ekranı (H2-11, docs/11 §11.1).
+Kalan işler otelden ya da Logo / Simphony tarafından bilgi bekliyor (yukarıdaki "Otelden beklenen bilgiler" ve "Teyit edilecekler").
 
 Yapılanlar (özet): rezervasyon kartının 10 sekmesi, Simphony dinleyicisi, folyo (8 pencere, routing, fatura, döviz, kasa), vergiler, oda planı
 (sürükle-bırak, hızlı kayıt), gece kapanışı, multiboard, bloklar / gruplar, müsaitlik, overbooking, misafir istekleri, profil birleştirme, web API.

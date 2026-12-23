@@ -38,6 +38,7 @@ use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Reservations\TurnawayController;
+use App\Http\Controllers\Reservations\WaitlistController;
 use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
@@ -147,6 +148,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/', [LuggageController::class, 'store'])->name('store');
         Route::post('/{id}/release', [LuggageController::class, 'release'])->whereNumber('id')->name('release');
     });
+    // Reservation → Waitlist (Suite8): öncelik, neden, müsaitlik; kesinleştirme reservations.confirm-waitlist
+    Route::get('/waitlist', [WaitlistController::class, 'index'])->middleware('permission:reservations.view')->name('waitlist.index');
+    Route::put('/waitlist/{reservation}', [WaitlistController::class, 'update'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('waitlist.update');
     Route::get('/turnaway', [TurnawayController::class, 'index'])->middleware('permission:reservations.view')->name('turnaways.index');
     Route::post('/turnaway', [TurnawayController::class, 'store'])->middleware('permission:reservations.edit')->name('turnaways.store');
     Route::delete('/turnaway/{id}', [TurnawayController::class, 'destroy'])->whereNumber('id')->middleware('permission:reservations.edit')->name('turnaways.destroy');

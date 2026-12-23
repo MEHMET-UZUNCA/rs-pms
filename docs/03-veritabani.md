@@ -688,7 +688,8 @@ cancel_reason_code_id FK           null
 cancellation_number  VARCHAR(20)   null
 no_show_at           TIMESTAMP     null
 no_show_fee_method   VARCHAR(10)   null      — Elle no-show'da ücret kararı (percent / amount / free / policy / kept); doluysa gece kapanışı ceza yazmaz (docs/22)
-waitlist_priority    SMALLINT      null
+waitlist_priority    SMALLINT      null      — Bekleme listesi önceliği: 1 (en önce) – 9, boş = en sonda
+waitlist_reason_code_id BIGINT     null      — Bekleme nedeni (pms_reason_codes, category = waitlist; yabancı anahtarsız, dizinsiz)
 -- Diğer
 is_walk_in, is_day_use BOOLEAN
 queued_at            TIMESTAMP     null      — Oda bekleyen misafir (Queue Rooms)

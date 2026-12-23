@@ -500,6 +500,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/vouchers` | vouchers.store | cashiering.voucher |
 | POST | `/vouchers/{id}/cancel` | vouchers.cancel | cashiering.voucher |
 | GET | `/vouchers/{id}/print` | vouchers.print | cashiering.voucher |
+| GET | `/waitlist` | waitlist.index | reservations.view |
+| PUT | `/waitlist/{reservation}` | waitlist.update | reservations.edit |
 | GET | `/wake-up` | wake-up.index | reservations.view |
 | POST | `/wake-up` | wake-up.store | front_office.requests |
 | POST | `/wake-up/{id}/cancel` | wake-up.cancel | front_office.requests |

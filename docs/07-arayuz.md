@@ -303,6 +303,12 @@ tek işlemde yapılır (sonradan bir hata çıkarsa öncekiler de geri alınır)
 uzattı"). Olay: günübirlik 1820, 1102'de ücretsiz iki gece kaldı ve gelecek 1817'yi odaya sokmadı — önceden onay yalnız gerekçe yazıp geçiyordu.
 Kontrol anındaki kalan geliş / çıkış raporu (pending_movements) uzatmadan önce alınır.
 
+**Bekleme listesi ekranı (Suite8 Waitlist):** Rezervasyon → Bekleme Listesi (`/waitlist`, görme `reservations.view`, değiştirme
+`reservations.edit`). Geliş gününe, sonra önceliğe göre (1 en önce, boş en sonda), eşitse kayıt sırasıyla; tarih, oda tipi ve neden süzgeci.
+*Boş oda* oda tipinin kalış boyunca en düşük müsaitliğidir. Öncelik ve neden (Kod tabloları → Bekleme listesi nedenleri; ikisi de isteğe bağlı)
+satırda ya da rezervasyon kartında girilir, değişiklik kaydına girer. *Kesinleştir* navigatördeki `Alt+W` ile aynı işlemdir. Hızlı Rezervasyon'da
+dolu oda tipinin yanında *Bekleme Listesi* düğmesi kartı işaretli açar.
+
 **Bekleme listesinin süresi (HATA-123):** no-show adımı önce gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi (`waitlist`) rezervasyonlarını
 iptal eder: iptal sebebi `WLX` "Waitlist expired" (iptal sebeplerinde yoksa kapanış oluşturur), iptal numarası verilir, ceza yazılmaz, durum
 geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitlist_cancelled`) ve ekranda no-show adımının altında listelenir; günün

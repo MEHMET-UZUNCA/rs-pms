@@ -78,14 +78,14 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Multi guest | ✅ | `pms_reservation_guests` |
 | Split, Swap room, Room Move Reasons | ✅ | `pms_reservation_room_moves`, `pms_reason_codes` |
 | Suite add on, Virtual Suite | ➕ | `pms_room_components` |
-| Waitlist, Waitlist Reasons | ✅ | `status = waitlist`, `waitlist_priority`, `pms_reason_codes`. HATA-123: yeni rezervasyon kartında "Bekleme listesi" — envanter düşmez, kapasiteye takılmaz, oda verilmez; navigatörde *Bekleme listesinden kesinleştir* (`Alt+W`, `POST /reservations/{id}/confirm-waitlist`) her gece müsaitliği denetler (yer yoksa overbooking yetkilisine "yine de"); geliş tarihi geçmişse reddedilir (gece kapanışı: Geliştirici 2) |
+| Waitlist, Waitlist Reasons | ✅ | `status = waitlist`, `waitlist_priority` (1–9), `waitlist_reason_code_id` (Kod tabloları → Bekleme listesi nedenleri); ekran: Rezervasyon → Bekleme Listesi (`/waitlist`, docs/07). HATA-123: yeni rezervasyon kartında "Bekleme listesi" — envanter düşmez, kapasiteye takılmaz, oda verilmez; navigatörde *Bekleme listesinden kesinleştir* (`Alt+W`, `POST /reservations/{id}/confirm-waitlist`) her gece müsaitliği denetler (yer yoksa overbooking yetkilisine "yine de"); geliş tarihi geçmişse reddedilir (gece kapanışı: Geliştirici 2) |
 | Offer, Acceptable reservation | ✅ | `status = inquiry / tentative`, `option_date` |
 | Guarantee Codes | ✅ | `pms_reservation_types` |
 | Child Age Categories | ✅ | `pms_child_age_bands`, `child_band_1..3`, `child_other` (Other CA); kart, Quick Reservation, Rate Query |
 | Deposits Requested | ✅ | `pms_deposit_requests` |
 | Post No Show Fees | ✅ | Gece kapanışı + iptal politikası |
 | Messages | ➕ | `pms_guest_messages` |
-| Traces, Trace Types, Automatic Traces | ✅ | `pms_traces` (otomatik iz: kural ayarı) |
+| Traces, Trace Types, Automatic Traces | ✅ | `pms_traces`; ekran: Ön büro → Misafir istekleri, rezervasyon kartı → *Trace / istek* (gelişten önce de); otomatik: doğum günü (`pms:birthday-traces`) |
 | Hints, Alerts | ✅ | `pms_alerts` |
 | Guest Transportation, Pickup Types | ➕ | `pms_transport_types`, `pms_reservation_transports` |
 | Luggage, Luggage Labels | ✅ | `pms_luggage` — ekran: Front Desk → Luggage (`/bagaj`) |
