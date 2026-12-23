@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Mutabakat: aktarımdan önce çıkmış konaklama fark sayılmaz:** geçiş provasında (docs/28 adım 7.2) rezervasyonlar aktarılmadan önce
+  Fidelio'da çıkış yapmış bugünkü konaklamalar (bilerek aktarılmaz: yalnız ham kayıt, konaklama folyo arşivinde) "RS PMS'te yok (eski
+  PMS: Çıkış yaptı)" farkı olarak listeleniyordu; hiçbir işlemle kapanmadığı için 7.2 temiz olmuyordu. Artık bilgi satırıdır; içerideki
+  misafirin RS PMS'te olmaması yine farktır. Test: `ParallelPeriodFixesTest`. (M.U)
 - **Fidelio aktarımı: kilit dolu bekleyen kart "sırada" der:** geçiş provasında güncelleme sırasında parti süreci ölünce (sunucu yeniden
   başladı) kilit bir süre tutulu kaldı; *Sürdür*'den sonra kart "Çalışıyor · sonraki parti 03:22" deyip hiçbir şey yapmıyordu, takılmış
   gibiydi. Zamanlayıcı sırası gelmiş partinin kilidini 3 dk'dan uzun dolu bulursa kart "Sırada (… beri): aktarım kilidi başka bir işte …

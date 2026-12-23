@@ -611,4 +611,19 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame($expected, DoubleOccupancy::find($this->property, $this->bd), 'null: hepsi');
         $this->assertSame([], DoubleOccupancy::find($this->property, $this->bd, []));
     }
+
+    /**
+     * Geçiş provası bulgusu (docs/28 adım 7.2): rezervasyonlar aktarılmadan önce Fidelio'da çıkış yapmış konaklama (bugün çıkış) bilerek
+     * aktarılmaz (yalnız ham kayıt, konaklama folyo arşivinde). Mutabakat bunu "RS PMS'te yok" farkı sayıyordu; fark hiçbir işlemle
+     * kapanmadığı için 7.2 hiç temiz olmuyordu. Artık bilgi satırıdır; içerideyken RS PMS'te olmayan çıkış yine farktır.
+     */
+    public function test_reconciliation_does_not_count_a_stay_checked_out_before_the_import_as_a_difference(): void
+    {
+        $this->source->live = array_merge($this->rows('8960', $this->d(-2), $this->d(0), 6), $this->rows('8961', $this->d(-2), $this->d(0), 3, 'DBL4'));
+        $this->travelTo($this->bd.' 12:00');
+        $lines = collect(app(ReconciliationService::class)->run($this->property, $this->bd)['lines'])->where('section', 'movements');
+        $line = fn ($id) => $lines->first(fn ($l) => str_ends_with($l['ref'], '#'.$id));
+        $this->assertSame(['info', __('pms.recon.checked_out_not_imported')], [$line('8960')['kind'] ?? null, $line('8960')['detail'] ?? null]);
+        $this->assertSame('diff', $line('8961')['kind'] ?? null, 'içerideki misafirin RS PMS\'te olmaması fark');
+    }
 }

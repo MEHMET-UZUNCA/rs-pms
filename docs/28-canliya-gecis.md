@@ -563,7 +563,7 @@ gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** 
 | # | Adım | Panelde ne görülür | Sorun olursa |
 |---|---|---|---|
 | 7.1 | Profiller ve Rezervasyonlar → *Yenileri al* | Kart *Çalışıyor*, sonra *Bitti*; yeni = son kayıtlar | Hatalı satır: §28.7 adım 7 |
-| 7.2 | Miscellaneous → Mutabakat | İçerideki ve hareketler temiz | Temiz değilse 7.3'e geçilmez (§28.2) |
+| 7.2 | Miscellaneous → Mutabakat | İçerideki ve hareketler temiz | Temiz değilse 7.3'e geçilmez (§28.2). Aktarımdan önce çıkmış bugünkü çıkışlar bilgi satırıdır ("aktarılmaz, folyo arşivinde"), fark değil |
 | 7.3 | Önce Geçiş Merkezi → kontrol listesinde *Eski PMS'te son gece kapanışı* ve *Son rezervasyon eşitlemesi* işaretlenir; sonra **Açık bakiyeler → Açık bakiyeleri aktar** (yalnız bir kez) | Düğme açık; sonra "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına bir devir kaydı | Düğme kapalıysa kartta nedeni yazar: kip *Veri aktarımı* / *Paralel dönem* değil, rezervasyon aktarımı bitmemiş (7.1 sürüyor), ya da iki işaret yok / 12 saatten eski (eski provadan kalan işaret sayılmaz; geri alınıp yeniden işaretlenir). Sırada beklerken koşul bozulursa iş çalışmaz, nedeni istek listesinde görünür. §28.7 adım 13–14 |
 | 7.4 | **Folyo arşivi → Başlat** (son tur) ve **Tamamlama → Başlat** | Arşiv baştan gezer, satırlar güncellenir, çift kayıt yok; Fidelio'dan kalkanlar *Fidelio'da artık yok* | Kapanışı beklemez: canlıya geçtikten sonraki günlerde de sürebilir (RS PMS folyosuna, gün sonuna karışmaz) |
 | 7.5 | İş günü eşitlendikten sonra (`pms:set-business-date`, §28.3) **Rezervasyon → Müsaitlik → Yeniden hesapla** (Alt+R): paralel dönemin ilk gününden bugüne, 31 günlük parçalar hâlinde (başlangıç tarihi + *31 gün*, sonra sonraki 31 gün) | Her parçadan sonra "Müsaitlik yeniden hesaplandı"; paralel dönemde çıkmış misafirlerin kalınan geceleri artık satış (HATA-153: RS iş günü gerideyken çıkışta, RS iş gününden sonraki gece satış sayılmamıştı) | Fidelio tamamlamasının yazdığı geçmiş günlerin (RS PMS'in ilk kendi gününden önce) oda / OOO / OOS sayısı korunur, yalnız satış ve blok yeniden hesaplanır. Parça atlanırsa o aralık yeniden hesaplanır; işlem tekrarlanabilir, veri silmez |
@@ -585,3 +585,5 @@ gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** 
    durdurmayan türler ayrı bilgi satırında.
 8. ~~Güncelleme sırasında parti süreci ölünce (sunucu yeniden başladı) *Sürdür*'den sonra kart "Çalışıyor · sonraki parti …" deyip kilit
    düşene dek (en çok 20 dk) hiçbir şey yapmıyordu, nedeni yazmıyordu.~~ Düzeltildi: 3 dk'dan uzun bekleyen kartta "Sırada" satırı (adım 1.4).
+9. ~~Mutabakat (7.2) aktarımdan önce Fidelio'da çıkmış bugünkü konaklamayı "RS PMS'te yok" farkı sayıyordu; bilerek aktarılmadığı için fark
+   hiç kapanmıyor, 7.2 temiz olmuyordu.~~ Düzeltildi: bilgi satırı. İçerideyken RS PMS'te olmayan misafir yine farktır.
