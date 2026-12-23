@@ -176,6 +176,9 @@
 - **Değişiklik kaydında tam metin (HATA-148):** silinen satırın eski hâli ve uzun değerler 60 karakterde kesiliyordu; tıklanınca bütün alanlar
   tam metniyle açılır. Tablo ve bilinen alan adları Türkçe / İngilizcedir, JSON ve sınıf adı görünmez. Silinen kimlik belgesinin numarası
   izde kalır (SORU-40). (M.U)
+- **Değişiklik kaydında ham ad kalmadı (HATA-148):** kayda giren bütün tablo, alan, kayıt türü ve işlemlerin adı Türkçe / İngilizcedir;
+  0/1 yerine Evet / Hayır, kullanıcı no yerine kullanıcı adı görünür. Yeni bir alan adsız kalırsa kodu tarayan `AuditFieldNamesTest` alanı
+  yazarak kırılır. (M.U)
 - **Bloğa bağla / bloktan çıkar:** var olan bireysel rezervasyon, kartındaki *Blok* satırından tarihi ve oda tipi uyan bir bloğa bağlanır; oda
   blok kotasından düşer. Kota yetmezse uyarılır ama kaydedilir. Fiyat kendiliğinden değişmez; *Blok fiyatını uygula* işaretlenirse bloğun
   fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. İşaretlenmeden bağlanan

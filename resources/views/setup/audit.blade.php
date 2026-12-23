@@ -7,7 +7,7 @@
         <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.from') }}</span><input name="from" value="{{ $from->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.to') }}</span><input name="to" value="{{ $to->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.audit_log.type') }}</span>
-            <select name="type" class="input w-44"><option value="">{{ __('pms.audit_log.all') }}</option>@foreach ($types as $t)<option value="{{ $t }}" @selected($type === $t)>{{ __('pms.audit_log.types.'.$t) === 'pms.audit_log.types.'.$t ? $t : __('pms.audit_log.types.'.$t) }}</option>@endforeach</select></label>
+            <select name="type" class="input w-44"><option value="">{{ __('pms.audit_log.all') }}</option>@foreach ($types as $t)<option value="{{ $t }}" @selected($type === $t)>{{ \App\Support\Audit\AuditText::type($t) }}</option>@endforeach</select></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.audit_log.record') }}</span><input name="record" value="{{ $id }}" inputmode="numeric" class="input w-24"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.moves.user') }}</span>
             <select name="user" class="input w-40"><option value="">{{ __('pms.audit_log.all') }}</option>@foreach ($users as $u)<option value="{{ $u->id }}" @selected($user === (int) $u->id)>{{ $u->username }}</option>@endforeach</select></label>
@@ -19,9 +19,9 @@
             <tbody>
             @forelse ($rows as $log)
                 <tr class="align-top"><td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td>{{ \App\Support\Audit\AuditText::who($log) }}</td>
-                    <td>{{ __('pms.audit_log.types.'.$log->auditable_type) === 'pms.audit_log.types.'.$log->auditable_type ? $log->auditable_type : __('pms.audit_log.types.'.$log->auditable_type) }}</td>
+                    <td>{{ \App\Support\Audit\AuditText::type($log->auditable_type) }}</td>
                     <td>@if ($log->auditable_type === 'reservation')<x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $log->auditable_id)">#{{ $log->auditable_id }}</x-route-link>@else #{{ $log->auditable_id }}@endif</td>
-                    <td>{{ __('pms.audit_log.actions.'.$log->action) === 'pms.audit_log.actions.'.$log->action ? $log->action : __('pms.audit_log.actions.'.$log->action) }}</td>
+                    <td>{{ \App\Support\Audit\AuditText::action($log->action) }}</td>
                     <td class="text-[12.5px]">@include('partials.audit-changes', ['log' => $log])</td></tr>
             @empty
                 <tr><td colspan="6" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
