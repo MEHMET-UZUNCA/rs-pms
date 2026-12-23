@@ -30,7 +30,7 @@
                         <tr data-id="{{ $t->id }}" data-url-detail="{{ route('requests.show', $t->id) }}" @class(['is-inactive' => in_array($t->status, ['done', 'cancelled'], true)])>
                             <td @class(['tabular-nums', 'text-danger font-semibold' => $late])>{{ \Illuminate\Support\Carbon::parse($t->trace_date)->format('d.m') }} {{ substr((string) $t->trace_time, 0, 5) }}@if ($late) · {{ __('pms.req.late') }}@endif</td>
                             <td>@if ($t->priority === 'high')<span class="text-danger" title="{{ __('pms.req.high') }}">●</span> @endif{{ __('pms.req.kinds.'.$t->kind) }}</td>
-                            <td class="font-semibold">{{ $t->room }}</td><td>{{ $t->guest_name }}</td><td>{{ __('pms.req.departments.'.$t->department) }}</td>
+                            <td class="font-semibold">{{ $t->room }}</td><td>{{ $t->guest_name }}@if ($t->confirmation_number)<span class="text-muted text-[11px]"> {{ $t->confirmation_number }}</span>@endif</td><td>{{ __('pms.req.departments.'.$t->department) }}</td>
                             <td class="max-w-0 truncate" title="{{ $t->message }}">{{ $t->message }}</td>
                             <td><span @class(['px-2 py-0.5 rounded-full text-[12px]', 'bg-brand-50 text-brand-700' => $t->status === 'open', 'bg-amber-100 text-amber-800' => $t->status === 'in_progress',
                                 'bg-ok/10 text-ok' => $t->status === 'done', 'bg-surface text-muted' => $t->status === 'cancelled'])>{{ __('pms.req.statuses.'.$t->status) }}</span></td>
@@ -50,14 +50,15 @@
     </div>
 </div>
 
-<div id="request-dialog" data-modal @if (! $errors->any()) hidden @endif class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
+<div id="request-dialog" data-modal @if (! $errors->any() && $reservationNo === '') hidden @endif class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
     <form method="POST" action="{{ route('requests.store') }}" class="win w-[34rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="request-title">
         @csrf
         <div class="win-title"><span id="request-title">{{ __('pms.req.new') }}</span></div>
         @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
         <div class="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
             <label><span class="field-label">{{ __('pms.card.room') }}</span><input name="room" value="{{ old('room') }}" maxlength="10" class="input" data-autofocus autocomplete="off"></label>
-            <label class="col-span-1 sm:col-span-3"><span class="field-label">{{ __('pms.req.guest') }}</span><input name="guest_name" value="{{ old('guest_name') }}" maxlength="150" class="input" placeholder="{{ __('pms.req.guest_hint') }}"></label>
+            <label><span class="field-label">{{ __('pms.res.conf_no') }}</span><input name="reservation_no" value="{{ old('reservation_no', $reservationNo) }}" maxlength="30" class="input" autocomplete="off" title="{{ __('pms.req.reservation_hint') }}"></label>
+            <label class="col-span-2"><span class="field-label">{{ __('pms.req.guest') }}</span><input name="guest_name" value="{{ old('guest_name') }}" maxlength="150" class="input" placeholder="{{ __('pms.req.guest_hint') }}"></label>
             <label><span class="field-label">{{ __('pms.req.kind') }}</span><select name="kind" class="input">@foreach ($Svc::KINDS as $k)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ __('pms.req.kinds.'.$k) }}</option>@endforeach</select></label>
             @if ($traceTypes->isNotEmpty())
                 <label class="col-span-2 sm:col-span-4"><span class="field-label">{{ __('pms.req.trace_type') }}</span>

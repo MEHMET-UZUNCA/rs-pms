@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,24 @@ class GuestRequestTest extends DomainTestCase
 
         $this->actingAs($this->user)->post('/requests', ['room' => '9999', 'kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_time' => '10:00', 'message' => 'x'])->assertSessionHas('error');
         $this->actingAs($this->user)->post('/requests', ['kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_time' => '10:00'])->assertSessionHasErrors('message');
+    }
+
+    /** Suite8 Traces: gelmemiş rezervasyona tarihli istek; kartta düğme ve açık sayısı. */
+    public function test_trace_on_a_future_reservation_from_its_card(): void
+    {
+        $r = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'confirmed')->orderByDesc('arrival_date')->first();
+        $this->actingAs($this->user)->get(route('reservations.edit', $r->id))->assertOk()->assertSee('data-trace-link', false);
+        $form = $this->get('/requests?reservation_no='.$r->confirmation_number)->assertOk()->getContent();
+        $this->assertStringContainsString('name="reservation_no" value="'.$r->confirmation_number.'"', $form);
+        $this->assertDoesNotMatchRegularExpression('/id="request-dialog" data-modal\s+hidden/', $form);   // form açık gelir
+
+        $data = ['kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_date' => '31.12.2026', 'due_time' => '18:00', 'message' => 'Odaya meyve'];
+        $this->post('/requests', $data + ['reservation_no' => $r->confirmation_number])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $t = DB::table('pms_traces')->sole();
+        $this->assertSame([Reservation::class, (int) $r->id, '2026-12-31'], [$t->traceable_type, (int) $t->traceable_id, substr((string) $t->trace_date, 0, 10)]);
+        $this->get('/requests')->assertSee($r->confirmation_number);
+        $this->get(route('reservations.edit', $r->id))->assertSee('(1)');
+        $this->post('/requests', $data + ['reservation_no' => 'YOK-1'])->assertSessionHasErrors('reservation_no');
     }
 
     public function test_permission(): void

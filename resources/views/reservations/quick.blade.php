@@ -16,7 +16,7 @@
     <div class="flex-1 min-h-0 overflow-auto p-3">
         <table class="grid-table max-w-4xl" data-quick-table>
             <thead><tr><th>{{ __('pms.res.room_type') }}</th><th class="text-right">{{ __('pms.quickres.available') }}</th>
-                <th class="text-right">{{ __('pms.quickres.average') }}</th><th class="text-right">{{ __('pms.quickres.total') }}</th><th class="w-40"></th></tr></thead>
+                <th class="text-right">{{ __('pms.quickres.average') }}</th><th class="text-right">{{ __('pms.quickres.total') }}</th><th class="w-56"></th></tr></thead>
             <tbody>
             @foreach ($rows as $r)
                 @php $priced = $r->total !== null; $ok = $priced && $r->fits && ($r->available ?? 0) > 0 && $r->restricted === ''; @endphp
@@ -30,7 +30,9 @@
                     {{-- Suite8: tarih için fiyatı olmayan fiyat kodu satırı "müsait değil", rezervasyon düğmesi yok (kart zaten reddeder) --}}
                     <td>@if (! $priced)<span class="text-[12px] text-danger" data-quick-unpriced="{{ $r->code }}">{{ __('pms.quickres.no_price') }}</span>@else @can('permission', 'reservations.edit')
                         <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, ...$childQuery]) }}"
-                           @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>@endcan @endif</td>
+                           @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>
+                        @if ($r->fits && $r->available !== null && $r->available <= 0)<a href="{{ route('reservations.create', ['waitlist' => 1, 'arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, ...$childQuery]) }}"
+                           class="btn !h-7" data-quick-waitlist="{{ $r->code }}">{{ __('pms.menu.waitlist') }}</a>@endif @endcan @endif</td>
                 </tr>
             @endforeach
             </tbody>

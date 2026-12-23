@@ -29,6 +29,7 @@ class Menu
                 ['quick_reservation', $can('reservations.view') ? route('reservations.quick') : null],
                 ['rate_query', $can('reservations.view') ? route('reservations.rate-query') : null],
                 ['meal_plan', $can('reservations.view') ? route('meal-plan.forecast') : null],
+                ['waitlist', $can('reservations.view') ? route('waitlist.index') : null],
                 ['turnaways', $can('reservations.view') ? route('turnaways.index') : null],
             ],
             'front_office' => [

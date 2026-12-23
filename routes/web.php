@@ -38,6 +38,7 @@ use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Reservations\TurnawayController;
+use App\Http\Controllers\Reservations\WaitlistController;
 use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
@@ -147,6 +148,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/', [LuggageController::class, 'store'])->name('store');
         Route::post('/{id}/release', [LuggageController::class, 'release'])->whereNumber('id')->name('release');
     });
+    // Reservation → Waitlist (Suite8): öncelik, neden, müsaitlik; kesinleştirme reservations.confirm-waitlist
+    Route::get('/waitlist', [WaitlistController::class, 'index'])->middleware('permission:reservations.view')->name('waitlist.index');
+    Route::put('/waitlist/{reservation}', [WaitlistController::class, 'update'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('waitlist.update');
     Route::get('/turnaway', [TurnawayController::class, 'index'])->middleware('permission:reservations.view')->name('turnaways.index');
     Route::post('/turnaway', [TurnawayController::class, 'store'])->middleware('permission:reservations.edit')->name('turnaways.store');
     Route::delete('/turnaway/{id}', [TurnawayController::class, 'destroy'])->whereNumber('id')->middleware('permission:reservations.edit')->name('turnaways.destroy');
@@ -662,6 +666,13 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->name('store');
         Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    // H2-11: web API anahtarları (pms:api-client ile aynı kurallar)
+    Route::middleware('permission:setup.api_clients')->prefix('settings/api-clients')->name('setup.api-clients.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'store'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\ApiClientController::class, 'update'])->whereNumber('id')->name('update');
+        Route::post('/{id}/revoke', [\App\Http\Controllers\Setup\ApiClientController::class, 'revoke'])->whereNumber('id')->name('revoke');
     });
     // --- Geliştirici 1, parti 6 (fiyat kısıtlamaları) ---
     Route::middleware('permission:setup.rate_restrictions')->prefix('settings/rate-restrictions')->name('setup.rate-restrictions.')->group(function () {

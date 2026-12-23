@@ -43,9 +43,9 @@ kurulum / işletim, belgeler. Bulunanların bir kısmı hemen düzeltildi; kalan
 | 8 | ~~**Servis hata mesajları yalnız Türkçe**~~ yapıldı (pms.err) | 66 mesaj (ör. "Girişten önce oda atanmalı") dil dosyasında değil; arayüz İngilizceyken Türkçe çıkıyor | Orta (mekanik) |
 | 9 | ~~**Reinstate ve Undo Check-in**~~ yapıldı | Fidelio'da günlük kullanılan iki işlem yok; yanlış iptal / yanlış girişte şu an elle düzeltme gerekiyor | Küçük |
 | 10 | ~~**Depozito / ön ödeme takibi**~~ yapıldı | `pms_deposit_requests` tablosu var, ekranı yok; garantili rezervasyonda "ön ödeme bekleniyor / alındı" izlenemiyor | Orta |
-| 11 | ~~**Kişisel veri (KVKK)**~~ yapıldı: anonimleştirme + saklama süresi | Profilde "kişisel veriyi sakla" işareti var ama süre dolan misafirin anonimleştirilmesi / silinmesi yok | Küçük–orta |
+| 11 | **Kişisel veri (KVKK)** — otel kararı: kayıt silinmez, anonimleştirme kaldırıldı (docs/27) | Profilde "kişisel veriyi sakla" işareti var ama süre dolan misafirin anonimleştirilmesi / silinmesi yok | Küçük–orta |
 | 12 | **Oturum süresi** (otel kararı) — docs/15'te `SESSION_LIFETIME=30` önerildi, otel karar verir | Ön büro bilgisayarları ortak; oturum 120 dk boşta kalınca kapanıyor | Ayar (`SESSION_LIFETIME`), otelle karar |
-| 13 | ~~Walk-in işareti~~ yapıldı (kartta, House Status sayar); paylaşımlı oda (share), bekleme listesi kaldı | Fidelio'da var; otelin kullanıp kullanmadığı sorulacak | Küçük |
+| 13 | ~~Walk-in işareti~~ yapıldı (kartta, House Status sayar); ~~paylaşımlı oda (share)~~ yapıldı (HATA-136); ~~bekleme listesi~~ yapıldı (öncelik, neden, liste, kesinleştirme — docs/07) | Fidelio'da var | Küçük |
 | 14 | ~~Pansiyon değişikliğinde fiyat farkı~~ yapıldı (Multiboard'da "Pansiyon farkını fiyata yansıt"; tarih yalnız YYYY-AA-GG, hata iletisi kullanıcı dilinde) | Multiboard'da pansiyon değişince oda fiyatı aynı kalıyor | Küçük |
 | 15 | ~~Envanter kalemi ücreti~~ yapıldı (fiyatlı kalem her gece kapanışında adet × fiyat) | Şimdilik Fixed Charge olarak elle | Küçük |
 

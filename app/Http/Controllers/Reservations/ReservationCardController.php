@@ -320,13 +320,14 @@ class ReservationCardController extends Controller
             'card_holder' => ['nullable', 'string', 'max:150'], 'card_brand' => ['nullable', Rule::in(ReservationExtrasService::CARD_BRANDS)],
             'card_last4' => ['nullable', 'regex:/^\d{4}$/'], 'card_expiry' => ['nullable', 'regex:#^(0[1-9]|1[0-2])/\d{2}$#'],
             'room_move_reason_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'room_move')],
+            ...WaitlistController::rules((int) $property->id, $reservation),   // Suite8 Waitlist: öncelik ve neden
             'guest_comments' => ['nullable', 'string', 'max:2000'],
             'internal_notes' => ['nullable', 'string', 'max:2000'],
             // SORU-13: muafiyet yalnız yetkiyle ve ayar açıkken değişir; yeni rezervasyonda boş = profilden gelir
             'tax_exemption_id' => self::exemptionEditable($request) ? ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $property->id)
                 ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) ($reservation?->tax_exemption_id ?? 0)))] : ['prohibited'],
         ], ['card_last4.regex' => __('pms.card.cc_last4_only')], [
-            'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
+            ...WaitlistController::labels(), 'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
             'tax_exemption_id' => __('pms.tax_ex.field'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
@@ -337,6 +338,9 @@ class ReservationCardController extends Controller
             throw ValidationException::withMessages(['children' => __('pms.child.err_total', ['max' => 20])]);
         }
 
+        if (! ($reservation ? $reservation->status === 'waitlist' : $request->boolean('waitlist'))) {   // yalnız bekleme listesindeyken
+            unset($data['waitlist_priority'], $data['waitlist_reason_code_id']);
+        }
         if (($data['wants_turndown'] ?? null) === null) {
             unset($data['wants_turndown']);
         } else {
@@ -390,7 +394,7 @@ class ReservationCardController extends Controller
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
             'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'is_day_use', 'wants_turndown', 'eta', 'etd',
-            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id']));
+            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id', 'waitlist_priority', 'waitlist_reason_code_id']));
     }
 
     /** SORU-13: kartta muafiyet alanı (genel ayar açık ve reservations.tax_exemption yetkisi). */
@@ -601,6 +605,8 @@ class ReservationCardController extends Controller
             'booked' => $this->bookedRooms($p, $reservation),
             'connections' => RoomConnections::map($p),   // B6: bağlantılı odalar
             'connectedStays' => $this->connectedStays($p, $reservation),
+            'waitReasons' => WaitlistController::reasons((int) $p, array_filter([$reservation->waitlist_reason_code_id])),
+            'openTraces' => $reservation->exists ? DB::table('pms_traces')->where('traceable_type', Reservation::class)->where('traceable_id', $reservation->id)->whereIn('status', ['open', 'in_progress'])->count() : 0,
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'firms' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->orderBy('display_name')->get(['id', 'display_name', 'type']),
             // Anlaşmalı fiyatlar: firma / acenta / misafir seçilince fiyat kodu listesinin başında önerilir (Suite8 Negotiated Rates)

@@ -125,6 +125,7 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('setup.rebate', 'İndirim kodları (rebate)', 'setup', ['SUP', 'IT1', 'ACC', 'FOM']);
         $this->permission('setup.document_templates', 'Belge şablonları (kayıt kartı)', 'setup', ['SUP', 'IT1', 'FOM']);
+        $this->permission('setup.api_clients', 'Web API anahtarları', 'setup', ['SUP', 'IT1']);
         $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
         // Logo aktarımı (docs/05) — Varsayılan: eşleme ve aktarım muhasebe, geçmiş günü yeniden üretme yalnız SUP / IT1
         $this->permission('setup.logo', 'Logo hesap eşlemesi', 'setup', ['SUP', 'IT1', 'ACC']);
@@ -193,6 +194,9 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('front_office.logbook', 'Logbook (devir defteri)', 'front_office', array_merge($front, ['HKS', 'HKT', 'ACC', 'SLM', 'SPA']));
         $this->permission('front_office.undo_checkout', 'Çıkışı geri al (Reinstate Departed Guest)', 'front_office', ['SUP', 'FOM', 'FOS']);
         $this->permission('front_office.luggage', 'Bagaj emanet', 'front_office', $front);
+        // Suite8 "Waitlist Reasons" (var olan tesislerde: 2026_12_31_110000_waitlist_reasons)
+        $this->codes('waitlist', [['FULL', 'Hotel full / Otel dolu'], ['RTYP', 'Room type not available / Oda tipi yok'], ['RATE', 'Rate not available / Fiyat kapalı'],
+            ['GRP', 'Waiting for group release / Grup bırakması bekleniyor'], ['OTH', 'Other / Diğer']]);
         // Fidelio "Turnaway Reasons"
         $this->codes('turnaway', [['NOAV', 'No availability / Yer yok'], ['RATE', 'Rate too high / Fiyat yüksek'], ['RTYP', 'Room type not available / Oda tipi yok'],
             ['LOC', 'Location / Konum'], ['RES', 'Restrictions (min. stay) / Kısıt'], ['COMP', 'Booked competitor / Rakip otel'], ['OTH', 'Other / Diğer']]);

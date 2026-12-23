@@ -235,7 +235,16 @@
                         </select></div>
                 @endif
                 {{-- EKSIK-105: günübirlik (Suite8 day use): çıkış = giriş, tek "gece" fiyatı (fiyat kodundan ya da elle fiyat) --}}
-                @if ($new)<label class="flex items-center gap-2" title="{{ __('pms.card.waitlist_hint') }}"><input type="checkbox" name="waitlist" value="1" @checked(old('waitlist')) data-waitlist> {{ __('pms.card.waitlist') }}</label>@endif
+                @if ($new)<label class="flex items-center gap-2" title="{{ __('pms.card.waitlist_hint') }}"><input type="checkbox" name="waitlist" value="1" @checked(old('waitlist', request()->boolean('waitlist'))) data-waitlist> {{ __('pms.card.waitlist') }}</label>@endif
+                @if ($new || $r->status === 'waitlist')
+                    {{-- Suite8 Waitlist: öncelik (1 en önce) ve neden; yeni rezervasyonda yalnız "Bekleme listesi" işaretliyse kaydedilir --}}
+                    <div class="col-span-2 flex flex-wrap items-end gap-2" data-waitlist-fields>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.waitlist.priority') }}</span>
+                            <select name="waitlist_priority" class="input w-20"><option value=""></option>@foreach (range(1, \App\Http\Controllers\Reservations\WaitlistController::MAX_PRIORITY) as $n)<option @selected((int) $v('waitlist_priority') === $n)>{{ $n }}</option>@endforeach</select></label>
+                        <label class="flex flex-col flex-1"><span class="field-label">{{ __('pms.waitlist.reason') }}</span>
+                            <select name="waitlist_reason_code_id" class="input"><option value=""></option>@foreach ($waitReasons as $x)<option value="{{ $x->id }}" @selected((int) $v('waitlist_reason_code_id') === (int) $x->id)>{{ $x->code }} – {{ $x->name }}</option>@endforeach</select></label>
+                    </div>
+                @endif
                 <label class="flex items-center gap-2" title="{{ __('pms.card.day_use_hint') }}"><input type="hidden" name="is_day_use" value="0"><input type="checkbox" name="is_day_use" value="1" data-day-use
                     @checked($v('is_day_use', false)) onchange="if (this.checked) { this.form.departure_date.value = this.form.arrival_date.value; }"> {{ __('pms.card.day_use') }}</label>
                 @unless ($new)
@@ -705,6 +714,9 @@
         @unless ($new)<a href="{{ route('reservations.create', ['copy' => $r->id]) }}" class="btn" data-copy-reservation title="{{ __('pms.card.copy_hint') }}">{{ __('pms.card.copy') }}</a>@endunless
         @unless ($new)<a href="{{ route('reservations.letter', $r) }}" class="btn" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd">Alt+L</span></a>@endunless
         @unless ($new)<a href="{{ route('reservations.registration-card', $r) }}" class="btn" data-registration-card-link>{{ __('pms.regc.button') }}</a>@endunless
+        @if (! $new && ! in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true) && Gate::allows('permission', 'front_office.requests'))
+            <a href="{{ route('requests.index', ['reservation_no' => $r->confirmation_number]) }}" class="btn" data-trace-link>{{ __('pms.req.button') }}@if ($openTraces) ({{ $openTraces }})@endif</a>
+        @endif
         @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'cashiering.billing') && \App\Support\GlobalSettings::value((int) $r->property_id, 'billing', 'proforma_invoice'))<a href="{{ route('reservations.proforma', $r) }}" class="btn" data-proforma-link>{{ __('pms.proforma.button') }}</a>@endif
         @if (! $new && \App\Domain\Migration\LegacyRawRecordView::forReservation($r) !== null)<a href="{{ route('reservations.fidelio', $r) }}" class="btn" data-legacy-record-link>{{ __('pms.legacy_record.button') }}</a>@endif
         @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))<a href="{{ route('attachments.index', ['reservations', $r->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) $r->property_id, 'reservation', (int) $r->id)]) }}</a>@endif

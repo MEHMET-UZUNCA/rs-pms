@@ -7,13 +7,20 @@ doğrudan bağlanmaz: veritabanı iç ağda kalır, fiyat kuralları tek yerde (
 - Biçim: JSON (UTF-8). Tarihler `YYYY-MM-DD`, tutarlar ondalık sayı (nokta ile).
 - Sürüm: adresteki `v1`. Geriye uyumsuz değişiklik yeni sürümle (`v2`) gelir; v1'e alan eklenebilir, alan çıkarılmaz.
 - Hız sınırı istemci anahtarına bağlıdır, okuma ve yazma ayrı sayılır: dakikada 120 okuma (GET), 30 yazma (rezervasyon açma / iptal);
-  aşılırsa `429`. İstemciye özel sınır `pms_api_clients.read_per_minute` / `write_per_minute` (boşsa varsayılan).
+  aşılırsa `429`. İstemciye özel sınır `pms_api_clients.read_per_minute` / `write_per_minute` (boşsa varsayılan; Ayarlar → Web API Anahtarları).
 
 ## 11.1 Kimlik doğrulama
 
 Her istemcinin (web sitesi, ileride kanal yöneticisi) kendi anahtarı vardır. Anahtar sunucuda açılır, **yalnız bir kez gösterilir**;
 veritabanında yalnız özeti (SHA-256) saklanır. Güvenlik G-5: anahtar varsayılan **365 gün** geçerlidir (`--days=N`, `--days=0` süresiz);
 süresi dolan anahtar `401` alır, `--list` bitiş tarihini gösterir. Süre dolmadan yeni anahtar açılıp web sitesine yazılır, eskisi `--revoke` ile kapatılır.
+
+**Ekran (H2-11):** Ayarlar → Arayüzler ve aktarım → **Web API Anahtarları** (`/settings/api-clients`, yetki `setup.api_clients`: SUP, IT1).
+Liste (kapsam, anahtarın başı, durum, bitiş, son kullanım, dakikadaki sınırlar), yeni anahtar, ad / sınır değişikliği ve iptal. Yeni anahtar
+yalnız açıldıktan sonraki ilk sayfada görünür. Kapsam ve süre sonradan değişmez; iptal edilen anahtar listede kalır, yeniden açılmaz. Oluşturma,
+değişiklik ve iptal değişiklik kaydına girer (`api_client`); anahtar ve özeti kayda yazılmaz.
+
+Aynı işlem komut satırından (aynı kurallar, `App\Domain\Core\Services\ApiClientService`):
 
 ```bash
 php artisan pms:api-client "Web sitesi"

@@ -16,6 +16,17 @@
 - **Fidelio aktarımı: uyarlama kapalıyken parti süre yüzünden küçülmez:** yavaş parti sınırı yalnız uyarlama açıkken partiyi yarıya
   indiriyordu sanılıyordu, kapalıyken de indiriyordu (canlıda yavaş view yüzünden 500 → 62). Artık uyarlama kapalıyken başarılı parti
   sabit kalır; tekrarlayan hatada (ikinci hata) yarıya inme korunur. Ekran notu (EN + TR) ve docs/06 buna göre. Test: `FidelioSyncTest`. (M.U)
+- **Bekleme listesi (Suite8 Waitlist):** yeni ekran Rezervasyon → Bekleme Listesi: gelişe ve önceliğe göre sıra, kalış boyunca boş oda, öncelik / neden
+  değişikliği, kesinleştirme. Öncelik (1–9) ve neden rezervasyon kartında da var; nedenler Kod tabloları → Bekleme listesi nedenleri. Hızlı
+  Rezervasyon'da dolu oda tipi bekleme listesine alınabiliyor. Migration `2026_12_31_110000_waitlist_reasons` (yeniden çalıştırılabilir, boş geçilebilir
+  tek sütun). Belge: docs/07. Test: `WaitlistTest`. (M.U)
+- **Trace rezervasyona bağlanıyor:** rezervasyon kartında *Trace / istek* düğmesi (açık sayısıyla); Misafir istekleri formunda onay no alanı. Gelişten
+  önceki rezervasyona da tarihli istek yazılabiliyor. Test: `GuestRequestTest`. (M.U)
+- Belgeler: docs/03, 08, 12, 14 ve eksikler'deki eskimiş "kaldı / yok" satırları güncellendi. (M.U)
+- **Web API anahtarları ekranı (H2-11):** Ayarlar → Arayüzler ve aktarım → Web API Anahtarları. Liste (kapsam, durum, bitiş, son kullanım, dakikadaki
+  istek sınırı), yeni anahtar, ad / sınır değişikliği ve iptal. Anahtar yalnız bir kez gösterilir; veritabanında özeti durur, değişiklik kaydına ne
+  anahtar ne özeti yazılır. `pms:api-client` komutu aynı servisi kullanıyor ve artık o da değişiklik kaydı bırakıyor. Yeni yetki `setup.api_clients`
+  (SUP, IT1). Belge: docs/11 §11.1. Test: `ApiClientSetupTest`. (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.

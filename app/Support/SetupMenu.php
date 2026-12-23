@@ -50,6 +50,7 @@ class SetupMenu
             ['setup.pbx', 'pms.pbx.title', 'setup.pbx*'],
             ['setup.simphony', 'pms.simphony.title', 'setup.simphony*'],
             ['setup.scan-inbox', 'pms.menu.scan_folder', 'setup.scan-inbox*'],
+            ['setup.api-clients.index', 'pms.menu.api_clients', 'setup.api-clients.*'],
         ],
         'pms.setup.system' => [
             ['setup.global', 'pms.global.title', 'setup.global*'],

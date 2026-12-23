@@ -144,6 +144,8 @@ class RerunnableMigrationsTest extends TestCase
 
         $this->resume('2026_12_28_160000_reservation_manual_no_show.php', fn () => $this->assertTrue(Schema::hasColumn('pms_reservations', 'no_show_fee_method')));
 
+        $this->resume('2026_12_31_110000_waitlist_reasons.php', fn () => $this->assertTrue(Schema::hasColumn('pms_reservations', 'waitlist_reason_code_id')));
+
         $file = '2026_12_28_140000_reservation_web_reference.php';
         $this->demo();
         [$a, $b, $c] = DB::table('pms_reservations')->orderBy('id')->limit(3)->pluck('id')->all();
