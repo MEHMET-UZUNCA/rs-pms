@@ -144,12 +144,24 @@
                         </div>
                     </div>
                     @if ($entity === 'reservations' && $missingCodes->isNotEmpty())
-                        {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı (bu kodlu rezervasyonlar aktarılmaz) --}}
-                        <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $missingCodes->count() }}">
-                            {{ __('pms.migration.missing.warning', ['count' => $missingCodes->count(),
-                                'codes' => $missingCodes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->label)->implode(', ').($missingCodes->count() > 10 ? ' …' : '')]) }}
-                            <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
-                        </div>
+                        {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı. Durduran türler (oda tipi, fiyat, pazar, kaynak, para birimi):
+                             bu kodlu rezervasyonlar aktarılmaz. VIP / kanal / rezervasyon tipi durdurmaz: ayrı, hata olmayan satır --}}
+                        @php
+                            [$optionalCodes, $blockingCodes] = $missingCodes->partition(fn ($m) => in_array($m->kind, \App\Domain\Migration\LegacyMissingCodes::OPTIONAL, true));
+                            $codeList = fn ($codes) => $codes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->label)->implode(', ').($codes->count() > 10 ? ' …' : '');
+                        @endphp
+                        @if ($blockingCodes->isNotEmpty())
+                            <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $blockingCodes->count() }}">
+                                {{ __('pms.migration.missing.warning', ['count' => $blockingCodes->count(), 'codes' => $codeList($blockingCodes)]) }}
+                                <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
+                            </div>
+                        @endif
+                        @if ($optionalCodes->isNotEmpty())
+                            <div class="mx-3 mt-2 rounded border border-line bg-panel px-3 py-1.5 text-[12px]" data-sync-missing-optional="{{ $optionalCodes->count() }}">
+                                {{ __('pms.migration.missing.warning_optional', ['count' => $optionalCodes->count(), 'codes' => $codeList($optionalCodes)]) }}
+                                <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
+                            </div>
+                        @endif
                     @endif
                     <div class="grid gap-4 p-3 lg:grid-cols-2 text-[12px]">
                         <div class="flex flex-col gap-1" data-sync-progress>

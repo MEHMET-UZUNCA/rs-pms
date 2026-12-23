@@ -31,6 +31,12 @@ final class LegacyMissingCodes
     public const ROOM_REVENUE_CODE = '100';
 
     /**
+     * Rezervasyonu durdurmayan türler: VIP ve kanal alanı boş kalır (kod açılınca / tanımlanınca LegacyCodeBackfill önceden aktarılmış
+     * kayıtlara yazar), rezervasyon tipi yoksa varsayılan tip. Öteki türler (oda tipi, fiyat, pazar, kaynak, para birimi) rezervasyonu aktarmaz.
+     */
+    public const OPTIONAL = ['vip_levels', 'channel_codes', 'reservation_types'];
+
+    /**
      * Aktarımın gördüğü eksik kodlar: tür → kod → [count, desc, currency]. Bilinmeyen tür yazılmaz (ülke / dil profil raporunda).
      *
      * Kod, eslesme.json çevirisinden sonra RS PMS'te aranan koddur; çevrilmişse Fidelio kodu source_code'da (ekranda "AAA → BBB").

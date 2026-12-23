@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: eksik VIP / kanal / rezervasyon tipi kodu için "rezervasyonlar aktarılmaz" denmez:** geçiş provasında (docs/28)
+  Rezervasyonlar kartı yalnız eksik VIP 16 varken kırmızı "bu kodlu rezervasyonlar aktarılmaz" diyordu; oysa VIP, kanal ve rezervasyon tipi
+  rezervasyonu durdurmaz (alan boş kalır, kod açılınca önceden aktarılmış kayıtlara yazılır; tip yoksa varsayılan). Kart artık durduran
+  türleri (oda tipi, fiyat, pazar, kaynak, para birimi) kırmızı uyarıda, ötekileri ayrı bilgi satırında gösterir. docs/06. Test:
+  `FidelioReservationCodesTest`. (M.U)
 - **Kuyruk işçisi yanlış bağlantıyı dinliyorsa Arka plan servisleri ve `pms:health` nedenini ve çözümünü söyler:** canlıda `.env`
   `QUEUE_CONNECTION=redis` iken crontab işçisi `queue:work database` dinliyordu; işler hiç alınmıyor, health yalnız "hiç sinyal yok" diyordu.
   İşçi her döngüde dinlediği bağlantıyı kaydeder; çalışan işçi başka bağlantıdaysa ekranda kırmızı kutu ve health'te HATA: doğru satır

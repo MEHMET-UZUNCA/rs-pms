@@ -140,7 +140,13 @@ class FidelioReservationCodesTest extends DomainTestCase
         // Ekran: liste, düğmeler; rezervasyon kartında açık uyarı
         $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee('data-missing-code="rate_codes:DAV CASINO"', false)
             ->assertSee('data-missing-open-all', false)->assertSee(__('pms.migration.missing.manual'));
-        $this->actingAs($admin)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-missing-codes="7"', false);
+        // Prova bulgusu: VIP / kanal / rezervasyon tipi rezervasyonu durdurmaz (alan boş ya da varsayılan tip); uyarı "aktarılmaz" demez
+        $sync = $this->actingAs($admin)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-missing-codes="6"', false)
+            ->assertSee('data-sync-missing-optional="1"', false)->getContent();
+        preg_match('/data-sync-missing-codes="6">(.*?)<\/div>/s', $sync, $blocking);
+        $this->assertStringNotContainsString(__('pms.migration.missing.kinds.vip_levels').' 11', $blocking[1]);
+        preg_match('/data-sync-missing-optional="1">(.*?)<\/div>/s', $sync, $optional);
+        $this->assertStringContainsString(__('pms.migration.missing.kinds.vip_levels').' 11', $optional[1]);
 
         // Oda tipi buradan açılmaz
         $this->actingAs($admin)->post(route('setup.migration.missing.open', $pending['room_types:XYZ']->id))->assertSessionHas('error');
