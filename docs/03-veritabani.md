@@ -537,7 +537,9 @@ id, property_id, room_type_id FK, date DATE,
 physical_rooms       SMALLINT                — Aktif oda sayısı
 out_of_order         SMALLINT
 sold_definite        SMALLINT                — Envanterden düşen rezervasyonlar (kesin / içeride; iş gününden önceki günlerde çıkış
-                                               yapmış misafirin çıkış tarihinden önceki, iptal olmayan gecesi de — HATA-153; no-show sayılmaz)
+                                               yapmış misafirin çıkış tarihinden önceki, iptal olmayan gecesi de — HATA-153; no-show sayılmaz.
+                                               Bilinçli: iş günü ve sonrasında çıkmış misafirin gecesi sayılmaz; paralel dönemde RS iş günü
+                                               Fidelio'nun gerisindeyken çıkış yapılırsa RS iş gününden sonraki kalınmış gece de satış sayılmaz)
 sold_tentative       SMALLINT                — Opsiyonlar (envanterden düşmeyen)
 block_remaining_definite  SMALLINT           — Kesin blokta kalan ‹F: DEFBLOCKS›
 block_remaining_tentative SMALLINT           — Opsiyon blokta kalan ‹F: TENTBLOCKS›

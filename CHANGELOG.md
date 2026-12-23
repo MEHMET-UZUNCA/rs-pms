@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-153 belgesi (Dev2 incelemesi):** iş günü ve sonrasında çıkış yapmış misafirin gecesi satış sayılmaz (koordinatörün "bugün ve
+  sonrası aynen" kuralı). Paralel dönemde RS iş günü Fidelio'nun gerisindeyken yapılan çıkışta RS iş gününden sonraki kalınmış gece de
+  sayılmaz; bu bilinçlidir, belgeye yazıldı. Belge: docs/03. (M.U)
 - **HATA-153 — Müsaitlik yeniden hesabı geçmiş günde çıkış yapmış misafirin gecesini satıştan düşürmez:** iş gününden önceki günlerde
   `checked_out` rezervasyonun çıkış tarihinden önceki, iptal olmayan gecesi kesin satış sayılır (ör. 22.12 YMF 3 → 1 olmaz; geceler
   faturalanmış). Bugün ve sonrası değişmez: erken çıkışın kalan gecesi boşalır, aynı gün çıkan oda satılabilir. No-show istatistikteki gibi
