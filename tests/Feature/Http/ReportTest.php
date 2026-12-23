@@ -52,7 +52,7 @@ class ReportTest extends DomainTestCase
         foreach (ReportCatalog::FIDELIO as $key => $list) {
             $this->assertArrayHasKey($key, ReportCatalog::REPORTS);
             foreach ($list as $no) {
-                $this->assertMatchesRegularExpression('/^[CP]\d{4}$/', $no);
+                $this->assertMatchesRegularExpression('/^[CP]?\d{4}$/', $no);   // C / P: otelin ekranı; harfsiz: Suite8 kılavuzu
             }
         }
         $this->assertSame('C8900 / P4706 '.__('pms.reports.r.manager'), ReportCatalog::label('manager'));

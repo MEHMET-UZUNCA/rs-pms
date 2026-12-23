@@ -6,6 +6,7 @@
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.
   Belge: docs/07. Test: `SetupCatalogTest`. (M.U)
+- Cari yaşlandırma Suite8 numarasıyla: 4610 (hesaplar alfabetik) ve yeni 4609 (hesap türüne göre gruplu, tür başına ara toplam; Cashier Manual). 4501 Trial Balance Sep VAT bağlanmadı: İsrail'e özel KDV ayrımlı rapor, bizim defter dengesiyle içerik uymuyor (docs/10 §10.6).
 - Raporlarda gruplu düzen (Suite8 gibi grup başlığı, ara toplam, genel toplam): departman kodu toplamları türe göre (gelir, ödeme, paid-out …), kasa raporu kasiyere göre, fiyat koduna göre rapor para birimine göre gruplu; ara toplam ekranda ve baskıda. Baskıda zebra satır, grup çizgisi ve kalın genel toplam. CSV düz kalıyor (docs/10 §10.3).
 - Raporlarda Fidelio rapor numarası (Suite8 gibi numara önde): ağaç, başlık, zamanlanmış görevler ve e-posta konusu "P4001 İçerideki misafirler" gösteriyor; aramaya numara yazılabiliyor; CSV adında numara var. Numaralar yalnız otelin Fidelio ekranından (17 rapor), uydurulmadı (docs/10 §10.6). Basılı raporda parametre satırı (tarih, oda tipi, kullanıcı, işaretler) ve sağ altta "Sayfa n / m" var.
 - **2.1 — blok kotasını aşan üyenin geri alınması reddedilmez, uyarır:** kota doluyken iptal / no-show üyeyi geri almak ya da erken çıkışı
