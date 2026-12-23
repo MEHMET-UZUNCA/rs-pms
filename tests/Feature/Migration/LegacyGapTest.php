@@ -37,10 +37,10 @@ class LegacyGapTest extends DomainTestCase
         $rows = [
             self::row('1', ['HOBBY' => 'Golf', 'EMAIL' => 'a@x.test; b@x.test']),
             self::row('2', ['HOBBY' => 'Dalış', 'NAME1' => str_repeat('UZUN', 30), 'BIRTHDATE' => 'bilinmiyor']),
-            self::row('3', ['NATION' => 'ZZ', 'COUNTRY' => 'ZZ']),
+            self::row('3', ['NATION' => 'ZZ', 'COUNTRY' => 'ZZ', 'BIRTHDATE' => '31.02.1980']),   // takvimde olmayan gün kaymaz, veri farkında (QA as)
         ];
         $this->import($rows);
-        $expected = ['*|seen' => 3, 'BIRTHDATE|unparseable' => 1, 'EMAIL|multi_value' => 1, 'HOBBY|unmapped' => 2, 'NAME1|truncated' => 1, 'countries|unknown_code' => 1];
+        $expected = ['*|seen' => 3, 'BIRTHDATE|unparseable' => 2, 'EMAIL|multi_value' => 1, 'HOBBY|unmapped' => 2, 'NAME1|truncated' => 1, 'countries|unknown_code' => 1];
         $this->assertSame($expected, $this->gaps());   // açıklama kolonu (NATION_LONGDESC) sayılmaz
         $hobby = DB::table('pms_legacy_field_gaps')->where('column_name', 'HOBBY')->first();
         $this->assertSame([5, ['Golf', 'Dalış']], [(int) $hobby->max_length, json_decode($hobby->examples, true)]);

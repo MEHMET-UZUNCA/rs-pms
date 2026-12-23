@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Fidelio aktarımında takvimde olmayan tarih (ör. `31.02.2025`) artık sonraki aya kaymıyor (QA as). Alan boş kalıyor; ham değer veri farkına "Okunamadı" olarak, folyo arşivinde de satırın ek alanına yazılıyor. Bilinen tarih biçimleri değişmedi.
 - Müsaitliğin yeniden hesabı Fidelio'nun geçmiş gün oda / OOO / OOS sayısını yalnız RS PMS'in ilk kendi gününden önce korur; o gün ve sonrası, `legacy_system` işareti kalmış olsa da bugünkü oda tablosundan hesaplanır (inceleme önerisi, Dev2).
 - **Belge düzeltmesi: olmayan `pms:rebuild-inventory` komutu.** Belgede ve kod yorumunda böyle bir komut geçiyordu. Yerine Müsaitlik ekranındaki *Yeniden hesapla* (Alt+R) yazıldı; Fidelio'nun yazdığı geçmiş günlerin korunduğu da eklendi (docs/03).
 - **Tamamlamanın *Baştan* onay metni gerçeğe uyduruldu.** Metin "yalnız profiller yeniden gezilir" diyordu. Gerçekte bütün aşamalar yeniden çalışır: profiller, rezervasyonlar, geçmiş konaklamalar ve envanter. Hiçbir kayıt silinmez. Profilde yalnız boş alan dolar ve elle girilen değer ezilmez. Gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü Fidelio'nun son hâline güncellenir; RS PMS'in kendi envanter günü korunur (TR / EN, docs/06 §6.10).

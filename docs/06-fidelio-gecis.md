@@ -102,6 +102,10 @@ Uzunluk: alanından uzun değer kaydı düşürmez; kolonun uzunluğuna kesilir 
 dahil, sessiz kısaltma yok). Üyelik kartında kod (3), ad (100), numara (100), IATA (20) ve vergi no (30) kesilirse partinin ayrıntısında
 "kart alanı kesildi" sayılır (kart numarası rapora yazılmaz).
 
+Tarih: Fidelio'nun bilinen biçimleri (`2024-05-02 21:14:05`, `02.05.2024`, `02/05/2024`, `02-MAY-24 21.14.05`) okunur. Okunamayan ya da
+takvimde olmayan tarih (`31.02.2025`) sonraki güne kaydırılmaz: alan boş kalır, ham değer veri farkına "okunamadı" olarak düşer (folyo
+arşivinde satırın `extra` kolonunda durur).
+
 Uyruk / ülke: KKTC Fidelio'da `KK`; RS PMS'te ayrı ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; Kıbrıs `CY` değildir). Dil: tek harfli
 kodlar (T, E, R, G, F, I → tr, en, ru, de, fr, it), üç harfli kodlar ve geçerli iki harfli kodlar; `eslesme.json` `languages` önce bakılır.
 Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak raporlanır; kod eklenip kayıt yeniden okununca (personel o alanı
@@ -846,7 +850,7 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
 - **Tipli kolon, JSON değil.** Her view kolonu kendi tipinde bir tablo kolonudur; adı Fidelio kolonunun küçük harflisidir (`POSTING_SUMUPAMOUNT`
   → `posting_sumupamount`). Tipler: kimlik `bigint`, sayı `int`, tutar `decimal(18,4)`, miktar `decimal(14,3)`, kur `decimal(18,8)`, tarih,
   tarih-saat, metin (kolona göre 10–1000 karakter). Bütün `*_ID` değerleri **Fidelio** kimliğidir; RS PMS tablolarına yabancı anahtar yoktur.
-- **Hiçbir değer kaybolmaz:** tipe uymayan (sayı olmayan kimlik, okunamayan tarih, ölçeği aşan ondalık) ya da kolon boyunu aşan değer, ve view'a
+- **Hiçbir değer kaybolmaz:** tipe uymayan (sayı olmayan kimlik, okunamayan ya da takvimde olmayan tarih, ölçeği aşan ondalık) ya da kolon boyunu aşan değer, ve view'a
   sonradan eklenmiş kolon, satırın `extra` kolonunda ham (maskeli) değeriyle durur; yeni kolon panelde not olarak görünür.
 - **Kart numarası maskeli:** bütün metin kolonlarında 13–19 haneli, Luhn'a uyan değer `••••1111` biçimine çevrilir (§6.8 ile aynı kural).
 - **Gelir satırı anahtarı:** `sahip | DETAIL_ID | DDATE | özet`. Sahip `RESERVATION_ID`; rezervasyonsuz hesapta `F` + `FA_ID`; ikisi de

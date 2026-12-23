@@ -170,6 +170,11 @@ class FidelioImportTest extends DomainTestCase
         $this->assertSame('2026-12-01', FidelioImporter::date('01-DEC-26'));
         $this->assertSame('2026-12-01', FidelioImporter::date('01.12.2026'));
         $this->assertSame('2026-12-01 14:05:00', FidelioImporter::dateTime('2026-12-01 14:05:00.000'));
+        $this->assertSame(['2024-05-02', '2024-05-02', '2024-05-02', '2024-05-02 21:14:05'], [FidelioImporter::date('02-MAY-2024'), FidelioImporter::date('02/05/2024'),
+            FidelioImporter::date('2024-05-02T00:00:00'), FidelioImporter::dateTime('02-MAY-24 21.14.05.000000')]);
+        // Takvimde olmayan gün sonraki aya kaymaz (QA as): okunamaz, veri farkına düşer
+        $this->assertSame([null, null, null, null], [FidelioImporter::date('31.02.2025'), FidelioImporter::date('2025-02-30'), FidelioImporter::date('30/02/2025'),
+            FidelioImporter::dateTime('31.04.2025 10:00')]);
         $this->assertSame(1234.56, FidelioImporter::number('1.234,56'));
         $this->assertSame(1234.56, FidelioImporter::number('1,234.56'));
         $this->assertSame(-12.5, FidelioImporter::number('-12,5'));

@@ -175,7 +175,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
             $postings[] = self::posting(80000 + $i * 3, 7001 + $i % 3);
         }
         $postings[] = self::posting(15, 7001, ['POSTING_COMMENT' => 'Kart 4111 1111 1111 1111 ile ödendi', 'CDT' => '5', 'POSTING_SUMUPAMOUNT' => '-2501.125']);
-        $postings[] = self::posting(16, 7001, ['CASHIER_NUMBER' => 'X9', 'POSTING_DATE' => 'bilinmiyor', 'YENIKOLON' => 'yeni değer']);
+        $postings[] = self::posting(16, 7001, ['CASHIER_NUMBER' => 'X9', 'POSTING_DATE' => '31.02.2025', 'POSTING_PCDATE' => '2025-02-30 10:00:00', 'YENIKOLON' => 'yeni değer']);
         foreach (range(1, 8) as $i) {   // rezervasyonsuz hesap (FA) hareketi
             $postings[] = self::posting(200 + $i, 0, ['POSTING_RES_ID' => null, 'POSTING_FA_ID' => '501', 'POSTING_FA_LONGDESC' => 'Lobi kasası',
                 'POSTING_FA_ACTVALIDFROM' => '2024-01-01 00:00:00']);
@@ -211,8 +211,10 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->assertEquals(30.31515152, (float) $p->posting_exchrate);
         $this->assertNull($p->extra);
         $odd = DB::table(LegacyFolio::POSTINGS)->where('posting_id', 16)->first();
-        $this->assertSame([null, null], [$odd->cashier_number, $odd->posting_date]);
-        $this->assertSame(['CASHIER_NUMBER' => 'X9', 'POSTING_DATE' => 'bilinmiyor', 'YENIKOLON' => 'yeni değer'], json_decode((string) $odd->extra, true), 'hiçbir değer kaybolmaz');
+        // Takvimde olmayan gün sonraki aya kaymaz (QA as): boş kalır, ham değer ek alanda
+        $this->assertSame([null, null, null], [$odd->cashier_number, $odd->posting_date, $odd->posting_pcdate]);
+        $this->assertSame(['CASHIER_NUMBER' => 'X9', 'POSTING_DATE' => '31.02.2025', 'POSTING_PCDATE' => '2025-02-30 10:00:00', 'YENIKOLON' => 'yeni değer'],
+            json_decode((string) $odd->extra, true), 'hiçbir değer kaybolmaz');
         $this->assertNotEmpty(array_filter($s['notes'], fn ($n) => str_contains((string) $n, 'YENIKOLON')));
         $this->assertSame(8, DB::table(LegacyFolio::POSTINGS)->where('posting_fa_id', 501)->whereNull('posting_res_id')->count());
 

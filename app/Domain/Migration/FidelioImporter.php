@@ -2694,6 +2694,11 @@ class FidelioImporter
                 return CarbonImmutable::instance($dt);
             }
         }
+        // Takvimde olmayan gün (31.02.2025) strtotime'da sessizce sonraki aya kayar: okunamaz sayılır (boş kalır, ham değer veri farkında)
+        $parsed = date_parse($value);
+        if ($parsed['error_count'] > 0 || $parsed['warning_count'] > 0) {
+            return null;
+        }
         $ts = strtotime($value);
 
         return $ts !== false ? CarbonImmutable::createFromTimestamp($ts, date_default_timezone_get()) : null;
