@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Müsaitliğin yeniden hesabı Fidelio'nun geçmiş gün oda / OOO / OOS sayısını yalnız RS PMS'in ilk kendi gününden önce korur; o gün ve sonrası, `legacy_system` işareti kalmış olsa da bugünkü oda tablosundan hesaplanır (inceleme önerisi, Dev2).
 - **Belge düzeltmesi: olmayan `pms:rebuild-inventory` komutu.** Belgede ve kod yorumunda böyle bir komut geçiyordu. Yerine Müsaitlik ekranındaki *Yeniden hesapla* (Alt+R) yazıldı; Fidelio'nun yazdığı geçmiş günlerin korunduğu da eklendi (docs/03).
 - **Tamamlamanın *Baştan* onay metni gerçeğe uyduruldu.** Metin "yalnız profiller yeniden gezilir" diyordu. Gerçekte bütün aşamalar yeniden çalışır: profiller, rezervasyonlar, geçmiş konaklamalar ve envanter. Hiçbir kayıt silinmez. Profilde yalnız boş alan dolar ve elle girilen değer ezilmez. Gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü Fidelio'nun son hâline güncellenir; RS PMS'in kendi envanter günü korunur (TR / EN, docs/06 §6.10).
 - **Fidelio tamamlama: rezervasyon aşaması rezervasyon aktarımını bekler.** Aktarım bitmeden aşama bitmez ve geçmiş konaklamalar aşamasına geçilmez; önceden geçilseydi henüz gelmemiş rezervasyon geçmiş konaklama sayılırdı. Beklerken gelen rezervasyonlar işlenir. Kartta "Rezervasyonlar bekleniyor" yazar. Aktarım bitince (ya da bittikten sonraki *Yenileri al* turunda) aşama kendiliğinden sürer. Beklerken yeni rezervasyon yoksa zamanlayıcı istek açmaz. Yönerge (docs/28 §28.8 adım 3 ve 5) geçmiş konaklamalar aşamasıyla birlikte güncellendi.

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rates\Services;
 
+use App\Domain\Migration\Sync\FidelioCompletion;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -94,10 +95,11 @@ class AvailabilityService
             });
 
         // Fidelio tamamlamasının yazdığı geçmiş gün (legacy_system dolu): oda / OOO / OOS sayısı Fidelio'nunki kalır, bugünkü oda tablosuyla
-        // ezilmez (o günlerin istatistiği bundan hesaplanır); yalnız satış / blok kolonları yeniden yazılır (inceleme Dev4).
+        // ezilmez (o günlerin istatistiği bundan hesaplanır); yalnız satış / blok kolonları yeniden yazılır (inceleme Dev4). Yalnız RS PMS'in ilk
+        // kendi gününden önce: o günden sonrası her zaman bugünkü oda tablosundan (işaret yanlışlıkla kalmış olsa da).
         $legacy = [];
         DB::table('pms_inventory_daily')->where('property_id', $propertyId)->whereIn('room_type_id', $roomTypes)->whereBetween('date', [$f, $t])
-            ->whereNotNull('legacy_system')->get(['room_type_id', 'date', 'physical_rooms', 'out_of_order', 'out_of_service'])
+            ->where('date', '<', FidelioCompletion::firstOwnDay($propertyId))->whereNotNull('legacy_system')->get(['room_type_id', 'date', 'physical_rooms', 'out_of_order', 'out_of_service'])
             ->each(function ($row) use (&$legacy, $day) {
                 $legacy[(int) $row->room_type_id][$day($row->date)] = [(int) $row->physical_rooms, (int) $row->out_of_order, (int) $row->out_of_service];
             });

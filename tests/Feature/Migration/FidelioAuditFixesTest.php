@@ -228,5 +228,12 @@ class FidelioAuditFixesTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($user)->post(route('availability.rebuild', ['from' => date('d.m.Y', strtotime($this->d(-3))), 'days' => 7]))->assertRedirect();
         $this->assertSame([$past, $past, $today, array_merge($today, ['sold_definite' => 0, 'available' => 8])], [$row(-3), $row(-2), $row(0), $row(1)]);
+
+        // 4) İşaret RS PMS'in ilk kendi gününde ya da sonrasında kalmışsa korunmaz: o gün bugünkü odalardan (geçmiş gün yine Fidelio'nunki)
+        DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->whereIn('date', [$this->d(0), $this->d(1)])
+            ->update(['physical_rooms' => 12, 'out_of_order' => 2, 'out_of_service' => 1, 'legacy_system' => 'fidelio']);
+        $this->actingAs($user)->post(route('availability.rebuild', ['from' => date('d.m.Y', strtotime($this->d(-3))), 'days' => 7]))->assertRedirect();
+        $this->assertSame([$past, $past, array_merge($today, ['legacy_system' => 'fidelio']), array_merge($today, ['sold_definite' => 0, 'available' => 8, 'legacy_system' => 'fidelio'])],
+            [$row(-3), $row(-2), $row(0), $row(1)]);
     }
 }
