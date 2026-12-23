@@ -67,8 +67,14 @@ echo "== Kod (git pull)"
 git pull --ff-only
 
 echo "== Sunucu araçları (kimlik tarama OCR, docs/23)"
+# AlmaLinux / CWP: dnf (tesseract EPEL deposunda); Ubuntu: apt
+if command -v dnf >/dev/null 2>&1; then
+    OCR_INSTALL="root olarak: dnf install -y epel-release && dnf install -y tesseract poppler-utils ImageMagick"
+else
+    OCR_INSTALL="sudo apt install tesseract-ocr poppler-utils imagemagick"
+fi
 for tool in tesseract pdftoppm convert; do
-    command -v "$tool" >/dev/null 2>&1 || echo "UYARI: $tool yok; taramalar elle eşleşir. Kurulum: sudo apt install tesseract-ocr poppler-utils imagemagick"
+    command -v "$tool" >/dev/null 2>&1 || echo "UYARI: $tool yok; taramalar elle eşleşir. Kurulum: $OCR_INSTALL"
 done
 
 echo "== PHP paketleri"

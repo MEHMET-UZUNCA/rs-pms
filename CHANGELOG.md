@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /
   boşaltılmış, anonim ya da RS PMS'te birleştirilmiş profile yazılmaz. Aktarım partileri kilidi tutarken ekranda "Sırada: aktarımın
