@@ -464,4 +464,16 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $round([]);
         $this->assertSame(170.0, $active());
     }
+
+    /** İnceleme Dev2: kodu RS PMS promosyonuna eşlenen kodsuz Fidelio satırı RS PMS'in kendi gece satırını ezmez; ayrı satır olur. */
+    public function test_fidelio_line_never_overwrites_the_rs_pms_line_of_the_same_promotion(): void
+    {
+        $ear = DB::table('pms_promotions')->insertGetId(['property_id' => $this->property, 'code' => 'EAR', 'name' => 'Erken', 'rule_type' => 'percent',
+            'value' => 10, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $night = (int) DB::table('pms_reservation_nights')->where('legacy_id', '800001')->value('id');
+        $own = DB::table('pms_reservation_night_promotions')->insertGetId(['reservation_night_id' => $night, 'promotion_id' => $ear, 'amount' => 25]);
+        app(FidelioProisvExtras::class)->promotions($this->property, [['RESDETAIL_ID' => '800001', 'PROM_SHORTDESC' => 'EAR', 'LOCAL_AMOUNT' => '90']]);
+        $rows = DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->orderBy('id')->get(['id', 'amount', 'legacy_system']);
+        $this->assertSame([[$own, 25.0, null], [$rows[1]->id ?? 0, 90.0, 'fidelio']], $rows->map(fn ($r) => [(int) $r->id, (float) $r->amount, $r->legacy_system])->all());
+    }
 }

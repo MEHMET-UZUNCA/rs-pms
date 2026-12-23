@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio gece promosyonu RS PMS'in kendi satırını ezmez (Dev2 incelemesi):** gecenin var olan satırları eşlenirken yalnız aktarımın
+  yazdığı satırlar (`legacy_system`) okunur; kodu RS PMS promosyonuna eşlenen kodsuz Fidelio satırı RS PMS satırının tutarını
+  değiştirmez, ayrı satır olarak yazılır. Belge: docs/06 §6.10. Test: `FidelioProisvExtrasTest`. (M.U)
 - **Gece sorgusu koruması (HATA-102) Fidelio tamamlama dosyalarını tanır:** `ActiveNightsGuardTest` izin listesine `FidelioProisvExtras`
   ve `FidelioCompletion` gerekçesiyle eklendi (geceyi durumundan bağımsız legacy_id ile bağlar); satırlar gelistirme/gece-yerinde ile
   aynı (birleşmede çakışmaz). (M.U)

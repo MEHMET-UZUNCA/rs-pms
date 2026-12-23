@@ -769,7 +769,8 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
   hiçbir tutar kaybolmaz. Gecenin okuması başarılıyken Fidelio'da artık olmayan (kuralı kalkmış, kodu ya da kodsuz kuralın adı / türü
   değişmiş, gecenin hiç satırı kalmamış) aktarım satırı silinmez: "Fidelio'da artık yok" (`removed_at`) işaretlenir, toplama ve PROISV
-  view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz; view tümden boş dönerse ya da okunamazsa işaretlenmez;
+  view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz (eşleşmeye de girmez: aynı promosyonun RS PMS satırı
+  ezilmez, Fidelio satırı ayrı yazılır); view tümden boş dönerse ya da okunamazsa işaretlenmez;
   gecenin bir satırı eşlenemezse o gece işaretlenmez. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
   sayfalanır.
 - Kimliği ya da günü boş satır kaybolmaz: içeriğiyle ham kayda yazılır (anahtar `bos:` + satır içeriğinin özeti; yeniden okununca aynı
