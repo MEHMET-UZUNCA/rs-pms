@@ -134,7 +134,8 @@ final class LegacyRawRecordView
     /** @param list<string> $nights @return array<string, string> gece legacy_id → counted / info / removed */
     private static function promotionStates(int $propertyId, array $nights): array
     {
-        $lines = DB::table('pms_reservation_night_promotions as np')->join('pms_reservation_nights as n', 'n.id', '=', 'np.reservation_night_id')
+        // Fidelio kaydının bütün geceleri gösterilir; iptal gecenin satırı da Fidelio'dan geldiği durumuyla (toplam değil)
+        $lines = DB::table('pms_reservation_night_promotions as np')->join('pms_reservation_nights as n', 'n.id', '=', 'np.reservation_night_id')   // nights:all
             ->where('n.property_id', $propertyId)->whereIn('n.legacy_id', $nights)->get(['n.legacy_id', 'np.legacy_system', 'np.removed_at'])
             ->groupBy(fn ($l) => (string) $l->legacy_id);
         $out = [];
