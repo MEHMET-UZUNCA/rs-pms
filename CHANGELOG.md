@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fidelio folyo arşivi ve tamamlama: yavaş view'da pencere / parti süre bütçesine sığar:** kimlik aşamalarında 450 sn'yi aşan pencere
+  (parti) sonrası o aşamanın büyüklüğü orantılı küçülür (100 kimlikten aşağı değil: yavaş view'da sorgu süresi kimlik sayısından
+  bağımsız), hızlı biten sonrası ikiye katlanarak ekrandaki değere döner; yarıda kalan (öldürülen) pencere / partiden sonra yarıya iner.
+  Üst sınır durumda aşama başına (`cap`); kayıtlı parti, konum ve sayaçlar değişmez, göç yok. Gelir penceresi 1000 kimlikte 11 sorgu
+  (~9,7 dk) sürüyordu. docs/28'e yavaş view için önerilen ayar tablosu ve süre tahmini (rezervasyon, tamamlama, folyo arşivi); docs/06.
+  Test: `FidelioFolioArchiveTest`, `FidelioCompletionTest` (sahte saatle). (M.U)
 - **Fidelio aktarımı: yavaş konaklama özeti view'ında rezervasyon partisi süre bütçesinde bölünür:** `PRO_ISV_RESERVATIONREVENUE` otelde
   sorgu başına ~53 sn. Rezervasyon partisi geç konaklamaların özetini 100'er kimlikle, imleç sırasıyla partinin başında okur; 450 sn'lik
   bütçe (kesin sınırın yarısı) sıradaki sorguya yetmeyecekse durur, parti okunan yerde bölünür (kalan rezervasyonlar sonraki partide,

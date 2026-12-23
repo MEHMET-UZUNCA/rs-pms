@@ -87,6 +87,41 @@ class FidelioCompletion
             'started_at' => null, 'finished_at' => null, 'round' => 0, 'in_flight' => null] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
     }
 
+    /**
+     * Aşamanın parti büyüklüğü: ekrandaki parti, süre bütçesine sığmadıysa öğrenilen üst sınır (cap; kayıtlı parti değişmez).
+     *
+     * @param  array<string, mixed>  $s
+     */
+    private static function limit(array $s): int
+    {
+        $cap = $s['cap'][(string) $s['phase']] ?? null;
+
+        return max(self::MIN_BATCH, min((int) $s['batch'], $cap !== null ? (int) $cap : PHP_INT_MAX));
+    }
+
+    /**
+     * Partinin süresine göre aşamanın üst sınırı (yavaş view): bütçeyi (FidelioSyncService::READ_BUDGET_SECONDS) aşan partiden sonra
+     * orantılı küçülür, bütçenin yarısında biten partiden sonra ikiye katlanarak ekrandaki partiye döner (folyo arşiviyle aynı kural).
+     *
+     * @param  array<string, mixed>  $s
+     * @return array<string, mixed>
+     */
+    private static function fit(array $s, string $phase, int $limit, float $ms): array
+    {
+        $budget = FidelioSyncService::READ_BUDGET_SECONDS * 1000;
+        $cap = $s['cap'][$phase] ?? null;
+        if ($ms > $budget) {
+            // 100 kimlikten (bir sorgu) aşağı inmez: yavaş view'da sorgu süresi kimlik sayısından bağımsız, küçülmek süre kazandırmaz
+            $floor = max(self::MIN_BATCH, min((int) $s['batch'], OdbcFidelioSource::IDS_PER_QUERY));
+            $s['cap'][$phase] = max($floor, min($limit - 1, (int) floor($limit * $budget / $ms)));
+            Log::notice('Fidelio tamamlama: '.$phase.' partisi '.round($ms / 1000).' sn; parti '.$limit.' → '.$s['cap'][$phase]);
+        } elseif ($cap !== null && $ms * 2 < $budget) {
+            $s['cap'][$phase] = (int) $cap * 2 >= (int) $s['batch'] ? null : (int) $cap * 2;
+        }
+
+        return $s;
+    }
+
     /** Ekrandaki ilerleme: aktarılmış profil / rezervasyon sayısı ve kalan */
     public function progress(int $propertyId): array
     {
@@ -182,12 +217,14 @@ class FidelioCompletion
             if ($s['in_flight'] !== null) {
                 $s = ['failures' => (int) $s['failures'] + 1, 'in_flight' => null, 'last_rows' => 0,
                     'last_error' => __('pms.fidelio_completion.interrupted', ['at' => $s['in_flight']])] + $s;
+                $s['cap'][(string) $s['phase']] = max(self::MIN_BATCH, intdiv(self::limit($s), 2));   // çoğu kez kesin süre sınırı: yarıya
                 Log::warning('Fidelio tamamlama partisi ('.$s['phase'].') yarıda kesilmiş ('.$s['failures'].'/'.self::MAX_FAILURES.').');
                 if ($s['failures'] >= self::MAX_FAILURES) {
                     return $this->finish($propertyId, ['status' => 'paused'] + $s, $userId);
                 }
             }
             $s = $this->finish($propertyId, ['in_flight' => now()->toDateTimeString()] + $s, $userId);
+            [$phase, $limit, $began] = [(string) $s['phase'], self::limit($s), FidelioSyncService::clockMs()];
             try {
                 $s = match ($s['phase']) {
                     'reservations' => $this->reservationBatch($propertyId, $s, $userId),
@@ -195,7 +232,7 @@ class FidelioCompletion
                     'inventory' => $this->inventoryBatch($propertyId, $s),
                     default => $this->profileBatch($propertyId, $s, $userId),
                 };
-                $s = ['failures' => 0, 'last_error' => null] + $s;
+                $s = self::fit(['failures' => 0, 'last_error' => null] + $s, $phase, $limit, FidelioSyncService::clockMs() - $began);
             } catch (Throwable $e) {
                 $failures = (int) $s['failures'] + 1;
                 $s = ['failures' => $failures, 'last_error' => Str::limit(SafeError::of($e), 490, ''), 'last_rows' => 0,
@@ -256,7 +293,7 @@ class FidelioCompletion
     private function profileBatch(int $propertyId, array $s, ?int $userId): array
     {
         $profiles = DB::table('pms_profiles')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
-            ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_id'])->orderBy('id')->limit((int) $s['batch'])->pluck('legacy_id', 'id');
+            ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_id'])->orderBy('id')->limit(self::limit($s))->pluck('legacy_id', 'id');
         if ($profiles->isEmpty()) {
             return $this->next($s);
         }
@@ -280,7 +317,7 @@ class FidelioCompletion
     private function reservationBatch(int $propertyId, array $s, ?int $userId): array
     {
         $reservations = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
-            ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_reservation_id'])->orderBy('id')->limit((int) $s['batch'])->pluck('legacy_id', 'id');
+            ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_reservation_id'])->orderBy('id')->limit(self::limit($s))->pluck('legacy_id', 'id');
         if ($reservations->isEmpty()) {
             // Rezervasyon aktarımı bitmediyse aşama bitmez: bekler, aktarım bitince (ya da yeni rezervasyon gelince) kendiliğinden sürer
             return $this->reservationsFinished($propertyId) ? $this->next(['waiting' => false] + $s) : ['waiting' => true, 'last_rows' => 0] + $s;
@@ -354,7 +391,7 @@ class FidelioCompletion
             ->where('entity', 'reservations')->where('id', '>', (int) $s['last_history_id'])
             ->whereNotExists(fn ($q) => $q->from('pms_reservations as r')->where('r.property_id', $propertyId)->where('r.legacy_system', FidelioImporter::SYSTEM)
                 ->whereColumn('r.legacy_id', LegacyRawRecords::TABLE.'.legacy_id'))
-            ->orderBy('id')->limit((int) $s['batch'])->get(['id', 'legacy_id', 'data']);
+            ->orderBy('id')->limit(self::limit($s))->get(['id', 'legacy_id', 'data']);
         if ($records->isEmpty()) {
             return $this->next($s);
         }

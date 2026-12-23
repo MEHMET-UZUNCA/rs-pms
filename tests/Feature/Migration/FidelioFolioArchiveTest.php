@@ -691,4 +691,50 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $profiles(['status' => 'paused', 'failures_in_row' => 3, 'last_error' => 'x']);
         $this->assertSame(__('pms.fidelio_sync.resume'), $button('data-sync-cursor="profiles".*?data-sync-resume'));
     }
+
+    /**
+     * Yavaş gelir view'ı (otel: sorgu başına ~53 sn, kimlik sayısından bağımsız), gerçek beklemeden saatle: pencere = sayfa sorgusu + 100
+     * kimlikte bir satır sorgusu. Bütçeyi (450 sn) aşan pencereden sonra aşamanın penceresi orantılı küçülür, kesin sınıra (900 sn) varılmaz;
+     * ekrandaki parti değişmez, satır kaybolmaz. Yarıda kalan (öldürülen) pencereden sonra pencere yarıya iner.
+     */
+    public function test_slow_revenue_view_shrinks_the_window_inside_the_budget_and_keeps_the_saved_batch(): void
+    {
+        $now = 0.0;
+        FidelioSyncService::$clock = function () use (&$now) {
+            return $now;
+        };
+        $windows = [];
+        $this->source->onIds = function (string $entity) use (&$now, &$windows) {
+            if ($entity === 'revenue') {
+                $n = (int) end($this->source->byIds)[1];
+                $windows[] = $n;
+                $now += (1 + (int) ceil($n / 100)) * 53_000;   // sayfa sorgusu + satır sorguları
+            }
+        };
+        try {
+            $this->source->revenue = array_map(fn ($i) => self::revenue($i, '2024-05-02'), range(1, 2500));
+            $this->archive()->control($this->property, 'start', null, 1000);
+            $s = $this->runUntilDone();
+            $this->assertSame(['done', 0], [$s['status'], $s['failures']], (string) $s['last_error']);
+            $this->assertSame(2500, DB::table(LegacyFolio::REVENUE)->count(), 'satır kaybolmaz');
+            $this->assertSame(1000, (int) $s['batch'], 'ekrandaki parti değişmez');
+            $this->assertSame(1000, $windows[0]);
+            foreach (array_slice($windows, 1) as $n) {
+                $this->assertLessThanOrEqual(900, (1 + (int) ceil($n / 100)) * 53, 'kesin sınıra varılmaz: '.$n);
+            }
+            $this->assertLessThan(1000, max(array_slice($windows, 1)));
+
+            // Yarıda kalan pencere (kesin sınır): sonraki pencere yarıya
+            DB::table('pms_settings')->where('key', FidelioFolioArchive::KEY)->update(['value' => json_encode(['status' => 'running', 'phase' => 'revenue',
+                'pending_since' => now()->toDateTimeString(), 'cap' => []] + array_diff_key($s, array_flip(['status', 'phase', 'pending_since', 'cap'])))]);
+            $s = $this->archive()->state($this->property);
+            $s['upper']['revenue'] = 2501;
+            DB::table('pms_settings')->where('key', FidelioFolioArchive::KEY)->update(['value' => json_encode($s)]);
+            $windows = [];
+            $this->archive()->runBatch($this->property);
+            $this->assertSame([500], $windows);
+        } finally {
+            FidelioSyncService::$clock = null;
+        }
+    }
 }

@@ -327,4 +327,48 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame('profiles', $sync->blockedBy($this->property, 'reservations'), 'tamamlamanın ilerlemesi rezervasyonu açmaz');
         $this->assertSame('active', DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->value('status'));
     }
+
+    /**
+     * Yavaş view (gerçek beklemeden, saatle; kaynak 100 kimlikte bir sorgu, sorgu başına 60 sn): bütçeyi (450 sn) aşan partiden sonra
+     * aşamanın partisi orantılı küçülür (100 kimlikten aşağı değil), kayıtlı parti değişmez, profil atlanmaz. Yarıda kalan partiden sonra yarıya.
+     */
+    public function test_slow_views_shrink_the_completion_batch_inside_the_budget_and_keep_the_saved_batch(): void
+    {
+        $this->source = new FakeFidelioSource(array_map(fn ($i) => self::profile((string) (5000 + $i), 'AD'.$i, 'SOYAD'), range(1, 450)));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 500, 'start_batch' => 500, 'max_batch' => 500, 'adaptive' => false]);
+        $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(450, DB::table('pms_profiles')->where('property_id', $this->property)->where('legacy_system', 'fidelio')->count());
+
+        $now = 0.0;
+        FidelioSyncService::$clock = function () use (&$now) {
+            return $now;
+        };
+        $this->source->onIds = function () use (&$now) {
+            $now += (int) ceil(end($this->source->byIds)[1] / 100) * 60_000;
+        };
+        try {
+            $completion = app(FidelioCompletion::class);
+            $completion->control($this->property, 'start', null, 300);
+            $s = $completion->runBatch($this->property);   // 300 profil: 3 view × 3 sorgu × 60 sn = 540 sn
+            $this->assertSame([300, 0, 300, 250], [$s['last_rows'], $s['failures'], $s['batch'], $s['cap']['profiles']], (string) $s['last_error']);
+            $s = $completion->runBatch($this->property);   // kalan 150 (250'lik sınırla)
+            $this->assertSame([150, 450, 'profiles', 300], [$s['last_rows'], $s['processed'], $s['phase'], $s['batch']]);
+
+            // Yarıda kalan parti (kesin sınır): sonraki parti yarıya
+            $state = $completion->state($this->property);
+            DB::table('pms_settings')->where('key', FidelioCompletion::KEY)->update(['value' => json_encode(['in_flight' => now()->toDateTimeString(),
+                'phase' => 'profiles', 'last_id' => 0, 'cap' => []] + $state)]);
+            $this->source->byIds = [];
+            $s = $completion->runBatch($this->property);
+            $this->assertSame(150, $s['cap']['profiles']);
+            $this->assertSame(150, $s['last_rows']);
+            $this->assertSame([150, 150, 150], array_column($this->source->byIds, 1));
+        } finally {
+            FidelioSyncService::$clock = null;
+        }
+    }
 }
