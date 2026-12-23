@@ -138,7 +138,8 @@ class NightAuditService
     private static function unpostedNights(int $propertyId, string $bd, bool $legacy = false): \Closure
     {
         $first = FidelioCompletion::firstOwnDay($propertyId);
-        $fidelio = fn ($e) => $e->from('pms_reservations as lr')->whereColumn('lr.id', 'pms_reservation_nights.reservation_id')->where('lr.legacy_system', 'fidelio');
+        $fidelio = fn ($e) => $e->from('pms_reservations as lr')->whereColumn('lr.id', 'pms_reservation_nights.reservation_id')   // nights:all — yalnız bağ; gece durumu aşağıda (expected)
+            ->where('lr.legacy_system', 'fidelio');
 
         return fn ($q) => $q->where('pms_reservation_nights.status', 'expected')->where('pms_reservation_nights.stay_date', '<', $bd)
             ->where('pms_reservation_nights.is_complimentary', false)->where('pms_reservation_nights.is_house_use', false)   // ücreti yok
