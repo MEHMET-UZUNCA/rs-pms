@@ -171,7 +171,9 @@ class NightAuditService
      */
     public static function blockedReason(Property $property): ?string
     {
-        return MigrationSettings::for($property->id)->nightAuditAllowed() ? null : __('pms.migration.err_audit_off');
+        $settings = MigrationSettings::for($property->id);
+
+        return $settings->nightAuditAllowed() ? null : __('pms.migration.err_audit_off', ['mode' => __('pms.migration.modes.'.$settings->mode())]);   // kipin adı (ax)
     }
 
     public static function today(Property $property): string

@@ -50,15 +50,23 @@ class ParallelBusinessDayTest extends DomainTestCase
             app(NightAuditService::class)->run($this->property);
             $this->fail('paralel dönemde kapanış çalışmamalı');
         } catch (NightAuditException $e) {
-            $this->assertSame(__('pms.migration.err_audit_off'), $e->getMessage());
+            $this->assertSame(__('pms.migration.err_audit_off', ['mode' => __('pms.migration.modes.parallel')]), $e->getMessage());
         }
         $this->assertSame(0, DB::table('pms_night_audit_runs')->count());
         $this->assertStringContainsString('pms:set-business-date', __('pms.migration.err_audit_off'));
 
         // Ekran: kapat düğmesi yerine neden
         $this->withoutVite();
-        $this->actingAs($this->admin())->get(route('night-audit.index'))->assertOk()
-            ->assertSee('data-audit-blocked', false)->assertSee(__('pms.migration.err_audit_off'));
+        $admin = $this->admin();
+        $this->actingAs($admin)->get(route('night-audit.index'))->assertOk()
+            ->assertSee('data-audit-blocked', false)->assertSee('Parallel period: the legacy PMS');
+
+        // Veri aktarımı kipinde not kipin adını söyler, "Paralel dönem" demez
+        $this->mode('sync');
+        $this->actingAs($admin)->get(route('night-audit.index'))->assertOk()->assertSee('Data transfer: the legacy PMS')->assertDontSee('Parallel period');
+        app()->setLocale('tr');
+        $this->assertStringStartsWith('Veri aktarımı: eski PMS', (string) NightAuditService::blockedReason(Property::query()->findOrFail($this->property)));
+        $this->assertStringNotContainsString('Paralel dönem', (string) NightAuditService::blockedReason(Property::query()->findOrFail($this->property)));
 
         // Anahtar açıkça açılırsa paralelde de çalışır; geçiş tamamlanınca anahtar yok sayılır
         $this->mode('parallel', ['night_audit' => ['enabled' => true]]);

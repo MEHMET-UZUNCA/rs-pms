@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Gece kapanışı notu kipin adını söyler (QA ax):** Geçiş Merkezi Veri aktarımı kipindeyken gece kapanışı ekranındaki "kapanış kapalı" notu
+  "Paralel dönem" diyordu; artık o anki kipin adıyla başlar (Veri aktarımı / Paralel dönem). EN + TR. Test: `ParallelBusinessDayTest`. (M.U)
 - **HATA-154 — tarihi elle değişmiş Fidelio rezervasyonunda başlık ile geceler ayrışmaz:** RS PMS'te tarihi elle değişmiş rezervasyonda
   Fidelio'nun oda tipi / fiyat değişikliği yalnız başlığa yazılıyordu (geceler eski oda tipi, kod ve fiyatla kalıyordu). Artık elle
   değişmeyen alanlar korunan tarihlerin gecelerine de yazılır: oda tipi; kişi sayısı (elle değişmediyse); fiyat (elle değişmediyse) Fidelio'da
