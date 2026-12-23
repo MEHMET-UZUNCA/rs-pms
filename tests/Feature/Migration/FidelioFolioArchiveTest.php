@@ -385,7 +385,9 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->actingAs($viewer)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertOk()->assertSee('data-legacy-posting="11"', false)
             ->assertSee('href="'.route('profiles.index').'"', false);
         $this->actingAs($user)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertSee('href="'.route('profiles.edit', $profile).'"', false);
+        // Yetki rota başına: rezervasyonu görmek profil yolunu açmaz
         DB::table('pms_role_permissions')->where('role_id', $role)->where('permission_id', DB::table('pms_permissions')->where('code', 'profiles.view')->value('id'))->delete();
+        DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'reservations.view')->value('id')]);
         $this->actingAs($viewer)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertForbidden();
     }
 
