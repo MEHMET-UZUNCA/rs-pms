@@ -3,8 +3,8 @@
 ## Geliştirme
 
 - **Fidelio folyo arşivi ve tamamlama: yavaş view'da pencere / parti süre bütçesine sığar:** kimlik aşamalarında 450 sn'yi aşan pencere
-  (parti) sonrası o aşamanın büyüklüğü orantılı küçülür (100 kimlikten aşağı değil: yavaş view'da sorgu süresi kimlik sayısından
-  bağımsız), hızlı biten sonrası ikiye katlanarak ekrandaki değere döner; yarıda kalan (öldürülen) pencere / partiden sonra yarıya iner.
+  (parti) sonrası o aşamanın büyüklüğü orantılı küçülür (100 kimlikten aşağı değil: yavaş view'da sorgu süresi 62–100 kimlikte
+  aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti), hızlı biten sonrası ikiye katlanarak ekrandaki değere döner; yarıda kalan (öldürülen) pencere / partiden sonra yarıya iner.
   Üst sınır durumda aşama başına (`cap`); kayıtlı parti, konum ve sayaçlar değişmez, göç yok. Gelir penceresi 1000 kimlikte 11 sorgu
   (~9,7 dk) sürüyordu. docs/28'e yavaş view için önerilen ayar tablosu ve süre tahmini (rezervasyon, tamamlama, folyo arşivi); docs/06.
   Test: `FidelioFolioArchiveTest`, `FidelioCompletionTest` (sahte saatle). (M.U)

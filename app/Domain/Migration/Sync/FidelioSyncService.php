@@ -583,7 +583,7 @@ class FidelioSyncService
 
     /**
      * Yavaş view okuma bütçesi (sn): partinin başından bu süre dolduktan sonra yeni bir konaklama özeti sorgusu (PRO_ISV_RESERVATIONREVENUE,
-     * otelde sorgu başına ~53 sn) başlatılmaz; parti okunan yerde güvenle bölünür (kalan rezervasyonlar sonraki partide, imleç onların
+     * otelde sorgu başına ~53 sn, 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti) başlatılmaz; parti okunan yerde güvenle bölünür (kalan rezervasyonlar sonraki partide, imleç onların
      * önünde kalır). Kesin sınırın yarısı: yazmaya ve öteki okumalara pay kalır, parti kesin sınırda öldürülüp yeniden denenmez.
      */
     public const READ_BUDGET_SECONDS = 450;
@@ -1413,9 +1413,9 @@ class FidelioSyncService
      * (işlem dışında), sonra kısa yazma işlemleri (inceleme Y1).
      *
      * @param  list<array<string, mixed>>  $rows
+     * @param  ?list<array<string, mixed>>  $lateStays  önceden (bütçeyle) okunmuş konaklama özeti; null: burada okunur
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} sonuç ve ayrıntı
      */
-    /** @param  ?list<array<string, mixed>>  $lateStays  önceden (bütçeyle) okunmuş konaklama özeti; null: burada okunur */
     public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = [], ?array $lateStays = null): array
     {
         $plan = $this->reading(fn () => $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep, $lateStays));

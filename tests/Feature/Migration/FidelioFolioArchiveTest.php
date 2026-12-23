@@ -693,7 +693,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
     }
 
     /**
-     * Yavaş gelir view'ı (otel: sorgu başına ~53 sn, kimlik sayısından bağımsız), gerçek beklemeden saatle: pencere = sayfa sorgusu + 100
+     * Yavaş gelir view'ı (otel: sorgu başına ~53 sn, 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti), gerçek beklemeden saatle: pencere = sayfa sorgusu + 100
      * kimlikte bir satır sorgusu. Bütçeyi (450 sn) aşan pencereden sonra aşamanın penceresi orantılı küçülür, kesin sınıra (900 sn) varılmaz;
      * ekrandaki parti değişmez, satır kaybolmaz. Yarıda kalan (öldürülen) pencereden sonra pencere yarıya iner.
      */

@@ -437,8 +437,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller. Konaklama
     sonradan RS PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan
     rezervasyonun geç satırı sayılmaz (RS PMS'te bir kez sayılır).
-  - **Yavaş özet view'ı (okuma bütçesi):** `PRO_ISV_RESERVATIONREVENUE` otelde sorgu başına ~53 sn sürer (100 kimlik de 62 kimlik de
-    aynı). Rezervasyon partisi geç konaklamaları 100'er kimlikle, imleç sırasıyla (kimlik aşamasında büyükten küçüğe, tarih aşamasında
+  - **Yavaş özet view'ı (okuma bütçesi):** `PRO_ISV_RESERVATIONREVENUE` otelde sorgu başına ~53 sn sürer (62–100 kimlikte
+    aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti). Rezervasyon partisi geç konaklamaları 100'er kimlikle, imleç sırasıyla (kimlik aşamasında büyükten küçüğe, tarih aşamasında
     geliş + kimlik yeniden eskiye) partinin başında okur: bir partide en çok ⌈geç konaklama / 100⌉ sorgu. Partinin başından 450 sn
     (kesin sınırın yarısı) dolmuşsa ya da sıradaki sorgu (en yavaş sorgu kadar sürerse) bunu aşacaksa yeni sorgu başlatılmaz; parti okunan
     yerde bölünür: özeti okunmamış ilk konaklamanın rezervasyonu ve imleçte ondan sonrakiler bu partide yazılmaz, imleç yalnız yazılanların
@@ -859,8 +859,8 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
   işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
   View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - **Yavaş view (süre bütçesi):** yarıda kalan partiden sonra o aşamanın partisi yarıya iner; 450 sn'yi (aktarımın okuma bütçesi, kesin
-  sınırın yarısı) aşan partiden sonra orantılı küçülür (100 kimlikten, yani bir sorgudan aşağı değil: yavaş view'da sorgu süresi kimlik
-  sayısından bağımsızdır, küçülmek süre kazandırmaz); bütçenin yarısında biten partiden sonra ikiye katlanarak ekrandaki partiye döner.
+  sınırın yarısı) aşan partiden sonra orantılı küçülür (100 kimlikten, yani bir sorgudan aşağı değil: yavaş view'da sorgu süresi 62–100
+  kimlikte aynı, 1000'de ölçülmedi, 70 sn'de bitmemişti; 100'ün altına küçülmek süre kazandırmaz); bütçenin yarısında biten partiden sonra ikiye katlanarak ekrandaki partiye döner.
   Üst sınır aşama başına durum satırında (`cap`) durur; ekrandaki / kayıtlı parti büyüklüğü, konum ve sayaçlar değişmez. Tamamlama
   `PRO_ISV_RESERVATIONREVENUE`'yu okumaz; otel ölçümünde kimlik bildirimi 0,5 sn, kartlar 29 ms (100 kimlik): 1000'lik parti sınırın çok altında.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* hiçbir kaydı

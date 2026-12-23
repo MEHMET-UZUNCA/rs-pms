@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
- * Yavaş Fidelio view'ı (otel ölçümü: PRO_ISV_RESERVATIONREVENUE sorgu başına ~53 sn, kimlik sayısından bağımsız): gerçekten beklemeden,
+ * Yavaş Fidelio view'ı (otel ölçümü: PRO_ISV_RESERVATIONREVENUE sorgu başına ~53 sn, 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti): gerçekten beklemeden,
  * saatle. Rezervasyon partisinin konaklama özeti okuma bütçesinde (READ_BUDGET_SECONDS) bölünür: kesin sınıra (900 sn) varılmaz, parti
  * öldürülüp yeniden denenmez, ilerleme ve veri kaybolmaz; hızlı kaynakla aynı sonuç. Veriler uydurmadır.
  */

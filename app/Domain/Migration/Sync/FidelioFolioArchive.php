@@ -146,7 +146,7 @@ class FidelioFolioArchive
         $budget = FidelioSyncService::READ_BUDGET_SECONDS * 1000;
         $cap = $s['cap'][$phase] ?? null;
         if ($ms > $budget) {
-            // 100 kimlikten (bir sorgu) aşağı inmez: yavaş view'da sorgu süresi kimlik sayısından bağımsız, küçülmek süre kazandırmaz
+            // 100 kimlikten (bir sorgu) aşağı inmez: yavaş view'da sorgu süresi 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti; 100'ün altına küçülmek süre kazandırmaz
             $floor = max(self::MIN_BATCH, min((int) $s['batch'], OdbcFidelioSource::IDS_PER_QUERY));
             $s['cap'][$phase] = max($floor, min($limit - 1, (int) floor($limit * $budget / $ms)));
             Log::notice('Fidelio folyo arşivi: '.$phase.' penceresi '.round($ms / 1000).' sn; pencere '.$limit.' → '.$s['cap'][$phase]);

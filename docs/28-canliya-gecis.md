@@ -528,7 +528,7 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 
 ### Yavaş Fidelio view'ı: önerilen ayarlar ve süre
 
-Otel ölçümü: `PRO_ISV_RESERVATIONREVENUE` sorgu başına **~53 sn** (100 kimlik de 62 kimlik de aynı); `PRO_ISV_PROFILEINFO` penceresi ~1,3 sn,
+Otel ölçümü: `PRO_ISV_RESERVATIONREVENUE` sorgu başına **~53 sn** (62–100 kimlikte aynı; 1000'de ölçülmedi, 1000 profillik aralık sorgusu 70 sn'de bitmemişti, durduruldu); `PRO_ISV_PROFILEINFO` penceresi ~1,3 sn,
 `PRO_GIYKIMBIL` 0,5 sn, `PRO_ISV_MEMBERCARDINFO` 29 ms. Kesin parti sınırı 900 sn, okuma bütçesi 450 sn (kesin sınırın yarısı), JDBC sorgu
 zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere güvenle bölünür; kayıtlı ayar, imleç ve sayaçlar değişmez.
 
@@ -547,8 +547,8 @@ zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere
   view'ı (`PRO_ISV_POSTINGS`) ölçülmedi; yavaşsa aynı kural uygulanır.
 - **Ne izlenir:** son 20 parti tablosunda rezervasyon partisinin süresi (450 sn'nin üstünde kalıcıysa geliştiriciye), kartta *Yarım kaldı*
   (900 sn) satırı olmamalı; folyo arşivinde son çalıştırmanın süresi ve dakikalık hızı.
-- **Öneri (geliştirme, ölçümden sonra):** sorgu süresi kimlik sayısından bağımsız olduğu için kimlik listesini büyütmek (100 yerine 1000)
-  ya da özeti tarih (`DDATE`) penceresiyle okumak süreyi kabaca 10'a böler; Oracle'ın `IN` listesi sınırı 1000. Önce otelde 1000'lik listeyle
+- **Öneri (geliştirme, ölçümden sonra):** sorgu süresi 62–100 kimlikte aynı (1000'de ölçülmedi, 70 sn'de bitmemişti). Kimlik listesini
+  büyütmenin (100 yerine 1000) ya da özeti tarih (`DDATE`) penceresiyle okumanın ne kazandıracağı ölçülürse belli olur; Oracle'ın `IN` listesi sınırı 1000. Önce otelde 1000'lik listeyle
   bir sorgunun süresi ölçülmeli.
 
 ### Paralel dönem
