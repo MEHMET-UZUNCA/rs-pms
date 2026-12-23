@@ -63,6 +63,12 @@
     .grid-table tbody tr[data-id] { @apply cursor-default; }
     .grid-table tbody tr.is-selected { background: var(--color-row-selected); }
     .grid-table tbody tr.is-inactive td { @apply text-muted opacity-60; }
+    /* Gruplu rapor (reports/_table): grup başlığı, ara toplam, genel toplam */
+    .grid-table tbody tr.report-group { background: var(--color-brand-50); }
+    .grid-table tbody tr.report-group td { @apply font-semibold text-brand-700 border-b border-line pt-2; }
+    .grid-table tbody tr.report-subtotal { background: transparent; }
+    .grid-table tbody tr.report-subtotal td { @apply font-semibold border-t border-line border-b-2; }
+    .grid-table tfoot tr.report-total td { @apply sticky bottom-0 bg-surface border-t-2 border-line px-2 py-1.5 whitespace-nowrap; }
     .menu-item { @apply px-3 py-1 rounded hover:bg-brand-50 cursor-default select-none; }
     .menu-drop { @apply absolute left-0 top-full mt-px min-w-56 bg-panel border border-line rounded-md shadow-lg py-1 z-50 hidden; }
     .menu-drop a, .menu-drop span { @apply block px-3 py-1 whitespace-nowrap; }

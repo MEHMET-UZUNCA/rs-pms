@@ -71,6 +71,41 @@ class ReportTest extends DomainTestCase
         $this->assertStringStartsWith('attachment; filename=rapor-P4001-in_house-', (string) $csv->headers->get('content-disposition'));
     }
 
+    /**
+     * Gruplu düzen (Suite8 Crystal: grup başlığı, ayrıntı, grup toplamı, genel toplam): departman toplamları türe, kasa raporu kullanıcıya,
+     * fiyat kodu raporu para birimine göre. Ara toplam grubun satırlarının toplamı; grup kolonu ayrıntıdan çıkar, CSV düz kalır.
+     */
+    public function test_grouped_reports_show_header_subtotal_and_grand_total(): void
+    {
+        $property = Property::query()->findOrFail($this->property);
+        $filters = ['from' => \Carbon\CarbonImmutable::parse('2026-11-01'), 'to' => \Carbon\CarbonImmutable::parse('2026-12-15')];
+        foreach (['department_totals' => 'type', 'cashier' => 'user', 'by_rate_code' => 'currency'] as $key => $by) {
+            $result = app(ReportBuilder::class)->run($key, $property, $filters);
+            $this->assertSame($by, $result['group']['by'], $key);
+            $this->assertNotEmpty($result['rows'], $key.': demo verisinde satır var');
+            $groups = collect($result['rows'])->groupBy(fn ($r) => (string) $r[$by]);
+            // Satırlar grup sırasıyla: aynı grup bir kez ve art arda
+            $this->assertSame($groups->keys()->all(), collect($result['rows'])->pluck($by)->map(fn ($v) => (string) $v)->unique()->values()->all(), $key);
+            $html = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => $key, 'show' => 1, 'from' => '01.11.2026', 'to' => '15.12.2026']))->assertOk()
+                ->assertSee('data-report-grouped="'.$by.'"', false)->getContent();
+            $this->assertSame($groups->count(), substr_count($html, 'data-report-group='), $key);
+            $this->assertSame($groups->count(), substr_count($html, 'data-report-subtotal='), $key);
+            $this->assertStringNotContainsString('<th>'.e(__('pms.reports.col.'.$by)).'</th>', $html, $key.': grup kolonu başlıkta yok');
+            $sumKey = $result['group']['sum'][count($result['group']['sum']) - 1];
+            foreach ($groups as $name => $rows) {
+                preg_match('/<tr class="report-subtotal" data-report-subtotal="'.preg_quote(e($name), '/').'">(.*?)<\/tr>/s', $html, $m);
+                $this->assertNotEmpty($m, $key.' '.$name);
+                $this->assertStringContainsString(number_format(round($rows->sum($sumKey), 2), 2, ',', '.'), $m[1], $key.' '.$name.' ara toplam');
+            }
+            $this->assertStringContainsString('report-total', $html);
+            $print = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => $key, 'format' => 'print', 'from' => '01.11.2026', 'to' => '15.12.2026']))->assertOk()->getContent();
+            $this->assertSame($groups->count(), substr_count($print, 'data-report-subtotal='), $key.' baskı');
+            $csv = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => $key, 'format' => 'csv', 'from' => '01.11.2026', 'to' => '15.12.2026']))->streamedContent();
+            $this->assertStringContainsString(__('pms.reports.col.'.$by), $csv, $key.': CSV düz, grup kolonu yerinde');
+            $this->assertStringNotContainsString(__('pms.reports.subtotal'), $csv);
+        }
+    }
+
     public function test_in_house_and_forecast_match_reservations(): void
     {
         $inHouse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();

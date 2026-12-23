@@ -1074,7 +1074,7 @@ Kaya, Ayşe
     'reports' => [
         'no_rate' => ':currency kuru girilmemiş. Bu dövizdeki tutarlar toplamlara dahil değildir.',
         'actual' => 'Gerçekleşen', 'forecast_kind' => 'Tahmin', 'rate_fields' => ['rate_code_id' => 'Fiyat kodu', 'is_rate_overridden' => 'Elle fiyat', 'total_room_amount' => 'Oda toplamı', 'currency_code' => 'Döviz'], 'title' => 'Raporlar', 'search' => 'Rapor ara…', 'pick' => 'Soldan bir rapor seçin (yazarak arayın, Enter ilk raporu açar).',
-        'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı',
+        'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı', 'subtotal' => 'Ara toplam',
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
         'params' => 'Parametreler', 'page' => 'Sayfa', 'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
         'pending_kind' => ['arrival' => 'Geliş', 'departure' => 'Çıkış'],   // A2

@@ -550,14 +550,18 @@ class ReportBuilder
 
     private function departmentTotals(): array
     {
-        $rows = $this->postings()->groupBy('t.code', 't.name', 't.type')->orderByRaw('CAST(t.code AS UNSIGNED)')
-            ->selectRaw('t.code, t.name, t.type, COUNT(*) AS cnt, SUM(p.quantity) AS qty, SUM(p.net_amount) AS net, SUM(p.tax_amount) AS tax, SUM(p.amount) AS gross')->get();
+        // Suite8 departman toplamları gibi türe göre gruplu (gelir, ödeme, paid-out …), grup içinde kod sırası
+        $types = array_keys(__('pms.dc.types'));
+        $rows = $this->postings()->groupBy('t.code', 't.name', 't.type')
+            ->selectRaw('t.code, t.name, t.type, COUNT(*) AS cnt, SUM(p.quantity) AS qty, SUM(p.net_amount) AS net, SUM(p.tax_amount) AS tax, SUM(p.amount) AS gross')->get()
+            ->sortBy(fn ($r) => sprintf('%02d%012d%s', (int) array_search($r->type, $types, true), (int) $r->code, $r->code))->values();
         $revenue = $rows->where('type', 'revenue');
 
         return $this->result([['code', 'text'], ['name', 'text'], ['type', 'text'], ['count', 'int'], ['quantity', 'int'], ['net', 'money'], ['tax_amount', 'money'], ['gross', 'money']],
             $rows->map(fn ($r) => ['code' => $r->code, 'name' => $r->name, 'type' => __('pms.dc.types.'.$r->type), 'count' => (int) $r->cnt, 'quantity' => (int) round((float) $r->qty),
                 'net' => round((float) $r->net, 2), 'tax_amount' => round((float) $r->tax, 2), 'gross' => round((float) $r->gross, 2)]),
-            ['code' => __('pms.reports.revenue_total'), 'count' => (int) $revenue->sum('cnt'), 'net' => round($revenue->sum('net'), 2), 'tax_amount' => round($revenue->sum('tax'), 2), 'gross' => round($revenue->sum('gross'), 2)]);
+            ['code' => __('pms.reports.revenue_total'), 'count' => (int) $revenue->sum('cnt'), 'net' => round($revenue->sum('net'), 2), 'tax_amount' => round($revenue->sum('tax'), 2), 'gross' => round($revenue->sum('gross'), 2)],
+            ['by' => 'type', 'sum' => ['count', 'quantity', 'net', 'tax_amount', 'gross']]);
     }
 
     private function dailyRevenue(): array
@@ -626,7 +630,8 @@ class ReportBuilder
         return $this->result([['user', 'text'], ['code', 'text'], ['name', 'text'], ['currency', 'text'], ['count', 'int'], ['amount_fx', 'money'], ['amount_base', 'money']],
             $rows->map(fn ($r) => ['user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,
                 'count' => (int) $r->cnt, 'amount_fx' => round((float) $r->fx, 2), 'amount_base' => round((float) $r->base, 2)]),
-            ['user' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'amount_base' => round($rows->sum('base'), 2)]);
+            ['user' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'amount_base' => round($rows->sum('base'), 2)],
+            ['by' => 'user', 'sum' => ['count', 'amount_base']]);   // Suite8 kasiyer raporu: kasiyer başına grup ve toplam (döviz tutarı karışık para biriminde toplanmaz)
     }
 
     /**
@@ -780,13 +785,14 @@ class ReportBuilder
 
     private function byRateCode(): array
     {
-        $rows = $this->nights()->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')->groupBy('rc.code', 'rc.name', 'n.currency_code')->orderBy('rc.code')
+        $rows = $this->nights()->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')->groupBy('rc.code', 'rc.name', 'n.currency_code')->orderBy('n.currency_code')->orderBy('rc.code')
             ->selectRaw('rc.code, rc.name, n.currency_code, COUNT(DISTINCT n.reservation_id) AS res, COUNT(*) AS nights, SUM(n.adults + n.children) AS persons, SUM(n.amount) AS revenue')->get();
 
         return $this->result([['rate_code', 'text'], ['name', 'text'], ['currency', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']],
             $rows->map(fn ($r) => ['rate_code' => $r->code, 'name' => $r->name, 'currency' => $r->currency_code, 'reservations' => (int) $r->res, 'room_nights' => (int) $r->nights,
                 'persons' => (int) $r->persons, 'revenue' => round((float) $r->revenue, 2), 'adr' => $r->nights ? round((float) $r->revenue / $r->nights, 2) : 0.0]),
-            ['rate_code' => __('pms.reports.total'), 'room_nights' => (int) $rows->sum('nights'), 'persons' => (int) $rows->sum('persons')]);
+            ['rate_code' => __('pms.reports.total'), 'room_nights' => (int) $rows->sum('nights'), 'persons' => (int) $rows->sum('persons')],
+            ['by' => 'currency', 'sum' => ['room_nights', 'persons', 'revenue']]);   // gelir para birimi içinde toplanır (genel toplamda toplanmaz)
     }
 
     private function rateDiscrepancy(): array
@@ -1101,8 +1107,12 @@ class ReportBuilder
             ['date' => __('pms.reports.total'), 'invoice_no' => $rows->count(), 'net' => $sum('total_net'), 'tax_amount' => $sum('total_tax'), 'gross' => $sum('total_gross')]);
     }
 
-    private function result(array $columns, iterable $rows, ?array $totals): array
+    /**
+     * @param  array{by: string, sum: list<string>}|null  $group  gruplu düzen (reports/_table): satırlar bu kolona göre sıralı gelir; grup başlığı,
+     *                                                            sum kolonlarının ara toplamı, en altta $totals
+     */
+    private function result(array $columns, iterable $rows, ?array $totals, ?array $group = null): array
     {
-        return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals] + $this->extra;
+        return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals] + ($group ? ['group' => $group] : []) + $this->extra;
     }
 }

@@ -119,8 +119,15 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
   aramaya numara yazılabilir ("4001"). CSV adı `rapor-<no>-<anahtar>-<tarih>-<saat>.csv` (Suite8: rapor adı + tarih + saat).
 - **Basılı düzen:** üstte logo ve otel adı (Suite8 `SP_HOTELNAME`), sağda numara · rapor adı ve tarih / aralık; altında **parametre satırı**
   (raporun süzgeçleri: tarih, oda tipi, kullanıcı, işaretler; "Tümü" de yazılır); altta otel, basım zamanı ve yazdıran (`SP_PRINTUSER`),
-  sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun / ara toplam düzenini anlatmaz
+  sağ alt köşede **Sayfa n / m** (CSS `@page` kenar kutusu; Chrome'da denendi). Suite8 kılavuzları sütun düzenini anlatmaz
   (Crystal / RTF şablonunun içindedir); rapor başına düzen otelin örnek çıktısından alınır.
+- **Gruplu düzen** (Suite8 komisyon raporundaki gibi grup başlığı, ayrıntı satırları, grup toplamı, Miscellaneous Manual s.105; zebra satırlar
+  Software Description s.83): grup kolonu ayrıntıdan çıkar, grubun başına "Kolon: değer" satırı, altına **Ara toplam**, en altta genel toplam.
+  Gruplu raporlar: departman kodu toplamları (türe göre: gelir, ödeme, paid-out, depozito …; genel toplam yine gelir toplamı), kasa raporu
+  (kasiyere göre; döviz tutarı karışık para biriminde olduğundan ara toplama girmez, ana para birimi tutarı girer), fiyat koduna göre
+  (para birimine göre; gelir yalnız para birimi içinde toplanır), cari yaşlandırma türe göre (4609), basit komisyon (acentaya göre, 4589).
+  Gelişler ve içeridekiler oda sırasıyla düz kalır (resepsiyonun okuma sırası; Suite8 P4001 / P4002 şablonu elimizde yok).
+  CSV düzdür (Suite8 "yalnız veri" Excel çıktısı gibi): grup kolonu yerinde, ara toplam satırı yok.
 
 ## 10.6 Rapor numaraları (Fidelio)
 
