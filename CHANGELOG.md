@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- Fidelio folyo arşivi sayfası (salt okunur) artık görme ve folyo görme yetkisiyle açılıyor (SORU-44, SORU-45).
+  - Gereken yetkiler: profiles.view ya da reservations.view, ayrıca cashiering.billing. Düzenleme yetkisi gerekmiyor; biri eksikse 403.
+  - RS PMS'e alınmış Fidelio rezervasyonunun *Fidelio kaydı* ekranında da *Folyo hareketleri* bağlantısı var: `reservations.fidelio-folio`, arşivde satırı varsa görünür.
+  - Düzenleme yetkisi olmayanın geri bağlantısı listeye gidiyor.
 - Fidelio aktarımı → İstekler listesinde folyo arşivi isteğinin adı Türkçe ve İngilizce yazılıyor (HATA-151). Artık anahtar görünmüyor. Bütün istek türlerinin iki dilde de adı olduğu testle denetleniyor.
 - Açık bakiye isteğinin hatası (geçiş gecesi değil, kip) adım ve kip adlarını artık anahtar olarak saklıyor (HATA-152). İstek listesinde ekranın dilinde görünüyor; zamanlayıcının dilinde kalmıyor. Kodlu notların parametresi liste de olabiliyor; her öğesi çevrilip virgülle birleştiriliyor.
 - Fidelio aktarımında takvimde olmayan tarih (ör. `31.02.2025`) artık sonraki aya kaymıyor (QA as). Alan boş kalıyor; ham değer veri farkına "Okunamadı" olarak, folyo arşivinde de satırın ek alanına yazılıyor. Bilinen tarih biçimleri değişmedi.

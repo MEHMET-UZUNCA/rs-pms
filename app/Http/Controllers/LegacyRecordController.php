@@ -13,7 +13,7 @@ use Illuminate\View\View;
 
 /**
  * Profil / rezervasyon kartı → "Fidelio kaydı" (salt okunur): Fidelio'dan okunan bütün view'lar ve kolonları, değer, RS PMS karşılığı, "kullanılmıyor".
- * Yetki kartınki (rotalar kart grubunda). Anonim profilde / misafiri anonim rezervasyonda ve ham kaydı olmayan kayıtta 404.
+ * Yetki kartınki (rotalar kart grubunda); folyo arşivi sayfaları görme + folyo görme yetkisiyle (SORU-44). Anonim profilde / misafiri anonim rezervasyonda ve ham kaydı olmayan kayıtta 404.
  */
 class LegacyRecordController extends Controller
 {
@@ -23,8 +23,27 @@ class LegacyRecordController extends Controller
         $records = LegacyRawRecordView::forReservation($reservation);
         abort_if($records === null, 404);
 
-        return view('legacy-record', ['records' => $records, 'back' => route('reservations.edit', $reservation),
+        $legacy = LegacyRawRecordView::baseId($reservation);
+        $folio = auth()->user()?->can('permission', 'cashiering.billing') && LegacyFolio::has((int) $reservation->property_id, $legacy)
+            ? route('reservations.fidelio-folio', $reservation) : null;
+
+        return view('legacy-record', ['records' => $records, 'back' => route('reservations.edit', $reservation), 'folio' => $folio,
             'label' => $reservation->confirmation_number.' — '.DB::table('pms_profiles')->where('id', $reservation->profile_id)->value('display_name')]);
+    }
+
+    /**
+     * RS PMS'e alınmış Fidelio rezervasyonunun folyo arşivi (SORU-45): Fidelio kaydı ekranındaki "Folyo hareketleri". Salt okunur; yetki
+     * rezervasyonu görme + folyo görme (düzenleme gerekmez, SORU-44). Misafiri anonim rezervasyonda ya da arşivde satırı yoksa 404.
+     */
+    public function reservationFolio(Reservation $reservation): View
+    {
+        abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        abort_if($reservation->legacy_system !== LegacyRawRecordView::SYSTEM || $reservation->legacy_id === null, 404);
+        abort_if($reservation->profile_id && DB::table('pms_profiles')->where('id', $reservation->profile_id)->whereNotNull('anonymized_at')->exists(), 404);
+        $back = auth()->user()?->can('permission', 'reservations.edit') ? route('reservations.fidelio', $reservation) : route('reservations.navigator');
+
+        return $this->folio((int) $reservation->property_id, LegacyRawRecordView::baseId($reservation), $back,
+            $reservation->confirmation_number.' — '.DB::table('pms_profiles')->where('id', $reservation->profile_id)->value('display_name'));
     }
 
     public function profile(Profile $profile): View
@@ -55,15 +74,22 @@ class LegacyRecordController extends Controller
     {
         abort_unless((int) $profile->property_id === (int) app(Property::class)->id && $profile->anonymized_at === null, 404);
         abort_unless(ProfileHistory::owns($profile, $legacy), 404);
-        $postings = LegacyFolio::postingsOf((int) $profile->property_id, $legacy);
-        $revenue = LegacyFolio::revenueOf((int) $profile->property_id, $legacy);
+        // Yetki: profili görme + folyo görme (SORU-44); düzenleme yetkisi yoksa geri bağlantısı profil listesine
+        $back = auth()->user()?->can('permission', 'profiles.edit') ? route('profiles.edit', $profile) : route('profiles.index');
+
+        return $this->folio((int) $profile->property_id, $legacy, $back, $legacy.' — '.$profile->display_name);
+    }
+
+    private function folio(int $propertyId, string $legacy, string $back, string $label): View
+    {
+        $postings = LegacyFolio::postingsOf($propertyId, $legacy);
+        $revenue = LegacyFolio::revenueOf($propertyId, $legacy);
         abort_if($postings->isEmpty() && $revenue->isEmpty(), 404);
         // Fidelio'dan sonradan kalkan satırlar silinmez: ayrı listede, toplamlara girmez
         [$removedPostings, $postings] = $postings->partition(fn ($p) => $p->removed_at !== null);
         [$removedRevenue, $revenue] = $revenue->partition(fn ($r) => $r->removed_at !== null);
 
         return view('legacy-folio', ['postings' => $postings->values(), 'revenue' => $revenue->values(), 'removedPostings' => $removedPostings->values(),
-            'removedRevenue' => $removedRevenue->values(), 'back' => route('profiles.edit', $profile),
-            'label' => $legacy.' — '.$profile->display_name]);
+            'removedRevenue' => $removedRevenue->values(), 'back' => $back, 'label' => $label]);
     }
 }

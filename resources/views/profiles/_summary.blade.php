@@ -30,7 +30,7 @@
             <span><span class="text-muted">{{ __('pms.prof.stats.first_last') }}</span> <b>{{ $sd($stats['first_stay']) }} – {{ $sd($stats['last_stay']) }}</b></span>
         </div>
         @php $editRes = auth()->user()?->can('permission', 'reservations.edit'); $editProfile = auth()->user()?->can('permission', 'profiles.edit');
-            $viewFolio = $editProfile && auth()->user()?->can('permission', 'cashiering.billing'); @endphp
+            $viewFolio = auth()->user()?->can('permission', 'cashiering.billing'); @endphp
         <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]" data-history-total>{{ $history->total() }}</span>
         <table class="grid-table mt-1" data-profile-history><thead><tr><th>{{ __('pms.res.conf_no') }}</th>@if ($profile->type !== 'individual')<th>{{ __('pms.res.guest') }}</th>@endif<th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th>
             <th class="text-right">{{ __('pms.res.nights') }}</th><th>{{ __('pms.res.room') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.history.revenue') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>

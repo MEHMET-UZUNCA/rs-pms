@@ -156,6 +156,8 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Rezervasyon Navigatörü
     Route::middleware('permission:reservations.view')->prefix('reservations')->name('reservations.')->group(function () {
         Route::get('/', [NavigatorController::class, 'index'])->name('navigator');
+        Route::get('/{reservation}/fidelio/folio', [\App\Http\Controllers\LegacyRecordController::class, 'reservationFolio'])->whereNumber('reservation')
+            ->middleware('permission:cashiering.billing')->name('fidelio-folio');   // folyo arşivi, salt okunur (SORU-45)
         Route::middleware('permission:reservations.edit')->group(function () {
             Route::get('/new', [ReservationCardController::class, 'create'])->name('create');
             Route::post('/', [ReservationCardController::class, 'store'])->name('store');
@@ -216,6 +218,8 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::middleware('permission:profiles.view')->prefix('profiles')->name('profiles.')->group(function () {
         Route::get('/', [ProfileController::class, 'index'])->name('index');
         Route::get('/{profile}/summary', [ProfileController::class, 'summary'])->whereNumber('profile')->name('summary');
+        Route::get('/{profile}/fidelio/stays/{legacy}/folio', [\App\Http\Controllers\LegacyRecordController::class, 'stayFolio'])->whereNumber('profile')
+            ->where('legacy', '[0-9]{1,18}')->middleware('permission:cashiering.billing')->name('fidelio-stay-folio');   // folyo arşivi, salt okunur (SORU-44)
         Route::middleware('permission:profiles.edit')->group(function () {
             Route::get('/new', [ProfileController::class, 'choose'])->name('choose');
             Route::get('/new/{type}', [ProfileController::class, 'create'])->name('create');
@@ -224,8 +228,6 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{profile}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
             Route::get('/{profile}/fidelio/stays/{legacy}', [\App\Http\Controllers\LegacyRecordController::class, 'stay'])->whereNumber('profile')
                 ->where('legacy', '[A-Za-z0-9_-]{1,50}')->name('fidelio-stay');   // geçmiş konaklama satırı, kartın yetkisi
-            Route::get('/{profile}/fidelio/stays/{legacy}/folio', [\App\Http\Controllers\LegacyRecordController::class, 'stayFolio'])->whereNumber('profile')
-                ->where('legacy', '[0-9]{1,18}')->middleware('permission:cashiering.billing')->name('fidelio-stay-folio');   // folyo arşivi, salt okunur
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');

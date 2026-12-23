@@ -266,6 +266,13 @@ final class LegacyFolio
             ->orderBy('posting_window_id')->orderBy('posting_date')->orderBy('posting_id')->get();
     }
 
+    /** Rezervasyonun arşivde hareketi ya da gelir satırı var mı (Fidelio kaydı ekranındaki bağlantı) */
+    public static function has(int $propertyId, string $reservationLegacyId): bool
+    {
+        return DB::table(self::POSTINGS)->where('property_id', $propertyId)->where('posting_res_id', (int) $reservationLegacyId)->exists()
+            || DB::table(self::REVENUE)->where('property_id', $propertyId)->where('reservation_id', (int) $reservationLegacyId)->exists();
+    }
+
     /** @return Collection<int, object> gece başına gelir */
     public static function revenueOf(int $propertyId, string $reservationLegacyId)
     {

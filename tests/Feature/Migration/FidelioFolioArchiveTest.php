@@ -349,6 +349,20 @@ class FidelioFolioArchiveTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => $role]);
         $this->assertStringNotContainsString('data-history-folio', $this->actingAs($clerk)->get(route('profiles.summary', $profile))->assertOk()->getContent());
         $this->actingAs($clerk)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertForbidden();
+
+        // SORU-44: salt okunur sayfa için profili görme + folyo görme yeter (düzenleme gerekmez); geri bağlantısı profil listesi
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'gor', 'name' => 'Görür', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['profiles.view', 'cashiering.billing'] as $code) {
+            DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', $code)->value('id')]);
+        }
+        $viewer = User::create(['username' => 'GOR', 'name' => 'Gör', 'email' => 'gor@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $viewer->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $this->assertStringContainsString('data-history-folio="7001"', $this->actingAs($viewer)->get(route('profiles.summary', $profile))->assertOk()->getContent());
+        $this->actingAs($viewer)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertOk()->assertSee('data-legacy-posting="11"', false)
+            ->assertSee('href="'.route('profiles.index').'"', false);
+        $this->actingAs($user)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertSee('href="'.route('profiles.edit', $profile).'"', false);
+        DB::table('pms_role_permissions')->where('role_id', $role)->where('permission_id', DB::table('pms_permissions')->where('code', 'profiles.view')->value('id'))->delete();
+        $this->actingAs($viewer)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertForbidden();
     }
 
     /** Bulgu 1: satır anahtarı pencerenin bütün satırlarıyla belirlenir; aynı satırlar 1000. ve 1001. sırada olsa da ikisi de kalır. */
