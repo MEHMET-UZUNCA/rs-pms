@@ -769,7 +769,9 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
   hiçbir tutar kaybolmaz. Gecenin okuması başarılıyken Fidelio'da artık olmayan (kuralı kalkmış, kodu ya da kodsuz kuralın adı / türü
   değişmiş, gecenin hiç satırı kalmamış) aktarım satırı silinmez: "Fidelio'da artık yok" (`removed_at`) işaretlenir, toplama ve PROISV
-  view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz; view tümden boş dönerse ya da okunamazsa işaretlenmez;
+  view'ına girmez; geri gelirse işaret kalkar. **RS PMS satırı önce gelir:** RS PMS'te yeniden fiyatlanan gecede iki satır birlikte kalır
+  (Fidelio satırı işaretlenmez, silinmez); gecede RS PMS'in kendi geçerli satırı (`legacy_system` boş) varsa gece toplamı ve PROISV view'ı yalnız
+  onu sayar, Fidelio satırı bilgi olarak "Fidelio kaydı"nda görünür; yoksa Fidelio satırı sayılır. Folyo ve gece fiyatı değişmez. Elle girilen satıra dokunulmaz; view tümden boş dönerse ya da okunamazsa işaretlenmez;
   gecenin bir satırı eşlenemezse o gece işaretlenmez. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
   sayfalanır.
 - **Gece satırı yerinde kalır (HATA-150):** RS PMS'te kişi sayısı, fiyat kodu, oda tipi, promosyon, elle fiyat ya da tarih değişince tarihi

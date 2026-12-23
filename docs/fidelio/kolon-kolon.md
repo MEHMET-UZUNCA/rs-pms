@@ -225,7 +225,7 @@ Toplam **13 view, 391 kolon**.
 | 5 | RULE_SHORTDESC | pms_reservation_night_promotions.rule_code (gecede kural başına ayrı satır; aynen; Veri farkı'nda doğrulanacak) |
 | 6 | RULE_LONGDESC | pms_reservation_night_promotions.rule_name (aynen; Veri farkı'nda doğrulanacak) |
 | 7 | RULE_TYPE | pms_reservation_night_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı'nda doğrulanacak) |
-| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount (aynı gece + promosyon + kural toplanır; gece fiyatı ve folyo değişmez) |
+| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount (aynı gece + promosyon + kural toplanır; gece fiyatı ve folyo değişmez; gecede RS PMS'in kendi satırı varsa toplama ve view'a o girer) |
 | 9 | FOREIGN_AMOUNT | pms_reservation_night_promotions.foreign_amount |
 
 ## PRO_ISV_RESERVATIONINFO (122 kolon)

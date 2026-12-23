@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Gece promosyonunda RS PMS'in kendi satırı önce gelir (paralel dönem, koordinatör kararı; Dev2 sorusu):** RS PMS'te yeniden
+  fiyatlanan Fidelio gecesinde RS PMS'in promosyon satırı ile Fidelio'nun satırı birlikte kalır (Fidelio satırı "artık yok" işaretlenmez,
+  silinmez). Gecede RS PMS'in kendi geçerli satırı (`legacy_system` boş) varsa gece toplamı ve `pro_isv_promotions` yalnız onu sayar;
+  Fidelio satırı bilgi olarak "Fidelio kaydı"nda görünür. RS PMS satırı yoksa Fidelio satırı sayılır. Önceden aynı gecenin indirimi iki
+  kaynaktan toplanıyordu. Folyo ve gece fiyatı değişmez. Göç view'ı yeniden kurar (veri değişmez). Belge: docs/03, docs/06 §6.10,
+  kolon-kolon. Test: `FidelioProisvExtrasTest`. (M.U)
 - **HATA-150 — yeniden fiyatlanan rezervasyonda Fidelio gece bağı ve gece promosyonları kaybolmaz:** kişi sayısı, fiyat kodu, oda tipi
   (paylaşımcılar dahil), promosyon, elle fiyat, tarih değişikliği ve iptalin geri alınmasında tarihi süren gece silinip yeniden açılmaz,
   yerinde güncellenir (id, `legacy_id`, Fidelio promosyonları kalır; fiyat yeni hesaptan; eski döviz tutarı yeni fiyatla kalmaz). Gerçekten
