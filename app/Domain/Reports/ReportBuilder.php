@@ -890,11 +890,20 @@ class ReportBuilder
                 'rate_code' => $r->rate_code, 'rate_code_amount' => $code, 'rate' => $amount, 'difference' => $code !== null ? round($amount - $code, 2) : null,
                 'currency' => $r->currency_code, 'source' => $r->override_source ? __('pms.reports.override_sources.'.$r->override_source) : '', 'reason' => $r->reason];
         });
+        // Üç toplam (kod fiyatı, fiyat, fark) aynı gecelerden: kod fiyatı olmayan gece toplama girmez, Fiyat − Kod fiyatı = Fark kalır
+        $coded = $data->filter(fn ($r) => $r['rate_code_amount'] !== null)->values();
+        $uncoded = $data->count() - $coded->count();
+
+        $totals = ['date' => __('pms.reports.total'), 'rate_code' => $data->count()] + $this->currencyTotals($coded, ['rate_code_amount', 'rate', 'difference']);
+        if ($uncoded > 0) {
+            $this->extra['note'] = trim(($this->extra['note'] ?? '').' '.__('pms.reports.uncoded_nights', ['n' => $uncoded]));
+        }
 
         return $this->result([['reservation', 'text'], ['date', 'date'], ['rate_code', 'text'], ['rate_code_amount', 'money'], ['rate', 'money'], ['difference', 'money'],
             ['currency', 'text'], ['source', 'text'], ['reason', 'text']],
-            $data, ['date' => __('pms.reports.total'), 'rate_code' => $data->count()] + $this->currencyTotals($data, ['rate_code_amount', 'rate', 'difference']),
-            ['by' => 'reservation', 'sum' => ['rate_code_amount', 'rate', 'difference'], 'currency' => 'currency']);   // ara toplam tek para biriminde
+            $data, $totals,
+            // ara toplam tek para biriminde ve yalnız kod fiyatı olan gecelerden (only)
+            ['by' => 'reservation', 'sum' => ['rate_code_amount', 'rate', 'difference'], 'currency' => 'currency', 'only' => 'rate_code_amount']);
     }
 
     // ------------------------------------------------------------ Ek raporlar (docs/10 OC2, FI3, RT2, RT3, RT6–RT9)

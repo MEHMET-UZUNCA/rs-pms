@@ -23,6 +23,9 @@
     }
     $subtotal = function ($rows) use ($group, $cols) {
         $row = [];
+        if (isset($group['only'])) {   // ara toplam yalnız bu kolonu dolu satırlardan (P4329: kod fiyatı olan geceler)
+            $rows = collect($rows)->filter(fn ($r) => ($r[$group['only']] ?? null) !== null)->all();
+        }
         foreach ($group['sum'] as $k) {
             $type = collect($cols)->firstWhere(0, $k)[1] ?? 'money';
             $mixed = isset($group['currency']) && collect($rows)->pluck($group['currency'])->filter()->unique()->count() > 1;

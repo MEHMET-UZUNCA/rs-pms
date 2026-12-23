@@ -143,10 +143,11 @@ class ReportTest extends DomainTestCase
         $this->assertSame([-10.0, -20.0], $mine->pluck('difference')->all());
         $this->assertSame(__('pms.reports.override_sources.night'), $mine[0]['source']);
         // Genel toplam: tek para biriminde fiyat / fark toplanır; karışıkta boş, para birimi başına not
-        $rows = collect($result['rows']);
+        $rows = collect($result['rows'])->filter(fn ($r) => $r['rate_code_amount'] !== null);   // toplamlar yalnız kod fiyatı olan gecelerden
         if ($rows->pluck('currency')->unique()->count() === 1) {
             $this->assertSame(round($rows->sum('rate'), 2), $result['totals']['rate']);
             $this->assertSame(round($rows->sum(fn ($r) => (float) $r['difference']), 2), $result['totals']['difference']);
+            $this->assertSame($result['totals']['difference'], round($result['totals']['rate'] - $result['totals']['rate_code_amount'], 2), 'Fiyat − Kod fiyatı = Fark');
         } else {
             $this->assertArrayNotHasKey('rate', $result['totals']);
         }
@@ -160,6 +161,22 @@ class ReportTest extends DomainTestCase
         $this->assertNotEmpty($m);
         $this->assertStringNotContainsString(',00', $m[1], 'iki para birimli rezervasyonun ara toplamı boş');
         DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['currency_code' => $nights[1]->currency_code]);
+
+        // Kod fiyatı olmayan gece (fiyatsız kod) üç toplama da girmez; not sayısını verir; ara toplam da aynı gecelerden
+        $priceless = DB::table('pms_rate_codes')->where('property_id', $this->property)->where('id', '<>', $nights[0]->rate_code_id)->value('id');
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['rate_code_id' => $priceless]);
+        $part = app(ReportBuilder::class)->run('rate_discrepancy_detailed', $property, ['from' => \Carbon\CarbonImmutable::parse($from), 'to' => \Carbon\CarbonImmutable::parse($to)]);
+        $uncoded = collect($part['rows'])->whereNull('rate_code_amount');
+        $this->assertGreaterThanOrEqual(1, $uncoded->count());
+        $coded = collect($part['rows'])->whereNotNull('rate_code_amount');
+        $this->assertSame(round($coded->sum('rate'), 2), $part['totals']['rate']);
+        $this->assertSame($part['totals']['difference'], round($part['totals']['rate'] - $part['totals']['rate_code_amount'], 2));
+        $this->assertStringContainsString(__('pms.reports.uncoded_nights', ['n' => $uncoded->count()]), $part['note']);
+        $html = view('reports._table', ['result' => $part])->render();
+        preg_match('/data-report-subtotal="[^"]*'.preg_quote($res->confirmation_number, '/').'">(.*?)<\/tr>/s', $html, $m);
+        $this->assertStringContainsString('-10,00', $m[1] ?? '', 'ara toplam yalnız kod fiyatlı gece');
+        $this->assertStringContainsString(number_format($codePrices[0] - 10, 2, ',', '.'), $m[1] ?? '', 'ara toplam fiyatı da yalnız o gece');
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['rate_code_id' => $nights[1]->rate_code_id]);
 
         $html = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => 'rate_discrepancy_detailed', 'show' => 1, 'from' => Carbon::parse($from)->format('d.m.Y'), 'to' => Carbon::parse($to)->format('d.m.Y')]))
             ->assertOk()->assertSee('P4329 '.__('pms.reports.r.rate_discrepancy_detailed'))->getContent();
