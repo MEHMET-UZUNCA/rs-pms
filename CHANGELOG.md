@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Sonradan eklenen fiyat kısıtlaması var olan kaydı kilitlemez (QA bi):** kartta yalnız tarih, fiyat kodu ya da oda tipi değişince
+  denetlenir. Firma / acenta değişikliği bütün satış kurallarını yeniden denetliyordu; artık yalnız anlaşmalı fiyatı denetler. docs/21.
+  Test: `RestrictionAddedLaterTest`. (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

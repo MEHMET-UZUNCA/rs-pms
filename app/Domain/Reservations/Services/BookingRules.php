@@ -109,14 +109,18 @@ class BookingRules
         return $this->rateIssues($rate, $today, $arrival, $nights, $roomTypeId) === [];
     }
 
-    /** Kartta fiyat kodu kuralları: uyarı + yetkiliye "yine de kaydet". */
-    public function assertRate(Reservation $reservation, CarbonImmutable $today): void
+    /**
+     * Kartta fiyat kodu kuralları: uyarı + yetkiliye "yine de kaydet".
+     *
+     * @param  bool  $agreementOnly  yalnız firma / acenta değişti: satış kuralları ve günlük kısıtlama değil, yalnız anlaşmalı fiyat denetlenir
+     */
+    public function assertRate(Reservation $reservation, CarbonImmutable $today, bool $agreementOnly = false): void
     {
         if (self::exempted()) {
             return;
         }
         $rate = RateCode::query()->find($reservation->rate_code_id);
-        $issues = $rate ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date),
+        $issues = $rate && ! $agreementOnly ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date),
             (int) $reservation->room_type_id ?: null) : [];
         if ($rate?->is_negotiated && ! $this->hasAgreement($reservation, (int) $rate->id)) {
             $issues[] = __('pms.rules.negotiated');   // Suite8: anlaşmalı fiyat yalnız anlaşması olan misafir / firma / acentaya

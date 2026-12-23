@@ -145,14 +145,15 @@ class ReservationCardController extends Controller
             unset($data['tax_exemption_id']);   // değişmediyse yeni bağlanan profilin muafiyeti geçebilir
         }
         try {
-            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id,
-                (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
-            $before = $key($reservation);
+            // QA bi: satış kuralları (kısıtlama, satış dönemi …) yalnız tarih, fiyat kodu ya da oda tipi değişince; firma / acenta değişince yalnız anlaşma
+            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->room_type_id];
+            $firms = fn (Reservation $x) => [(int) $x->company_profile_id, (int) $x->agent_profile_id];
+            [$before, $firmsBefore] = [$key($reservation), $firms($reservation)];
             // Düşük (a): ön faturalı (yazılmış) gecelere dokunulmaz; fiyatı etkileyen alan değişirse kullanıcı uyarılır
             $priceKey = fn (Reservation $x) => [(int) $x->adults, $x->childBands(), (int) $x->rate_code_id, (int) $x->room_type_id];
             $priceBefore = $priceKey($reservation);
             $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
-            DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
+            DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key, $firmsBefore, $firms) {
                 $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
@@ -175,9 +176,10 @@ class ReservationCardController extends Controller
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
                 $this->guardrail($after, $data, $request);
-                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu, tarih ya da firma / acenta değiştiyse (EKSIK-29; anlaşmalı fiyat)
-                if ($before !== $key($after)) {
-                    app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
+                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız ilgili alan değiştiyse (EKSIK-29)
+                $sale = $before !== $key($after);
+                if ($sale || $firmsBefore !== $firms($after)) {
+                    app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable(), agreementOnly: ! $sale);
                 }
             });
         } catch (ReservationException $e) {
