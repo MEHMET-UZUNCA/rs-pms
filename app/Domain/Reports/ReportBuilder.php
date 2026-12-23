@@ -1122,7 +1122,7 @@ class ReportBuilder
         $this->noteMissingRates($rows(), true);
         $data = $rows()->leftJoin('pms_users as u', 'u.id', '=', 'r.created_by')->orderBy('r.created_at')->orderBy('r.id')
             ->selectRaw('r.created_at, r.confirmation_number, p.display_name AS guest, r.arrival_date, r.departure_date, r.nights, rt.code AS room_type, rc.code AS rate_code,
-                r.status, COALESCE(ag.display_name, co.display_name) AS firm, u.username, '.$this->stayRevenue().' AS revenue')->get();
+                r.status, COALESCE(ag.display_name, co.display_name) AS firm, COALESCE(NULLIF(r.legacy_created_by, \'\'), u.username) AS username, '.$this->stayRevenue().' AS revenue')->get();
 
         return $this->result([['created', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'],
             ['room_type', 'text'], ['rate_code', 'text'], ['status', 'text'], ['agent_company', 'text'], ['user', 'text'], ['revenue', 'money']],
