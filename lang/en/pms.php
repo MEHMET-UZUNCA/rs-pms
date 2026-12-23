@@ -738,6 +738,7 @@ Müller, Anna
     ],
     'audit_log' => [
         'title' => 'Audit Log', 'type' => 'Record type', 'record' => 'Record no.', 'action' => 'Action', 'changes' => 'Changes', 'all' => 'All', 'system' => 'system',
+        'sources' => ['fidelio_import' => 'Fidelio import', 'fidelio_sync' => 'Fidelio sync'],
         'card_title' => 'Changes', 'hint' => 'Who changed what and when: reservations, profiles, rates, folios, blocks, users and roles, settings, overbooking.',
         'types' => [
             'commission_code' => 'Commission code', 'rebate_code' => 'Rebate code', 'tax_exemption' => 'Tax exemption', 'checklist_template' => 'Checklist',
@@ -1218,7 +1219,7 @@ Müller, Anna
         'new_columns' => 'Phase: :phases — the :view view has columns the archive does not know (:columns): their values are kept in the row\'s extra field.',
         'view_empty' => 'Phase: :phases — the :view view came back empty (possibly a permission or schema problem); archived rows were not marked, the phase was skipped.',
         'window_empty' => 'Phase: :phases — :view: a range with :rows archived rows came back empty from Fidelio; the rows were not marked "no longer in Fidelio". A passing read problem clears on the next round; if it persists, check Fidelio.',
-        'cli' => ':rows rows this run · archive holds :postings postings, :revenue revenue rows', 'cli_queued' => 'The import lock is busy (a batch or sync is running): the request is queued; the scheduler runs it on its next round.',
+        'cli' => ':rows rows this run · archive holds :postings postings, :revenue revenue rows', 'yielded' => 'a transfer batch or another request was waiting; the archive gave way without reading and continues next minute.', 'cli_queued' => 'The import lock is busy (a batch or sync is running): the request is queued; the scheduler runs it on its next round.',
         'interrupted' => 'The window started at :at stopped before it finished (the process ended or hit the time limit); it counts as a failure and the window is read again.'],
     'fidelio_sync' => ['title' => 'Fidelio Import', 'subtitle' => 'Profiles and reservations straight from the Fidelio database (Oracle), newest first, in small batches',
         // Connection tab (JDBC bridge, docs/06 §6.6)
@@ -1374,7 +1375,7 @@ Müller, Anna
         'request_kinds' => ['batch' => 'Run one batch now', 'trial' => 'Trial batch', 'test' => 'Connection test', 'estimate' => 'Count total', 'balances' => 'Open balances', 'live' => 'Live sync', 'components' => 'Component check', 'complete' => 'Completion batch', 'daily' => 'Daily totals and rates', 'folio' => 'Folio archive window'],
         'request_expired' => 'Waited in the queue for more than :minutes minutes (the scheduler was not running); it was not run. Request it again if needed.', 'request_lost' => 'The process ended without writing a result or was cut off; request it again.',
         'child_failed' => 'The separate process ended with exit code :code (crash or signal); the batch counted as failed. The unfinished slice was rolled back, earlier slices remain; the cursor did not move and running it again is safe.',
-        'order_reservations' => 'Reservations can be transferred only after the profile transfer has finished.',
+        'order_reservations' => 'The reservation transfer opens once a profile pass has run to the end; a later Start again from the newest does not close it. If no profile pass has finished yet (or it finished and was started again from the newest before this version), let the profile pass run to the end.',
         'done_remaining' => 'Transferred :done · remaining :remaining',
         'next_batch' => 'Next batch: :at',
         'batches_title' => 'Last batches (:count)',

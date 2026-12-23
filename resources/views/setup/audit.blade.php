@@ -18,7 +18,7 @@
             <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.moves.user') }}</th><th>{{ __('pms.audit_log.type') }}</th><th>{{ __('pms.audit_log.record') }}</th><th>{{ __('pms.audit_log.action') }}</th><th class="w-full">{{ __('pms.audit_log.changes') }}</th></tr></thead>
             <tbody>
             @forelse ($rows as $log)
-                <tr class="align-top"><td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td>{{ $log->username ?? __('pms.audit_log.system') }}</td>
+                <tr class="align-top"><td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td>{{ \App\Support\Audit\AuditText::who($log) }}</td>
                     <td>{{ __('pms.audit_log.types.'.$log->auditable_type) === 'pms.audit_log.types.'.$log->auditable_type ? $log->auditable_type : __('pms.audit_log.types.'.$log->auditable_type) }}</td>
                     <td>@if ($log->auditable_type === 'reservation')<x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $log->auditable_id)">#{{ $log->auditable_id }}</x-route-link>@else #{{ $log->auditable_id }}@endif</td>
                     <td>{{ __('pms.audit_log.actions.'.$log->action) === 'pms.audit_log.actions.'.$log->action ? $log->action : __('pms.audit_log.actions.'.$log->action) }}</td>

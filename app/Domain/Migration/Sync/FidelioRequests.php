@@ -213,7 +213,7 @@ class FidelioRequests
             return ['busy' => 1];
         }
 
-        return ['rows' => (int) $s['last_rows'], 'processed' => (int) $s['processed'], 'filled' => (int) $s['filled'], 'status' => $s['status']]
+        return ['rows' => (int) $s['last_rows'], 'processed' => (int) $s['processed'], 'filled' => (int) $s['filled'], 'phase' => (string) $s['phase'], 'status' => $s['status']]
             + ((int) $s['failures'] > 0 ? ['error' => (string) $s['last_error']] : []);
     }
 
@@ -226,6 +226,7 @@ class FidelioRequests
         }
 
         return ['rows' => (int) ($s['run_rows'] ?? $s['last_rows']), 'postings' => (int) $s['postings'], 'revenue' => (int) $s['revenue'], 'phase' => (string) $s['phase'], 'status' => $s['status']]
+            + (! empty($s['yielded']) ? ['yielded' => true] : [])
             + ((int) $s['failures'] > 0 || $s['status'] === 'paused' && $s['last_error'] ? ['error' => (string) $s['last_error']] : []);
     }
 

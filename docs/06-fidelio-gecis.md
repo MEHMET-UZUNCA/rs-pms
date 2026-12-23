@@ -449,7 +449,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     üyelik kartları ve bağlar için aktarım, yazdığı hâlin özetini `pms_legacy_child_marks`'ta tutar. Yeniden aktarımda RS PMS'teki hâl
     özetle tutmuyorsa (personel düzenledi, ekledi ya da sildi; tarama, birleştirme ya da API değiştirdi) o tür yazılmaz, silinen bağ /
     kart geri gelmez; dokunulmamış türler Fidelio'dan güncellenir. Fidelio'da boş olan tür de izlenir (sonradan RS PMS'te eklenen korunur).
-    Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz).
+    Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz). Elle sayılan iz
+    kullanıcılı olandır; 1. yayının (bdf18bdb) aktarımdan kalan kullanıcısız `manual` izi profili korumaz, Fidelio güncellemesi sürer.
   - **İzsiz profil** (izden önce aktarılmış): ilk aktarım değilse ve türün izi yoksa RS PMS'teki değer Fidelio'nunkiyle karşılaştırılır.
     Aynıysa iz benimsenir (sonraki Fidelio değişikliği gelir). Farklıysa RS PMS değeri korunur, iz konmaz ve veri farkı raporuna
     "RS PMS korundu" (`kept_rs_pms`) yazılır; partide "korunan" ve `kept_unmarked` sayılır. İzsiz profilde RS PMS'te olmayan bağ / kart /
@@ -914,7 +915,9 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   sırada bekleyen başka istek (canlı eşitleme, ekran) varsa durur, kilidi bırakır. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
   hızını gösterir (satır okumayan çalıştırma da günceller); yüzdeler ekranın dilinde (Türkçede `%12,5`). Bittikten sonraki *Başlat* önceki
   turun notlarını, son hatasını ve tur sayaçlarını siler. `pms:fidelio-folio` çıktısı arşivdeki gerçek hareket / gelir satırı sayısını yazar;
-  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der.
+  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der. Okumadan yol veren çalıştırmanın çıktısı "bu çalıştırmada 0 satır" ve "yol
+  verdi" der (önceki turun sayısı basılmaz); kartın son çalıştırma satırı okuyan son çalıştırmada kalır. *İstekler* listesinde arşiv ve
+  tamamlama satırı o çalıştırmada okunan satırı ve aşamayı gösterir.
 - **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
   sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
   tutmaz, panelin hızı izlenir, `--batch` büyütülebilir). Eski kural (dakikada bir pencere) 1 milyon satırı en az 17 saatte bitirirdi.
@@ -938,7 +941,8 @@ kolonların yarısı boş) 272 + 155 bayt. **1 milyon satır tahmini:** `pms_leg
 **Görüntü:** profil kartındaki *Konaklama geçmişi*nde arşivde hareketi ya da gece geliri olan Fidelio konaklamasının yanında *Folyo hareketleri*
 bağlantısı durur (`profiles.fidelio-stay-folio`; satır o profilin listesinde olmalı). RS PMS'e alınmış Fidelio rezervasyonunda aynı liste
 rezervasyon kartı → *Fidelio kaydı* ekranının başlığındaki *Folyo hareketleri* bağlantısıyla açılır (`reservations.fidelio-folio`; çok odalı
-rezervasyonun her odasında ana `RESERVATION_ID`'ninki; arşivde satırı yoksa bağlantı yok). Yetki rota başınadır: profil yolunda
+rezervasyonun her odasında ana `RESERVATION_ID`'ninki; arşivde satırı yoksa bağlantı yok). Fidelio kaydı ekranı düzenleme yetkisi istediği için
+bağlantı Rezervasyon Navigatörü'nün alt özetinde (*Folyolar* satırı) de durur; yalnız `cashiering.billing` olana görünür. Yetki rota başınadır: profil yolunda
 `profiles.view` + `cashiering.billing`, rezervasyon yolunda `reservations.view` + `cashiering.billing` (birinin görme yetkisi ötekinin yolunu
 açmaz); düzenleme yetkisi gerekmez, biri eksikse 403. Misafiri anonim kayıtta 404. Sayfa
 salt okunurdur: pencere, iş günü, giriş anı, departman kodu ve açıklaması, adet (ondalığı varsa görünür), tutar (otel para birimi), döviz tutarı, oda, kasiyer, not

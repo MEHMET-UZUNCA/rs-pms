@@ -151,10 +151,15 @@ id, property_id null, user_id null,
 auditable_type VARCHAR(100), auditable_id BIGINT,
 action               VARCHAR(30)             — created / updated / deleted / row_deleted / status_changed / reversed / printed / exported
 old_values, new_values JSON null
+source               VARCHAR(30) null        — manual / fidelio_import (toplu Fidelio aktarımı) / fidelio_sync (canlı eşitleme)
 reason_code_id FK null, note VARCHAR(500) null,
 business_date DATE null, ip VARCHAR(45), user_agent VARCHAR(255), created_at
 IX(auditable_type, auditable_id), IX(property_id, created_at)
 ```
+
+**Kaynak:** Fidelio aktarımının (`FidelioImporter`, dilim ve CSV) yazdığı kayıt `fidelio_import`, canlı eşitlemeninki `fidelio_sync` kaynaklıdır;
+personel işlemi `manual`. Kaynağı `Audit::withSource` verir ve eşitleme kurallarını (`SyncContext`) gevşetmez. Kullanıcısız kayıtta
+değişiklik kaydı ekranı kullanıcı yerine kaynağı yazar (*Fidelio aktarımı*); elle değişiklik araması (`ManualChanges`) yalnız `manual` kaydı sayar.
 
 **Silinen satırın izi (`App\Support\Audit\DeletedRows`):** ekrandan silinen veri "silindi" kolonu taşımaz; silinmeden önce satırın bütün
 kolonları `old_values`'a yazılır. Okuma (kilitli), iz ve silme tek işlemdedir; iz yazılamazsa silme de geri alınır (`Audit::recordOrFail`; öteki

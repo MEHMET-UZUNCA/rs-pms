@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\NightRows;
+use App\Support\Audit\Audit;
 use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
@@ -48,6 +49,9 @@ use Throwable;
 class FidelioImporter
 {
     public const SYSTEM = 'fidelio';
+
+    /** Aktarımın yazdığı değişiklik kaydının kaynağı (pms_audit_logs.source): personel işlemi (manual) sayılmaz. */
+    public const AUDIT_SOURCE = 'fidelio_import';
 
     public const FILES = [
         'profiles' => 'PRO_ISV_PROFILEINFO',
@@ -240,18 +244,20 @@ class FidelioImporter
 
         DB::beginTransaction();
         try {
-            foreach (array_keys(self::FILES) as $entity) {
-                if (! in_array($entity, $this->options['only'], true)) {
-                    continue;
-                }
-                $file = $this->file(self::FILES[$entity]);
-                if (! $file) {
-                    $this->report['entities'][$entity] = ['file' => null, 'note' => self::FILES[$entity].' dosyası yok, atlandı'];
+            Audit::withSource(self::AUDIT_SOURCE, function () {
+                foreach (array_keys(self::FILES) as $entity) {
+                    if (! in_array($entity, $this->options['only'], true)) {
+                        continue;
+                    }
+                    $file = $this->file(self::FILES[$entity]);
+                    if (! $file) {
+                        $this->report['entities'][$entity] = ['file' => null, 'note' => self::FILES[$entity].' dosyası yok, atlandı'];
 
-                    continue;
+                        continue;
+                    }
+                    $this->{'import'.ucfirst($entity)}($file);
                 }
-                $this->{'import'.ucfirst($entity)}($file);
-            }
+            });
             $this->options['dry_run'] ? DB::rollBack() : DB::commit();
         } catch (Throwable $e) {
             DB::rollBack();
@@ -306,12 +312,13 @@ class FidelioImporter
             if ($entity === 'reservations') {
                 $this->raiseConfirmation($rows);
             }
-            $result = DB::transaction(function () use ($method, $rows, $label, $entity) {
+            // Aktarımın değişiklik kaydı kaynağı "Fidelio aktarımı"dır, personel değil (QA ay); eşitleme kuralları değişmez
+            $result = Audit::withSource(self::AUDIT_SOURCE, fn () => DB::transaction(function () use ($method, $rows, $label, $entity) {
                 $this->lockSlice($entity, $rows);
 
                 return $this->{$method}($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']];
-            });
-            $this->openFolios();
+            }));
+            Audit::withSource(self::AUDIT_SOURCE, fn () => $this->openFolios());
 
             return $result;
         } finally {

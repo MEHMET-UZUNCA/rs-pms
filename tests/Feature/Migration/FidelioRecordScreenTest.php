@@ -166,6 +166,7 @@ class FidelioRecordScreenTest extends DomainTestCase
         // SORU-45: folyo arşivinde hareketi olan rezervasyonda "Folyo hareketleri" (her odada ana RESERVATION_ID'ninki); arşivde yoksa bağlantı yok
         $this->actingAs($this->admin)->get(route('reservations.fidelio', $ids['R851']))->assertDontSee('data-legacy-folio-link', false);
         $this->actingAs($this->admin)->get(route('reservations.fidelio-folio', $ids['R851']))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('reservations.summary', $ids['R851']))->assertOk()->assertDontSee('data-legacy-folio-link', false);
         LegacyFolio::storePostings($this->property, [['POSTING_ID' => '901', 'POSTING_RES_ID' => '851', 'POSTING_DATE' => $bd->toDateString(),
             'POSTING_DC_DESCRIPTION' => 'Oda', 'POSTING_SUMUPAMOUNT' => '4000', 'BASECURRENCY' => 'TRL']]);
         foreach ($ids as $id) {
@@ -174,9 +175,17 @@ class FidelioRecordScreenTest extends DomainTestCase
                 ->assertSee('href="'.route('reservations.fidelio', $id).'"', false);
         }
         // SORU-44: salt okunur sayfa için görme + folyo görme yeter (düzenleme gerekmez); biri eksikse yasak
-        $this->actingAs($this->user('FOLYO', 'res_folio', ['reservations.view', 'cashiering.billing']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertOk()
+        $acc = $this->user('FOLYO', 'res_folio', ['reservations.view', 'cashiering.billing']);
+        $this->actingAs($acc)->get(route('reservations.fidelio-folio', $ids['R851']))->assertOk()
             ->assertSee('data-legacy-posting="901"', false)->assertSee('href="'.route('reservations.navigator').'"', false);
-        $this->actingAs($this->user('GOR2', 'res_view', ['reservations.view']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
+        // QA aw: bağlantı, açabildiği navigatör özetinde (Fidelio kaydı ekranı düzenleme ister); folyo yetkisi yoksa bağlantı yok
+        $this->actingAs($acc)->get(route('reservations.fidelio', $ids['R851']))->assertForbidden();
+        foreach ($ids as $id) {
+            $this->actingAs($acc)->get(route('reservations.summary', $id))->assertOk()->assertSee('href="'.route('reservations.fidelio-folio', $id).'" data-legacy-folio-link', false);
+        }
+        $viewer = $this->user('GOR2', 'res_view', ['reservations.view']);
+        $this->actingAs($viewer)->get(route('reservations.summary', $ids['R851']))->assertOk()->assertDontSee('data-legacy-folio-link', false);
+        $this->actingAs($viewer)->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
         $this->actingAs($this->user('KASA', 'billing_only', ['cashiering.billing']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
         // Yetki rota başına: profili görmek rezervasyon yolunu açmaz
         $this->actingAs($this->user('PROF', 'prof_folio', ['profiles.view', 'cashiering.billing']))->get(route('reservations.fidelio-folio', $ids['R851']))->assertForbidden();
@@ -185,6 +194,7 @@ class FidelioRecordScreenTest extends DomainTestCase
         DB::table('pms_profiles')->where('legacy_id', '1002')->update(['anonymized_at' => now()]);   // misafiri anonim: yok
         $this->actingAs($this->admin)->get(route('reservations.fidelio', $ids['R851']))->assertNotFound();
         $this->actingAs($this->admin)->get(route('reservations.fidelio-folio', $ids['R851']))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('reservations.summary', $ids['R851']))->assertOk()->assertDontSee('data-legacy-folio-link', false);
         $this->actingAs($this->admin)->get(route('reservations.edit', $ids['R851']))->assertOk()->assertDontSee('data-legacy-record-link', false);
     }
 

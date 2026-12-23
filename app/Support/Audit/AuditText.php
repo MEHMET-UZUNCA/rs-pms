@@ -23,6 +23,17 @@ class AuditText
         return $name;
     }
 
+    /** Kaydı yapan: kullanıcı adı; kullanıcısız kayıtta kaynağı (ör. Fidelio aktarımı, QA ay), bilinmiyorsa "sistem". */
+    public static function who(object $log): string
+    {
+        if (($log->username ?? null) !== null) {
+            return (string) $log->username;
+        }
+        $key = 'pms.audit_log.sources.'.($log->source ?? '');
+
+        return is_string($text = __($key)) && $text !== $key ? $text : __('pms.audit_log.system');
+    }
+
     /** Satır listesi mi ({"tablo": [satır, …]}): ekranda satır satır açılır. */
     public static function isRows(mixed $value): bool
     {

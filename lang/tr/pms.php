@@ -738,6 +738,7 @@ Kaya, Ayşe
     ],
     'audit_log' => [
         'title' => 'Değişiklik Kaydı', 'type' => 'Kayıt türü', 'record' => 'Kayıt no', 'action' => 'İşlem', 'changes' => 'Değişiklikler', 'all' => 'Hepsi', 'system' => 'sistem',
+        'sources' => ['fidelio_import' => 'Fidelio aktarımı', 'fidelio_sync' => 'Fidelio eşitlemesi'],
         'card_title' => 'Değişiklikler', 'hint' => 'Kim, neyi, ne zaman değiştirdi: rezervasyonlar, profiller, fiyatlar, folyolar, bloklar, kullanıcı ve roller, ayarlar, overbooking.',
         'types' => [
             'commission_code' => 'Komisyon kodu', 'rebate_code' => 'İndirim kodu', 'tax_exemption' => 'Vergi muafiyeti', 'checklist_template' => 'Kontrol listesi',
@@ -1219,7 +1220,7 @@ Kaya, Ayşe
         'new_columns' => 'Aşama: :phases — :view view\'ında arşivin tanımadığı kolonlar var (:columns): değerleri satırın ek alanında saklanır.',
         'view_empty' => 'Aşama: :phases — :view view\'ı boş döndü (yetki ya da şema sorunu olabilir); arşivdeki satırlar işaretlenmedi, aşama geçildi.',
         'window_empty' => 'Aşama: :phases — :view: arşivde :rows satırı olan bir aralık Fidelio\'dan boş döndü; satırlar "artık yok" işaretlenmedi. Geçici okuma sorunuysa sonraki turda düzelir; sürerse Fidelio\'da denetleyin.',
-        'cli' => 'bu çalıştırmada :rows satır · arşivde hareket :postings, gelir satırı :revenue', 'cli_queued' => 'Aktarım kilidi meşgul (parti ya da eşitleme sürüyor): istek sırada, zamanlayıcı sonraki turda çalıştırır.',
+        'cli' => 'bu çalıştırmada :rows satır · arşivde hareket :postings, gelir satırı :revenue', 'yielded' => 'aktarım partisi ya da başka istek bekliyordu; arşiv okumadan yol verdi, sonraki dakikada sürer.', 'cli_queued' => 'Aktarım kilidi meşgul (parti ya da eşitleme sürüyor): istek sırada, zamanlayıcı sonraki turda çalıştırır.',
         'interrupted' => ':at başlayan pencere bitmeden kesildi (süreç durdu ya da süre sınırı); hata sayılır, pencere yeniden okunur.'],
     'fidelio_sync' => ['title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (Oracle), yeniden eskiye, küçük partilerle',
         // Bağlantı sekmesi (JDBC köprüsü, docs/06 §6.6)
@@ -1375,7 +1376,7 @@ Kaya, Ayşe
         'request_kinds' => ['batch' => 'Şimdi bir parti', 'trial' => 'Deneme partisi', 'test' => 'Bağlantı denemesi', 'estimate' => 'Toplamı say', 'balances' => 'Açık bakiyeler', 'live' => 'Canlı eşitleme', 'components' => 'Bileşen denetimi', 'complete' => 'Tamamlama partisi', 'daily' => 'Günlük toplamlar ve kurlar', 'folio' => 'Folyo arşivi penceresi'],
         'request_expired' => 'Sırada :minutes dakikadan uzun bekledi (zamanlayıcı çalışmıyordu); çalıştırılmadı. Gerekirse yeniden isteyin.', 'request_lost' => 'Süreç sonuç yazmadan bitti ya da yarıda kaldı; yeniden isteyin.',
         'child_failed' => 'Ayrı süreç :code çıkış koduyla bitti (çökme ya da sinyal); parti hatalı sayıldı. Yarıdaki dilim geri alındı, önceki dilimler kaldı; imleç ilerlemedi, yeniden çalıştırmak güvenli.',
-        'order_reservations' => 'Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir.',
+        'order_reservations' => 'Rezervasyon aktarımı, profil turu bir kez sonuna dek bitince açılır; sonradan En yeniden başla sırayı kapatmaz. Profil turu henüz bitmediyse (ya da bu sürümden önce bitip en yeniden başlatıldıysa) Profiller turunu sonuna dek tamamlayın.',
         'done_remaining' => 'Aktarılan :done · kalan :remaining',
         'next_batch' => 'Sıradaki parti: :at',
         'batches_title' => 'Son partiler (:count)',

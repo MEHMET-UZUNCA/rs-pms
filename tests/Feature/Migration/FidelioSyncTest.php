@@ -273,6 +273,26 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(1, (int) $this->cursor('profiles')->skipped);
     }
 
+    /**
+     * 1. yayından (bdf18bdb) yükseltme: o sürüm aktarımın izini kaynak "manual", kullanıcısız yazar (zamanlayıcı / ayrı süreç). Bu iz profili
+     * "RS PMS'te elle değişmiş" yapmaz, Fidelio güncellemesi engellenmez; yalnız kullanıcılı iz (personel) korur.
+     */
+    public function test_userless_manual_traces_from_the_first_release_do_not_block_profile_updates(): void
+    {
+        $this->runUntilDone('profiles');
+        $id = (int) DB::table('pms_profiles')->where('legacy_id', '1003')->value('id');
+        DB::table('pms_profiles')->where('id', $id)->update(['display_name' => 'ESKI AD']);
+        foreach (['manual', null] as $source) {
+            foreach (['updated', 'merged', 'negotiated_rate_added'] as $action) {
+                DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'user_id' => null, 'auditable_type' => 'profile', 'auditable_id' => $id,
+                    'action' => $action, 'source' => $source, 'new_values' => json_encode(['display_name' => 'ESKI AD']), 'created_at' => now()]);
+            }
+        }
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->runUntilDone('profiles');
+        $this->assertSame(['ACME TUR', 0], [DB::table('pms_profiles')->where('id', $id)->value('display_name'), (int) $this->cursor('profiles')->skipped]);
+    }
+
     public function test_scheduler_waits_for_interval_window_and_lock(): void
     {
         $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 10], null);
@@ -989,6 +1009,36 @@ class FidelioSyncTest extends DomainTestCase
             $migration->up();
             $this->assertSame($filled ? '2026-12-20 10:00:00' : null, $this->cursor('profiles')->first_done_at);
         }
+    }
+
+    /**
+     * HATA-155: eski sürüm "bir kez bitti" bilgisini saklamaz. Yarım aktarılmış profille (ilk tur sürüyor ya da baştan alınmış) yükseltmede
+     * göç tahminle açmaz: rezervasyon kapalı kalır, kart ne yapılacağını söyler; profil turu sonuna dek bitince açılır.
+     */
+    public function test_upgrade_with_half_imported_profiles_keeps_reservations_closed(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->assertGreaterThan(0, DB::table('pms_profiles')->where('property_id', $this->property)->where('legacy_system', 'fidelio')->count(), 'yarım aktarılmış');
+        $migration = require database_path('migrations/2026_12_29_150000_fidelio_sync_first_done.php');
+        foreach (['active', 'stopped'] as $status) {
+            DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['status' => $status, 'floor_id' => null, 'first_done_at' => null]);
+            $migration->up();
+            $this->assertNull($this->cursor('profiles')->first_done_at, $status);
+            $this->assertSame('profiles', $this->sync->blockedBy($this->property, 'reservations'), $status);
+            $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-blocked="reservations"', false)->assertSee(__('pms.fidelio_sync.order_reservations'));
+        }
+
+        $this->sync->control($this->property, 'profiles', 'resume');
+        for ($i = 0; $i < 50 && $this->cursor('profiles')->status !== 'done'; $i++) {
+            $this->sync->runBatch($this->property, 'profiles');
+        }
+        $this->assertNotNull($this->cursor('profiles')->first_done_at);
+        $this->assertNull($this->sync->blockedBy($this->property, 'reservations'));
     }
 
     /** Yükseltme: etkin kalmış rezervasyon imleci durdurulur, konumu ve profil imleci değişmez; zamanlayıcı ikisini de başlatmaz. */

@@ -398,7 +398,10 @@ aynı anda Fidelio'ya tek sorgu gider (bütün imleçler aynı aktarım kilidini
 *Folyo arşivi* rezervasyon aktarımı bitince, *Açık bakiyeler* yalnız geçiş gecesi açılır. Güncelleme bunların hiçbirini başlatmaz.
 Profillerin **bir kez** bitmesi yeter: sonradan *Profiller → En yeniden başla* rezervasyonları ve *Yenileri al* turunu durdurmaz. İlk tur
 bitmeden (ya da sıfırlanmış veritabanında, docs/15 §15.14 a) sıra yine kapalıdır. *Deneme partisi* ve *Toplamı say* profiller bitmeden de
-çalışır, hiçbir kayıt yazmaz.
+çalışır, hiçbir kayıt yazmaz. "Bir kez bitti" bilgisi bu sürümle tutulmaya başlar: güncellemeden önce bitip sonra *En yeniden başla*
+yapılmış profil turu kanıtsız açılmaz (yarım aktarılmış otelde sırayı yanlışlıkla açmamak için). O durumda kart sırayı kapalı gösterir;
+*Profiller* turunu sonuna dek bitirin, biter bitmez *Rezervasyonlar* açılır. Otelde aktarım bu sürümden önce başlamadığı için ilk kurulumda
+bu durum doğmaz.
 
 **Sıra (özet):** 0 sayım ve disk → 1 güncelleme (profiller sürerken) → 2 profillerin bitmesi → 3 tamamlama (profiller) → 4 rezervasyonlar →
 5 tamamlama sürer (rezervasyonları bekler; promosyon, sanal numara, geçmiş konaklamalar, geçmiş envanter) → 6 folyo arşivi → paralel dönem → 7 geçiş gecesi: yenileri al, açık

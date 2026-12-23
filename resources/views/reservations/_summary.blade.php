@@ -9,7 +9,8 @@
                 @if ($a = $r->profile?->addresses?->first()){{ trim($a->line1.' '.$a->city.' '.$a->country_code) }}@else<span class="text-muted">—</span>@endif</li>
             <li><span class="text-muted">{{ __('pms.res.profiles') }}:</span> @forelse ($profiles as $name){{ $name }}@if (! $loop->last), @endif @empty <span class="text-muted">—</span>@endforelse</li>
             <li><span class="text-muted">{{ __('pms.res.folios') }}:</span>
-                @forelse ($r->folios->sortBy('window') as $f)<span class="whitespace-nowrap">{{ __('pms.res.window', ['n' => $f->window]) }} {{ $money($f->balance) }}</span>@if (! $loop->last) · @endif @empty <span class="text-muted">{{ __('pms.res.no_folio') }}</span>@endforelse</li>
+                @forelse ($r->folios->sortBy('window') as $f)<span class="whitespace-nowrap">{{ __('pms.res.window', ['n' => $f->window]) }} {{ $money($f->balance) }}</span>@if (! $loop->last) · @endif @empty <span class="text-muted">{{ __('pms.res.no_folio') }}</span>@endforelse
+                @if ($fidelioFolio ?? false) · <a class="text-brand-600 hover:underline" href="{{ route('reservations.fidelio-folio', $r) }}" data-legacy-folio-link>{{ __('pms.prof.legacy_folio_open') }}</a>@endif</li>
             <li><span class="text-muted">{{ __('pms.res.history') }}:</span> {{ $history }}</li>
             @if ($r->guest_comments)<li><span class="text-muted">{{ __('pms.res.note') }}:</span> {{ $r->guest_comments }}</li>@endif
         </ul>
