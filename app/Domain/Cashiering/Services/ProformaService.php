@@ -7,6 +7,7 @@ use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\Package;
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Reservations\Models\Reservation;
@@ -89,28 +90,35 @@ class ProformaService
             $date = $night->stay_date->toDateString();
             $rateCode = $rateCodes->get($night->rate_code_id);
             $board = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode?->package;
-            $charges = PackagePosting::nightCharges($night, $r, $board);
             $rate = $rates->rateCodeRate((int) $r->property_id, $night->currency_code, $date);
-            $total = function (array $lines) use ($postings, $folio, $rate, $night): ?float {   // [kod, gecenin dövizinde tutar]
-                return $rate === null ? null : round(array_sum(array_map(fn ($l) => $l[0]
-                    ? $postings->chargeTotal($folio, $l[0], round($l[1] * $rate, 2), $night->stay_date) : round($l[1] * $rate, 2), $lines)), 2);
+            $missing = $rate === null ? $night->currency_code : null;
+            try {
+                $charges = PackagePosting::nightCharges($night, $r, $board);
+            } catch (PostingException) {   // HATA-159: paket elemanının kuru yok; gece kapanışı da kur girilmeden yazmaz
+                $missing ??= collect(PackagePosting::currencies([$night], $date))->first(fn ($c) => $rates->rateCodeRate((int) $r->property_id, $c, $date) === null);
+                $charges = ['included' => [], 'extra' => [], 'room' => (float) $night->amount];
+            }
+            $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $rate ?? 1.0);
+            $total = function (array $lines) use ($postings, $folio, $missing, $night): ?float {   // [kod, gecenin dövizinde tutar, otel parasında tutar]
+                return $missing !== null ? null : round(array_sum(array_map(fn ($l) => $l[0]
+                    ? $postings->chargeTotal($folio, $l[0], $l[2], $night->stay_date) : $l[2], $lines)), 2);
             };
-            $row = function (?TransactionCode $code, string $text, array $lines) use (&$rows, $total, $date, $rate, $night) {
+            $row = function (?TransactionCode $code, string $text, array $lines) use (&$rows, $total, $date, $rate, $missing, $night) {
                 $amount = round(array_sum(array_column($lines, 1)), 2);
                 if ($amount <= 0) {
                     return;
                 }
                 $foreign = $rate === 1.0 ? null : ['currency' => $night->currency_code, 'amount' => $amount];
                 $rows[] = ['date' => $date, 'code' => $code?->code, 'description' => $text, 'quantity' => 1.0, 'amount' => $total($lines), 'foreign' => $foreign]
-                    + ($rate === null ? ['no_rate' => $night->currency_code] : []);
+                    + ($missing !== null ? ['no_rate' => $missing] : []);
             };
             $code = fn (object $element) => TransactionCode::query()->find($element->transaction_code_id);
             $roomCode = $rateCode?->roomTransactionCode;
             $row($roomCode, trim(($roomCode?->name ?? __('pms.proforma.room')).' '.$night->stay_date->format('d.m.Y')),
-                [[$roomCode, $charges['room']], ...array_map(fn ($l) => [$code($l[0]), $l[1]], array_values($charges['included']))]);
-            foreach ($charges['extra'] as [$element, $amount]) {
+                [[$roomCode, $charges['room'], $base['room']], ...array_map(fn ($l, $b) => [$code($l[0]), $l[1], $b], array_values($charges['included']), array_values($base['included']))]);
+            foreach ($charges['extra'] as $id => [$element, $amount]) {
                 $c = $code($element);
-                $row($c, trim(($c?->name ?? '').' '.$night->stay_date->format('d.m.Y')), [[$c, $amount]]);
+                $row($c, trim(($c?->name ?? '').' '.$night->stay_date->format('d.m.Y')), [[$c, $amount, $base['extra'][$id]]]);
             }
         }
 

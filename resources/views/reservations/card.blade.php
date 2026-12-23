@@ -50,6 +50,9 @@
     @if (! $new && ($opt['cardAlerts'] ?? []))
         <div class="flash flash-error m-3 mb-0" role="alert" data-card-alerts><b>{{ __('pms.opt.alerts') }}:</b> {{ implode(' · ', $opt['cardAlerts']) }}</div>
     @endif
+    @if ($packageWarnings && ! array_intersect($packageWarnings, (array) session('warning')))
+        <div class="flash flash-warn m-3 mb-0" role="alert" data-package-warning>@foreach ($packageWarnings as $w)<div>{{ $w }}</div>@endforeach</div>
+    @endif
     <div class="flex-1 min-h-0 overflow-auto">
         {{-- Alt+1 Rezervasyon --}}
         <section data-tab-panel="reservation" class="grid gap-x-6 gap-y-3 p-3 lg:grid-cols-2">
@@ -663,8 +666,8 @@
             @if ($pkg)
                 <div><b>{{ $pkg->code }}</b> {{ $pkg->name }} <span class="text-muted text-[12.5px]">· {{ __('pms.res.rate_code') }} {{ $r->rateCode->code }} · {{ $pkg->is_included_in_rate ? __('pms.card.pkg_included') : __('pms.card.pkg_extra') }} · {{ __('pms.catalog.rhythms.'.($pkg->posting_rhythm ?: 'every_night')) }}</span></div>
                 <table class="grid-table max-w-2xl">
-                    <thead><tr><th>{{ __('pms.billing.department_code') }}</th><th>{{ __('pms.card.pkg_calc') }}</th><th class="text-right">{{ __('pms.card.pkg_adult') }}</th><th class="text-right">{{ __('pms.card.pkg_child') }}</th></tr></thead>
-                    <tbody>@foreach ($boardElements as $e)<tr><td>{{ $e->code }} {{ $e->name }}</td><td>{{ __('pms.card.pkg_calcs.'.$e->calc) }}</td><td class="text-right">{{ $money($e->amount_adult) }}</td><td class="text-right">{{ $money($e->amount_child) }}</td></tr>@endforeach</tbody>
+                    <thead><tr><th>{{ __('pms.billing.department_code') }}</th><th>{{ __('pms.card.pkg_calc') }}</th><th class="text-right">{{ __('pms.card.pkg_adult') }}</th><th class="text-right">{{ __('pms.card.pkg_child') }}</th><th>{{ __('pms.catalog.currency') }}</th></tr></thead>
+                    <tbody>@foreach ($boardElements as $e)<tr><td>{{ $e->code }} {{ $e->name }}</td><td>{{ __('pms.card.pkg_calcs.'.$e->calc) }}</td><td class="text-right">{{ $money($e->amount_adult) }}</td><td class="text-right">{{ $money($e->amount_child) }}</td><td>{{ $e->currency_code ?? $r->rateCode->currency_code }}</td></tr>@endforeach</tbody>
                 </table>
             @else
                 <p class="text-muted">{{ __('pms.card.no_package') }}</p>
@@ -681,7 +684,7 @@
                         @forelse ($addonPackages as $ap)
                             <tr data-addon-row="{{ $ap->id }}"><td class="font-semibold">{{ $ap->code }} {{ $ap->name }} <span class="text-muted text-[12px]">{{ $ap->is_included_in_rate ? __('pms.card.pkg_included') : __('pms.card.pkg_extra') }}</span></td>
                                 <td>{{ __('pms.catalog.rhythms.'.($ap->posting_rhythm ?: 'every_night')) }}</td><td class="text-right">{{ $ap->quantity }}</td>
-                                <td>{{ $date($ap->date_from) }}</td><td>{{ $date($ap->date_to) }}</td><td class="text-right">{{ $ap->amount_override !== null ? $money($ap->amount_override) : '' }}</td>
+                                <td>{{ $date($ap->date_from) }}</td><td>{{ $date($ap->date_to) }}</td><td class="text-right">{{ $ap->amount_override !== null ? $money($ap->amount_override).' '.($ap->currency_code ?? $r->currency_code) : '' }}</td>
                                 <td>@unless ($locked)<button form="ap-del-{{ $ap->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
                         @empty
                             <tr><td colspan="7" class="text-center text-muted py-3">{{ __('pms.card.addon_none') }}</td></tr>

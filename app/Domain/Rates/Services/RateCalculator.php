@@ -34,7 +34,7 @@ class RateCalculator
     private function baseQuote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands, int $extraBeds, int $depth, ?string $roomNumber): RateQuote
     {
         $row = $this->findRow($rateCode, $roomTypeId, $date, $roomNumber);
-        $package = $this->packageAmount($rateCode, $adults, array_sum($childBands));
+        $package = $this->packageAmount($rateCode, $adults, (int) array_sum($childBands), $date->toDateString());
 
         if ($row) {
             $weekend = ((int) $rateCode->weekend_days & (1 << ($date->dayOfWeekIso - 1))) !== 0;
@@ -142,20 +142,14 @@ class RateCalculator
         return round($amount, 2);
     }
 
-    private function packageAmount(RateCode $rateCode, int $adults, int $children): float
+    /** Fiyat kodunun dövizinde (HATA-159); eleman kuru girilmemişse 0 (rezervasyon uyarır, gece kapanışı kur girilmeden yazmaz). */
+    private function packageAmount(RateCode $rateCode, int $adults, int $children, string $date): float
     {
         if (! $rateCode->package_id) {
             return 0.0;
         }
 
-        return round($rateCode->package->elements->sum(function ($e) use ($adults, $children) {
-            return match ($e->calc) {
-                'per_room' => (float) $e->amount_adult,
-                'per_adult' => $adults * (float) $e->amount_adult,
-                'per_child' => $children * (float) $e->amount_child,
-                default => $adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
-            };
-        }), 2);
+        return PackagePosting::value($rateCode->package->elements, $adults, $children, $rateCode->currency_code, (int) $rateCode->property_id, $date) ?? 0.0;
     }
 
     private function round(float $amount, ?string $rounding): float

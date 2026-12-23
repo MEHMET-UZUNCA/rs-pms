@@ -11,6 +11,7 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\RateGuardrailService;
 use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
@@ -653,7 +654,8 @@ class ReservationCardController extends Controller
             'reservationItems' => $reservation->exists ? DB::table('pms_reservation_items as ri')->join('pms_items as i', 'i.id', '=', 'ri.item_id')
                 ->where('ri.reservation_id', $reservation->id)->orderBy('ri.date_from')->get(['ri.*', 'i.code', 'i.name']) : collect(),
             'boardElements' => $reservation->exists && $reservation->rateCode?->package_id ? DB::table('pms_package_elements as e')->join('pms_transaction_codes as t', 't.id', '=', 'e.transaction_code_id')
-                ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 't.code', 't.name']) : collect(),
+                ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 'e.currency_code', 't.code', 't.name']) : collect(),
+            'packageWarnings' => $reservation->exists && ! in_array($reservation->status, ['cancelled', 'no_show', 'checked_out'], true) ? PackagePosting::warnings($reservation) : [],   // HATA-159
             'addonPackages' => $reservation->exists ? DB::table('pms_reservation_packages as rp')->join('pms_packages as pk', 'pk.id', '=', 'rp.package_id')   // HATA-115
                 ->where('rp.reservation_id', $reservation->id)->orderBy('rp.date_from')->orderBy('rp.id')->get(['rp.*', 'pk.code', 'pk.name', 'pk.posting_rhythm', 'pk.is_included_in_rate']) : collect(),
             'packageChoices' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'addon')->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),

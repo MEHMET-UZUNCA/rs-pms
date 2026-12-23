@@ -6,6 +6,7 @@ use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateGuardrailService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
@@ -56,9 +57,9 @@ class NightPriceService
                     throw new ReservationException(__('pms.nprice.err_posted', ['date' => $night->stay_date->format('d.m.Y')]));
                 }
                 // HATA-93: fiyata dahil pansiyon payının altına inilemez (gece kapanışında oda payı eksi olurdu)
-                if ($amount < (float) $night->package_included_amount - 0.005) {
+                if ($amount < ($included = PackagePosting::includedShare($night, $reservation)) - 0.005) {
                     throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $night->stay_date->format('d.m.Y'),
-                        'amount' => number_format((float) $night->package_included_amount, 2, ',', '.')]));
+                        'amount' => number_format($included, 2, ',', '.')]));
                 }
                 $old = round((float) $night->amount, 2);
                 $code = $night->rate_code_id === $rateCode->id ? $rateCode : RateCode::query()->with('roomTransactionCode')->findOrFail($night->rate_code_id);

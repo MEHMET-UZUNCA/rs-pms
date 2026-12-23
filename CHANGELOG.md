@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-159: dövizli fiyat kodunda paket tutarı artık kendi para biriminde** (Suite8 Packages → Currency). Ayarlar → Paketler'de elemanın para
+  birimi var (yeni elemanda otelin parası); 100 EUR fiyat + 500 TRY kahvaltı, kur 37 → 3.200 oda + 500 kahvaltı, folyo toplamı aynı. Var olan
+  elemanların anlamı değişmez (para birimi boş = fiyatın dövizi); etkilenen paket, fiyat kodu ve gece sayısı ekranda listelenir, seçim yalnız
+  yazılmamış gecelere uygulanır. Paket fiyatın tamamını alıyorsa kurulumda ve rezervasyonda uyarı. Migration
+  `2026_12_31_120000_package_element_currency` (iki boş geçilebilir sütun, yeniden çalıştırılabilir). docs/03. Test: `PackageCurrencyTest`. (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

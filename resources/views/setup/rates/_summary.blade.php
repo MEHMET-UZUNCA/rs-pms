@@ -18,7 +18,7 @@
     </tbody></table>
     @if ($rate->package && $rate->package->elements->isNotEmpty())
         <div class="mt-2 font-semibold">{{ __('pms.rates.package_link') }}</div>
-        @foreach ($rate->package->elements as $e)<div class="text-center">{{ $e->transactionCode?->name }} {{ $money($e->amount_adult) }}</div>@endforeach
+        @foreach ($rate->package->elements as $e)<div class="text-center">{{ $e->transactionCode?->name }} {{ $money($e->amount_adult) }} {{ $e->currency_code ?? $rate->currency_code }}</div>@endforeach
     @endif
 
     <h3 class="mt-4 text-[16px] font-semibold text-brand-700">{{ __('pms.rates.detail_info') }}</h3>
