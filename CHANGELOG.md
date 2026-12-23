@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Gece sorgusu koruması (HATA-102) Fidelio tamamlama dosyalarını tanır:** `ActiveNightsGuardTest` izin listesine `FidelioProisvExtras`
+  ve `FidelioCompletion` gerekçesiyle eklendi (geceyi durumundan bağımsız legacy_id ile bağlar); satırlar gelistirme/gece-yerinde ile
+  aynı (birleşmede çakışmaz). (M.U)
 - **Fidelio'da artık olmayan gece promosyonu "artık yok" işaretlenir; en eski gün okumasında geçici hata yeniden denenir (Dev2
   incelemesi, koordinatör kararı):** tamamlama imlecinin yazdığı gece promosyonu satırı (`legacy_system`) gecenin okuması başarılıyken
   Fidelio'da artık yoksa (kural kalktı, kod ya da kodsuz kuralın adı / türü değişti, gecenin satırı kalmadı) silinmez, `removed_at` ile
