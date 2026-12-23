@@ -125,6 +125,7 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('setup.rebate', 'İndirim kodları (rebate)', 'setup', ['SUP', 'IT1', 'ACC', 'FOM']);
         $this->permission('setup.document_templates', 'Belge şablonları (kayıt kartı)', 'setup', ['SUP', 'IT1', 'FOM']);
+        $this->permission('setup.api_clients', 'Web API anahtarları', 'setup', ['SUP', 'IT1']);
         $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
         // Logo aktarımı (docs/05) — Varsayılan: eşleme ve aktarım muhasebe, geçmiş günü yeniden üretme yalnız SUP / IT1
         $this->permission('setup.logo', 'Logo hesap eşlemesi', 'setup', ['SUP', 'IT1', 'ACC']);

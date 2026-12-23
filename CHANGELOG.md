@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Web API anahtarları ekranı (H2-11):** Ayarlar → Arayüzler ve aktarım → Web API Anahtarları. Liste (kapsam, durum, bitiş, son kullanım, dakikadaki
+  istek sınırı), yeni anahtar, ad / sınır değişikliği ve iptal. Anahtar yalnız bir kez gösterilir; veritabanında özeti durur, değişiklik kaydına ne
+  anahtar ne özeti yazılır. `pms:api-client` komutu aynı servisi kullanıyor ve artık o da değişiklik kaydı bırakıyor. Yeni yetki `setup.api_clients`
+  (SUP, IT1). Belge: docs/11 §11.1. Test: `ApiClientSetupTest`. (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.

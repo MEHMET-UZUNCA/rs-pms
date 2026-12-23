@@ -663,6 +663,13 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // H2-11: web API anahtarları (pms:api-client ile aynı kurallar)
+    Route::middleware('permission:setup.api_clients')->prefix('settings/api-clients')->name('setup.api-clients.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'store'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\ApiClientController::class, 'update'])->whereNumber('id')->name('update');
+        Route::post('/{id}/revoke', [\App\Http\Controllers\Setup\ApiClientController::class, 'revoke'])->whereNumber('id')->name('revoke');
+    });
     // --- Geliştirici 1, parti 6 (fiyat kısıtlamaları) ---
     Route::middleware('permission:setup.rate_restrictions')->prefix('settings/rate-restrictions')->name('setup.rate-restrictions.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'index'])->name('index');

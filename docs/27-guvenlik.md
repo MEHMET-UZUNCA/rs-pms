@@ -144,8 +144,11 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/housekeeping/mobile` | housekeeping.mobile | housekeeping.view |
 | POST | `/housekeeping/outages` | housekeeping.outage | housekeeping.view + housekeeping.outage |
 | POST | `/housekeeping/outages/{outage}/release` | housekeeping.release | housekeeping.view + housekeeping.outage |
+| GET | `/housekeeping/print` | housekeeping.print | housekeeping.view |
 | POST | `/housekeeping/service-flags` | housekeeping.service-flags | housekeeping.view + housekeeping.service_flags |
 | POST | `/housekeeping/status` | housekeeping.status | housekeeping.view + housekeeping.status |
+| GET | `/housekeeping/turndown` | housekeeping.turndown | housekeeping.view |
+| POST | `/housekeeping/turndown/{reservation}` | housekeeping.turndown.mark | housekeeping.view + housekeeping.status |
 | GET | `/invoices/{invoice}` | invoices.show | cashiering.billing |
 | POST | `/invoices/{invoice}/credit` | invoices.credit | cashiering.credit_bill |
 | POST | `/invoices/{invoice}/printed` | invoices.printed | cashiering.billing |
@@ -197,6 +200,9 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/profiles/{profile}/edit` | profiles.edit | profiles.view + profiles.edit |
 | POST | `/profiles/{profile}/extras/{kind}` | profiles.extras.store | profiles.view + profiles.edit |
 | POST | `/profiles/{profile}/extras/{kind}/{id}/delete` | profiles.extras.destroy | profiles.view + profiles.edit |
+| GET | `/profiles/{profile}/fidelio` | profiles.fidelio | profiles.view + profiles.edit |
+| GET | `/profiles/{profile}/fidelio/stays/{legacy}` | profiles.fidelio-stay | profiles.view + profiles.edit |
+| GET | `/profiles/{profile}/fidelio/stays/{legacy}/folio` | profiles.fidelio-stay-folio | profiles.view + cashiering.billing |
 | GET | `/profiles/{profile}/merge` | profiles.merge-form | profiles.view + profiles.edit |
 | POST | `/profiles/{profile}/merge` | profiles.merge | profiles.view + profiles.edit |
 | GET | `/profiles/{profile}/summary` | profiles.summary | profiles.view |
@@ -204,8 +210,14 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/quick-reservation` | reservations.quick | reservations.view |
 | GET | `/rate-query` | reservations.rate-query | reservations.view |
 | GET | `/reconciliation` | migration.reconciliation | migration.reconcile |
+| GET | `/reconciliation/daily` | migration.daily | migration.reconcile |
+| GET | `/reconciliation/daily/export` | migration.daily.export | migration.reconcile |
+| POST | `/reconciliation/daily/read` | migration.daily.read | migration.reconcile + setup.migration |
 | GET | `/registration-cards` | registration-cards.batch | reservations.view |
 | GET | `/reports` | reports.index | — Raporlar: liste ve rapor, rapor grubunun izniyle (denetçide) |
+| POST | `/reports/saved` | reports.saved.store | — Favori rapor kaydetme: raporun grubunun izni, paylaşmak reports.saved_share (denetçide) |
+| DELETE | `/reports/saved/{id}` | reports.saved.destroy | — Favori rapor silme: kendi; paylaşılan reports.saved_share ile (denetçide) |
+| GET | `/reports/saved/{id}` | reports.saved.run | — Favori raporu açma: kendi ya da paylaşılan, raporun grubunun izniyle (denetçide) |
 | GET | `/requests` | requests.index | front_office.requests |
 | POST | `/requests` | requests.store | front_office.requests |
 | GET | `/requests/{trace}` | requests.show | front_office.requests |
@@ -220,6 +232,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/reservations/profiles` | reservations.profiles | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}` | reservations.edit | reservations.view + reservations.edit |
 | PUT | `/reservations/{reservation}` | reservations.update | reservations.view + reservations.edit |
+| DELETE | `/reservations/{reservation}/block` | reservations.block.detach | reservations.view + reservations.edit |
+| POST | `/reservations/{reservation}/block` | reservations.block.attach | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/board` | reservations.board | reservations.edit |
 | POST | `/reservations/{reservation}/cancel` | reservations.cancel | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/cancel-penalty` | reservations.cancel-penalty | reservations.edit |
@@ -229,6 +243,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/reservations/{reservation}/confirmation-letter` | reservations.letter-send | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/deposits` | reservations.deposits.store | reservations.edit |
 | POST | `/reservations/{reservation}/deposits/{deposit}` | reservations.deposits.status | reservations.edit |
+| GET | `/reservations/{reservation}/fidelio` | reservations.fidelio | reservations.view + reservations.edit |
+| GET | `/reservations/{reservation}/fidelio/folio` | reservations.fidelio-folio | reservations.view + cashiering.billing |
 | POST | `/reservations/{reservation}/fixed-charges` | reservations.fixed-charges.store | reservations.edit |
 | DELETE | `/reservations/{reservation}/fixed-charges/{charge}` | reservations.fixed-charges.destroy | reservations.edit |
 | POST | `/reservations/{reservation}/guests` | reservations.guests.store | reservations.edit |
@@ -236,6 +252,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/reservations/{reservation}/items` | reservations.items.store | reservations.edit |
 | DELETE | `/reservations/{reservation}/items/{item}` | reservations.items.destroy | reservations.edit |
 | POST | `/reservations/{reservation}/night-prices` | reservations.night-prices | reservations.edit + reservations.rate_override |
+| GET | `/reservations/{reservation}/no-show` | reservations.no-show-form | reservations.edit |
+| POST | `/reservations/{reservation}/no-show` | reservations.no-show | reservations.edit |
 | POST | `/reservations/{reservation}/options/{kind}` | reservations.options.store | reservations.edit |
 | POST | `/reservations/{reservation}/options/{kind}/{id}` | reservations.options.update | reservations.edit |
 | POST | `/reservations/{reservation}/packages` | reservations.packages.store | reservations.edit |
@@ -262,6 +280,10 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/room-moves/{move}/reason` | room-moves.reason | reservations.edit |
 | GET | `/room-rack` | front-office.room-rack | reservations.view |
 | POST | `/room-rack/{reservation}/move` | front-office.room-rack.move | reservations.edit |
+| GET | `/settings/api-clients` | setup.api-clients.index | setup.api_clients |
+| POST | `/settings/api-clients` | setup.api-clients.store | setup.api_clients |
+| PUT | `/settings/api-clients/{id}` | setup.api-clients.update | setup.api_clients |
+| POST | `/settings/api-clients/{id}/revoke` | setup.api-clients.revoke | setup.api_clients |
 | GET | `/settings/audit-log` | setup.audit | setup.audit |
 | GET | `/settings/codes/{key?}` | setup.codes | setup.options |
 | POST | `/settings/codes/{key}` | setup.codes.store | setup.options |
@@ -294,10 +316,19 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/settings/fidelio-import` | setup.fidelio-sync | setup.migration |
 | POST | `/settings/fidelio-import` | setup.fidelio-sync.save | setup.migration |
 | POST | `/settings/fidelio-import/balances` | setup.fidelio-sync.balances | setup.migration |
+| POST | `/settings/fidelio-import/completion/{action}` | setup.fidelio-sync.completion | setup.migration |
+| GET | `/settings/fidelio-import/connection` | setup.fidelio-sync.connection | setup.migration |
+| POST | `/settings/fidelio-import/connection` | setup.fidelio-sync.connection.save | setup.migration |
 | POST | `/settings/fidelio-import/entity/{entity}` | setup.fidelio-sync.entity | setup.migration |
 | POST | `/settings/fidelio-import/entity/{entity}/{action}` | setup.fidelio-sync.control | setup.migration |
+| POST | `/settings/fidelio-import/folio/{action}` | setup.fidelio-sync.folio | setup.migration |
+| GET | `/settings/fidelio-import/gaps` | setup.fidelio-sync.gaps | setup.migration |
+| GET | `/settings/fidelio-import/gaps/export` | setup.fidelio-sync.gaps.export | setup.migration |
+| GET | `/settings/fidelio-import/gaps/orphans/{entity}/{key}` | setup.fidelio-sync.gaps.orphan | setup.migration |
+| POST | `/settings/fidelio-import/gaps/{gap}` | setup.fidelio-sync.gaps.decide | setup.migration |
 | POST | `/settings/fidelio-import/master/{action}` | setup.fidelio-sync.master | setup.migration |
 | POST | `/settings/fidelio-import/test` | setup.fidelio-sync.test | setup.migration |
+| POST | `/settings/fidelio-import/trial` | setup.fidelio-sync.trial | setup.migration |
 | GET | `/settings/general` | setup.global | setup.options |
 | POST | `/settings/general/{tab}` | setup.global.update | setup.options |
 | GET | `/settings/inspection-checklists` | setup.inspection-checklists.index | setup.rooms |
@@ -319,6 +350,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/settings/migration-center` | setup.migration | setup.migration |
 | GET | `/settings/migration-center/changes` | setup.migration.changes | setup.migration |
 | POST | `/settings/migration-center/check` | setup.migration.check | setup.migration |
+| POST | `/settings/migration-center/missing-codes/open-all` | setup.migration.missing.open-all | setup.migration |
+| POST | `/settings/migration-center/missing-codes/{id}` | setup.migration.missing.open | setup.migration |
 | POST | `/settings/migration-center/mode` | setup.migration.mode | setup.migration |
 | POST | `/settings/migration-center/modules` | setup.migration.modules | setup.migration |
 | POST | `/settings/migration-center/negotiated-rates` | setup.migration.negotiated | setup.migration |
@@ -326,6 +359,10 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | DELETE | `/settings/migration-center/steps/{id}` | setup.migration.step.delete | setup.migration |
 | POST | `/settings/migration-center/steps/{id}` | setup.migration.toggle | setup.migration |
 | POST | `/settings/migration-center/sync` | setup.migration.live | setup.migration |
+| GET | `/settings/occupancy-rates` | setup.occupancy-rates.index | setup.occupancy_rates |
+| POST | `/settings/occupancy-rates` | setup.occupancy-rates.store | setup.occupancy_rates |
+| DELETE | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.destroy | setup.occupancy_rates |
+| PUT | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.update | setup.occupancy_rates |
 | GET | `/settings/outlets` | setup.outlets.index | setup.outlets |
 | POST | `/settings/outlets` | setup.outlets.store | setup.outlets |
 | GET | `/settings/outlets/new` | setup.outlets.create | setup.outlets |
@@ -375,10 +412,6 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/settings/rate-guardrails` | setup.rate-guardrails.store | setup.rate_guardrails |
 | DELETE | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.destroy | setup.rate_guardrails |
 | PUT | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.update | setup.rate_guardrails |
-| GET | `/settings/occupancy-rates` | setup.occupancy-rates.index | setup.occupancy_rates |
-| POST | `/settings/occupancy-rates` | setup.occupancy-rates.store | setup.occupancy_rates |
-| DELETE | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.destroy | setup.occupancy_rates |
-| PUT | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.update | setup.occupancy_rates |
 | GET | `/settings/rate-restrictions` | setup.rate-restrictions.index | setup.rate_restrictions |
 | POST | `/settings/rate-restrictions` | setup.rate-restrictions.apply | setup.rate_restrictions |
 | GET | `/settings/rebate-codes` | setup.rebate-codes.index | setup.rebate |
@@ -455,6 +488,11 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | DELETE | `/settings/voucher-types/{id}` | setup.voucher-types.destroy | setup.voucher |
 | PUT | `/settings/voucher-types/{id}` | setup.voucher-types.update | setup.voucher |
 | GET | `/shortcuts` | shortcuts | — Kısayol listesi (statik) |
+| GET | `/statistics/budget` | statistics.budget | statistics.budget |
+| POST | `/statistics/budget/days` | statistics.budget.days | statistics.budget |
+| POST | `/statistics/budget/month` | statistics.budget.month | statistics.budget |
+| GET | `/statistics/manual` | statistics.manual | statistics.manual |
+| POST | `/statistics/manual` | statistics.manual.store | statistics.manual |
 | GET | `/turnaway` | turnaways.index | reservations.view |
 | POST | `/turnaway` | turnaways.store | reservations.edit |
 | DELETE | `/turnaway/{id}` | turnaways.destroy | reservations.edit |

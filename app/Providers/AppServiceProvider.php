@@ -5,15 +5,16 @@ namespace App\Providers;
 use Illuminate\Database\Events\TransactionBeginning;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ApiClientService;
 use App\Domain\Pbx\PbxObserver;
 use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Middleware\AuthenticateApiClient;
 use App\Models\User;
+use App\Support\Database\TablePrefix;
 use App\Support\DbTimezone;
 use App\Support\PermissionSet;
-use App\Support\Database\TablePrefix;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Database\Events\ConnectionEstablished;
@@ -69,8 +70,8 @@ class AppServiceProvider extends ServiceProvider
         // Web API: sayaç istemci anahtarına bağlı (otelin web sunucusu tek IP); okuma ve yazma ayrı (HATA-44)
         // (throttle, ara katman önceliği yüzünden AuthenticateApiClient'tan önce çalışır: istemci anahtardan okunur)
         $apiKey = fn (Request $r, string $kind) => $kind.':'.(($c = AuthenticateApiClient::client($r)) ? 'client:'.$c->id : 'ip:'.$r->ip());
-        RateLimiter::for('api-read', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->read_per_minute ?: 120))->by($apiKey($r, 'read')));
-        RateLimiter::for('api-write', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->write_per_minute ?: 30))->by($apiKey($r, 'write')));
+        RateLimiter::for('api-read', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->read_per_minute ?: ApiClientService::READ_PER_MINUTE))->by($apiKey($r, 'read')));
+        RateLimiter::for('api-write', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->write_per_minute ?: ApiClientService::WRITE_PER_MINUTE))->by($apiKey($r, 'write')));
 
         // Santral (PBX): check-in / check-out / oda değişimi / yetki ve ad değişikliği kuyruğa
         Reservation::updated(fn (Reservation $r) => app(PbxObserver::class)->reservationUpdated($r));
