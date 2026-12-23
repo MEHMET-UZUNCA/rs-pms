@@ -7,12 +7,15 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
+use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Migration\Center\ManualChanges;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Support\ChildCategories;
@@ -24,6 +27,7 @@ use App\Support\PlainData;
 use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -2142,20 +2146,13 @@ class FidelioImporter
         }
         $old = DB::table('pms_reservation_nights')->where('reservation_id', $id)->get()->keyBy(fn ($n) => substr((string) $n->stay_date, 0, 10));
         if (in_array('dates', $keep, true)) {
-            // Geceler RS PMS'te kalır; korunmayan oda / kişi sayısı gecelere de yansır
-            $nightValues = [];
+            // Geceler RS PMS tarihlerinde kalır; korunmayan oda gecelere de yansır
             if (! in_array('room', $keep, true) && array_key_exists('room_id', $values)) {
                 DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('stay_date', '>=', $this->property->current_business_date->toDateString())
                     ->update(['room_id' => $values['room_id']]);
             }
-            if (! in_array('pax', $keep, true)) {
-                $nightValues = array_intersect_key($values, array_flip(self::KEEP['pax']));
-            }
-            if ($nightValues) {
-                DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('status', 'expected')->update($nightValues);
-            }
 
-            return [$values, null];
+            return [$this->followKeptDates($id, $current, $values, $nights, $keep, $old), null];
         }
         foreach ($nights as &$night) {
             $was = $old[$night['stay_date']] ?? null;
@@ -2189,6 +2186,98 @@ class FidelioImporter
         }
 
         return [$values, $nights];
+    }
+
+    /**
+     * HATA-154: tarihleri RS PMS'te elle değişmiş rezervasyonun korunan gecelerine Fidelio'nun elle değişmeyen alanları yazılır; başlık ile
+     * geceler ayrışmaz. Oda tipi her gecede başlığınki (ortak gecede Fidelio gecesininki). Kişi korunmuyorsa ortak gecede Fidelio gecesinin,
+     * yalnız RS PMS'te olan gecede başlığın kişi sayısı. Fiyat korunmuyorsa ortak gecede Fidelio gecesinin fiyat alanları (kod, tutar, döviz),
+     * yalnız RS PMS'te olan gecede yeni fiyat koduna göre RS PMS fiyatı (fiyat kodunun o güne fiyatı yoksa son Fidelio gecesinin tutarı,
+     * "eski PMS fiyatı"). Elle fiyatlı gecenin (kart / gece fiyatı; Fidelio fiyatı değil) fiyat alanları ve folyoya işlenmiş gece değişmez.
+     * Başlığın toplamları iptal olmayan gecelerden.
+     *
+     * @param  array<string, mixed>  $current  RS PMS'teki başlık
+     * @param  array<string, mixed>  $values  yazılacak başlık (korunanlar çıkarılmış)
+     * @param  list<array<string, mixed>>  $nights  Fidelio geceleri
+     * @param  list<string>  $keep
+     * @param  Collection<string, object>  $old  RS PMS geceleri (tarih → satır)
+     * @return array<string, mixed> başlık değerleri
+     */
+    private function followKeptDates(int $id, array $current, array $values, array $nights, array $keep, $old): array
+    {
+        $header = array_merge($current, $values);
+        $fidelio = collect($nights)->keyBy(fn ($n) => substr((string) $n['stay_date'], 0, 10));
+        $keepPax = in_array('pax', $keep, true);
+        $keepRate = in_array('rate', $keep, true);
+        $lastFidelio = $fidelio->sortKeys()->last();
+        $rateCode = $keepRate ? null : RateCode::query()->with('package', 'roomTransactionCode')->find($header['rate_code_id']);
+        foreach ($old as $date => $was) {
+            if ($was->status === 'cancelled' || $was->posted_posting_id !== null) {
+                continue;   // iptal gece toplama girmez; folyoya işlenmiş gece değişmez
+            }
+            $f = $fidelio[$date] ?? null;
+            $set = ['room_type_id' => $f['room_type_id'] ?? $header['room_type_id']];
+            if (! $keepPax) {
+                foreach (self::KEEP['pax'] as $column) {
+                    $set[$column] = $f[$column] ?? $header[$column];
+                }
+            }
+            $manual = (bool) $was->is_overridden && $was->override_source !== null && $was->override_source !== 'legacy';
+            if (! $keepRate && ! $manual) {
+                if ($f !== null) {
+                    foreach (self::KEEP_NIGHT_RATE as $column) {
+                        $set[$column] = $f[$column];
+                    }
+                } else {
+                    $set += $this->rsNightPrice($rateCode, $header, $set + (array) $was, $date, $lastFidelio);
+                }
+            }
+            DB::table('pms_reservation_nights')->where('id', $was->id)->update($set + ['updated_at' => now()]);
+        }
+        $active = DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('status', '<>', 'cancelled');
+        $values['total_room_amount'] = round((float) (clone $active)->sum('amount'), 2);
+        $values['total_package_amount'] = round((float) (clone $active)->sum('package_amount'), 2);
+        if (! $keepRate) {
+            $values['is_rate_overridden'] = (clone $active)->where('is_overridden', true)->exists();
+        }
+
+        return $values;
+    }
+
+    /**
+     * Yalnız RS PMS'te olan gece: başlığın fiyat koduna göre RS PMS fiyatı (fiyat motoru). Fiyat kodunun o güne fiyatı yoksa (Geçiş
+     * Merkezi'nden açılmış fiyatsız kod) son Fidelio gecesinin tutarı "eski PMS fiyatı" olarak.
+     *
+     * @param  array<string, mixed>  $header
+     * @param  array<string, mixed>  $night  gecenin güncel alanları
+     * @param  array<string, mixed>|null  $lastFidelio
+     * @return array<string, mixed>
+     */
+    private function rsNightPrice(?RateCode $rateCode, array $header, array $night, string $date, ?array $lastFidelio): array
+    {
+        $chargeType = (int) ($header['charge_room_type_id'] ?? $header['room_type_id']);
+        $set = ['rate_code_id' => $header['rate_code_id'], 'package_id' => $this->ratePackage((int) $header['rate_code_id']), 'charge_room_type_id' => $chargeType,
+            'currency_code' => $header['currency_code'] ?? $night['currency_code'] ?? null];
+        $bands = [];
+        foreach (ChildCategories::FIELDS as $band => $column) {
+            $bands[$band] = (int) ($night[$column] ?? 0);
+        }
+        $quote = $rateCode ? app(RateCalculator::class)->quote($rateCode, $chargeType, CarbonImmutable::parse($date), (int) $night['adults'], $bands) : null;
+        if ($quote !== null && $quote->amount !== null) {
+            $amount = round((float) $quote->amount, 2);
+            $foreign = $set['currency_code'] !== null && $set['currency_code'] !== $this->property->base_currency;
+
+            return $set + ['amount' => $amount, 'net_amount' => round((float) app(TaxCalculator::class)->split($rateCode->roomTransactionCode, $amount, CarbonImmutable::parse($date))['net'], 2),
+                'package_amount' => $quote->packageAmount, 'package_included_amount' => $rateCode->package?->is_included_in_rate ? $quote->packageAmount : 0,
+                'manual_amount' => null, 'is_overridden' => false, 'override_source' => null, 'foreign_amount' => $foreign ? $amount : null,
+                'is_complimentary' => (bool) ($header['is_complimentary'] ?? false), 'is_house_use' => (bool) ($header['is_house_use'] ?? false)];
+        }
+        if ($lastFidelio === null) {
+            return [];
+        }
+        $legacy = array_intersect_key($lastFidelio, array_flip(self::KEEP_NIGHT_RATE));
+
+        return array_merge($legacy, ['is_overridden' => true, 'override_source' => 'legacy', 'manual_amount' => $lastFidelio['amount']]);
     }
 
     private function defaultReservationType(bool $tentative): int

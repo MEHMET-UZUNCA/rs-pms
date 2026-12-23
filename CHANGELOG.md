@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-154 — tarihi elle değişmiş Fidelio rezervasyonunda başlık ile geceler ayrışmaz:** RS PMS'te tarihi elle değişmiş rezervasyonda
+  Fidelio'nun oda tipi / fiyat değişikliği yalnız başlığa yazılıyordu (geceler eski oda tipi, kod ve fiyatla kalıyordu). Artık elle
+  değişmeyen alanlar korunan tarihlerin gecelerine de yazılır: oda tipi; kişi sayısı (elle değişmediyse); fiyat (elle değişmediyse) Fidelio'da
+  da olan gecede Fidelio'nun gece fiyatı ve kodu, yalnız RS PMS'te olan gecede yeni koda göre RS PMS fiyatı. Elle değişen alan başlıkta da
+  gecede de korunur. Elle fiyatlı ve folyoya işlenmiş gece değişmez; başlık toplamı gecelerden. Belge: docs/18 §3. Test:
+  `ManualDatesNightsTest` (tarih / kişi / fiyat birleşimleri). (M.U)
 - Canlıya geçiş yönergesi (docs/28 §28.8) geçiş gecesine adım 7.5 eklendi: iş günü eşitlendikten sonra Müsaitlik ekranında paralel dönem aralığı için 31 günlük parçalarla *Yeniden hesapla*. Paralel dönemde geride kalan günlerde çıkmış misafirin kalınan gecesi böylece satışa girer (HATA-153). Fidelio'dan yazılan geçmiş günlerin oda sayısı korunur.
 - Doğum tarihinde yıl başta yazılmış tireli tarih (`80-12-31`) artık gün iki haneli yıl sanılarak 1931 olmuyor. Tireli biçimde iki haneli yıl yalnız harfli ayla (`15-MAR-45`) aranıyor (inceleme Dev4).
 - Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.
