@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-48: profil birleştirme ayrı yetki** (`profiles.merge`; Varsayılan (Suite8)): başlangıçta SUP, IT1, FOM ve varsa rezervasyon müdürü rolü;
+  ön büro çalışanında yok. Cari hesabı olan profilde A/R yetkisi de gerekir. Onay penceresi taşınacak kayıtları sayar. docs/27. Test:
+  `ProfileScreenTest`. (M.U)
 - **HATA-160: ana folyoya yönlendirilen oda ücretinde "oda no · misafir"** Billing ekranında, folyo baskısında ve faturada görünüyor (Suite8).
   Yeni kayıtlarda kaynak rezervasyon, folyo ve profil alanları dolar; eski kayıtlar değiştirilmeden gece bağından gösterilir. Bakiye, vergi, Logo,
   komisyon ve indirim kuralı aynı; PROISV `POSTING_ORG_*` sütunları bu satırlarda artık dolu. docs/03. Test: `RoutedChargeSourceTest`. (M.U)

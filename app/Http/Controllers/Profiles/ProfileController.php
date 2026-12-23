@@ -290,12 +290,15 @@ class ProfileController extends Controller
         abort_if((bool) $profile->merged_into_id, 404);
         $q = trim((string) $request->query('q', ''));
 
-        return view('profiles.merge', [
-            'profile' => $profile->load(['addresses', 'communications']), 'candidates' => $merge->candidates($profile), 'q' => $q,
-            'found' => $q === '' ? collect() : Profile::query()->where('property_id', $profile->property_id)->where('type', $profile->type)->where('id', '!=', $profile->id)
+        $candidates = $merge->candidates($profile);
+        $found = $q === '' ? collect() : Profile::query()->where('property_id', $profile->property_id)->where('type', $profile->type)->where('id', '!=', $profile->id)
                 ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
-                ->get(['id', 'display_name', 'birth_date', 'nationality_code']),
-        ]);
+                ->get(['id', 'display_name', 'birth_date', 'nationality_code']);
+        $ids = $candidates->pluck('id')->merge($found->pluck('id'))->push($profile->id)->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        // SORU-48: onay penceresi taşınacakları söyler; cari hesaplı profil A/R hakkı olmadan birleştirilemez
+        return view('profiles.merge', ['profile' => $profile->load(['addresses', 'communications']), 'candidates' => $candidates, 'q' => $q, 'found' => $found,
+            'preview' => ProfileMergeService::preview($ids), 'blocked' => Gate::allows('permission', 'cashiering.ar') ? [] : ProfileMergeService::withArAccount($ids)]);
     }
 
     public function merge(Request $request, Profile $profile, ProfileMergeService $merge): RedirectResponse
@@ -303,6 +306,9 @@ class ProfileController extends Controller
         $this->own($profile);
         $data = $request->validate(['other_id' => ['required', 'integer'], 'keep' => ['required', Rule::in(['this', 'other'])]]);
         $other = Profile::query()->where('property_id', $profile->property_id)->findOrFail($data['other_id']);
+        if (ProfileMergeService::withArAccount([(int) $profile->id, (int) $other->id]) && ! Gate::allows('permission', 'cashiering.ar')) {
+            return back()->with('error', __('pms.merge.err_ar'));   // SORU-48
+        }
         [$keep, $drop] = $data['keep'] === 'this' ? [$profile, $other] : [$other, $profile];
         try {
             $merge->merge($keep, $drop, $request->user()->id);

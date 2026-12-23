@@ -203,8 +203,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/profiles/{profile}/fidelio` | profiles.fidelio | profiles.view + profiles.edit |
 | GET | `/profiles/{profile}/fidelio/stays/{legacy}` | profiles.fidelio-stay | profiles.view + profiles.edit |
 | GET | `/profiles/{profile}/fidelio/stays/{legacy}/folio` | profiles.fidelio-stay-folio | profiles.view + cashiering.billing |
-| GET | `/profiles/{profile}/merge` | profiles.merge-form | profiles.view + profiles.edit |
-| POST | `/profiles/{profile}/merge` | profiles.merge | profiles.view + profiles.edit |
+| GET | `/profiles/{profile}/merge` | profiles.merge-form | profiles.view + profiles.edit + profiles.merge |
+| POST | `/profiles/{profile}/merge` | profiles.merge | profiles.view + profiles.edit + profiles.merge |
 | GET | `/profiles/{profile}/summary` | profiles.summary | profiles.view |
 | GET | `/queue-rooms` | queue.index | reservations.view |
 | GET | `/quick-reservation` | reservations.quick | reservations.view |
@@ -238,6 +238,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/reservations/{reservation}/cancel` | reservations.cancel | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/cancel-penalty` | reservations.cancel-penalty | reservations.edit |
 | POST | `/reservations/{reservation}/check-in` | reservations.check-in | reservations.view + reservations.checkin |
+| GET | `/reservations/{reservation}/check-in-rooms` | reservations.check-in-rooms | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/confirm-waitlist` | reservations.confirm-waitlist | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/confirmation-letter` | reservations.letter | reservations.view |
 | POST | `/reservations/{reservation}/confirmation-letter` | reservations.letter-send | reservations.view + reservations.edit |
@@ -350,6 +351,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/settings/migration-center` | setup.migration | setup.migration |
 | GET | `/settings/migration-center/changes` | setup.migration.changes | setup.migration |
 | POST | `/settings/migration-center/check` | setup.migration.check | setup.migration |
+| POST | `/settings/migration-center/missing-codes/backfill` | setup.migration.missing.backfill | setup.migration |
 | POST | `/settings/migration-center/missing-codes/open-all` | setup.migration.missing.open-all | setup.migration |
 | POST | `/settings/migration-center/missing-codes/{id}` | setup.migration.missing.open | setup.migration |
 | POST | `/settings/migration-center/mode` | setup.migration.mode | setup.migration |
@@ -585,6 +587,14 @@ Uygulamaya geçiş:
   Ötekilere rol ekranı salt okunurdur (kutular kapalı, Kaydet yok); kullanıcı formunda veremeyecekleri rol kapalı görünür. Sunucu ayrıca denetler.
 - Sınırsız rolü yalnız sınırsız kullanıcı verir; izin satırları azaltılmış olması bunu değiştirmez.
 - Kullanıcı yönetme sınırı hedefin **bütün tesislerdeki** rollerine bakar (hesap ve şifre ortaktır).
+
+## Profil birleştirme yetkisi (SORU-48, Varsayılan (Suite8))
+
+- Birleştirme geri alınamaz ve rezervasyon, folyo, fatura bağlarını taşır; `profiles.edit` yetmez, ayrı `profiles.merge` yetkisi gerekir. Yetki ilk
+  eklendiğinde SUP, IT1, FOM (ve admin) ile adı "Reservation(s) Manager" / "Rezervasyon Müdürü" olan role verilir; FOS, FOA, FOG, REA, SLM'de yoktur.
+  Otel, Roller ekranından değiştirir (güncelleme otelin kaldırdığını geri vermez).
+- İki profilden birinin cari (A/R) hesabı varsa ayrıca `cashiering.ar` gerekir; ekranda düğme yerine neden yazar, sunucu ayrıca denetler.
+- Onay penceresi birleşecek profilden taşınacak kayıtları sayar (rezervasyon, folyo, fatura, cari hesap, blok, belge …).
 
 ## 27.8 Bağımlılıklar ve vekil sunucu (TrustProxies)
 

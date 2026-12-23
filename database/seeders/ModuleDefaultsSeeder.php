@@ -150,6 +150,9 @@ class ModuleDefaultsSeeder extends Seeder
         $editors = DB::table('pms_role_permissions as rp')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')
             ->where('p.code', 'profiles.edit')->pluck('r.code')->all();
         $this->permission('profiles.negotiated_rates', 'Profil anlaşmalı fiyatları', 'profiles', $editors);
+        // SORU-48 (Varsayılan (Suite8)): profil birleştirme ayrı yetki; ön büro çalışanında yok. Otelin rezervasyon müdürü rolü varsa ona da verilir
+        $managers = DB::table('pms_roles')->get(['code', 'name'])->filter(fn ($r) => preg_match('/reserv\w*\s+manager|rezervasyon\s+m[üu]d[üu]r/iu', (string) $r->name))->pluck('code')->all();
+        $this->permission('profiles.merge', 'Profil birleştirme', 'profiles', ['SUP', 'IT1', 'FOM', ...$managers]);
         // EKSIK-73: ikram teslim listesi — kat hizmetleri ve misafir ilişkileri (F&B rolü tanımlanınca ona da verilir)
         $this->permission('reservations.amenity_deliver', 'İkram teslim listesi', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOG', 'HKS', 'HKT', 'HKA']);
     }
