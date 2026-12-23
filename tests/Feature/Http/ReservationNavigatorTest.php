@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use App\Support\BusinessDateInput;
 use App\Support\UserPreferences;
@@ -109,7 +110,7 @@ class ReservationNavigatorTest extends DomainTestCase
         $this->assertSame('confirmed', $petrov->fresh()->status);
 
         // Kirli oda "uyar" kipinde: soru gelir, atama geri alınır; onay oda numarasıyla aynı yoldan
-        \App\Domain\Reservations\Support\ReservationOptions::save($this->property, ['dirty_room_check_in' => 'warn'], null);
+        ReservationOptions::save($this->property, ['dirty_room_check_in' => 'warn'], null);
         DB::table('pms_rooms')->where('id', $free)->update(['hk_status' => 'dirty']);
         $this->actingAs($this->user)->post(route('reservations.check-in', $petrov), ['room_id' => $free])
             ->assertSessionHas('alerts_fields', ['dirty_ok' => '1', 'room_id' => $free]);

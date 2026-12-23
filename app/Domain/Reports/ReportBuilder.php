@@ -1240,7 +1240,7 @@ class ReportBuilder
 
     /**
      * @param  array{by: string, sum: list<string>, currency?: string}|null  $group  gruplu düzen (reports/_table): satırlar bu kolona göre sıralı gelir; grup başlığı,
-     *                                                            sum kolonlarının ara toplamı, en altta $totals
+     *                                                                               sum kolonlarının ara toplamı, en altta $totals; currency: ara toplam yalnız tek para biriminde
      */
     private function result(array $columns, iterable $rows, ?array $totals, ?array $group = null): array
     {
