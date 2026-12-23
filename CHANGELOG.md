@@ -48,6 +48,22 @@
   `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
   aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
   tahmini docs/06 §6.11. (M.U)
+- **Belge: gece promosyonunda bilinen istisna (koordinatör):** RS PMS'in promosyonsuz yeniden fiyatladığı gecede Fidelio indirimi
+  sayılmaya devam eder; otelin cevabı (Fidelio gece fiyatı indirimli mi) gelince ele alınacak. Belge: docs/06 §6.10. (M.U)
+- **SORU-43 — "Fidelio kaydı" ekranında gece promosyonları ve sanal numaralar; kimliksiz satırlar Veri farkı'ndan açılır:**
+  rezervasyonun (`/reservations/{id}/fidelio`) ve profil kartındaki geçmiş konaklamanın (`/profiles/{id}/fidelio/stays/{no}`) Fidelio
+  kaydına iki bölüm eklendi (listenin sonunda). *Gece promosyonları*: rezervasyonun gecelerinin `PRO_ISV_PROMOTIONS` ham satırları, gece
+  sırasıyla; RS PMS'te gecesi olan satırda durum (Sayılıyor / Bilgi: RS PMS satırı sayılıyor / Fidelio'da artık yok). *Sanal dahili
+  numaralar*: `PRO_ISV_VIRTUALNUMBERS`. Kolon karşılıkları (promosyon, sanal numara, günlük oda / OOO view'ları) kolon-kolon belgesinden,
+  İngilizceleriyle. Veri farkı ekranına **Kimliksiz satırlar** listesi: `bos:` anahtarlı satır "Fidelio kaydı" ekranında bütün
+  kolonlarıyla açılır (geçiş yetkisi). E2E: Fidelio kaydı ve kimliksiz satır ekranı açılışı. EN + TR. Belge: docs/06 §6.8, §6.10.
+  Test: `FidelioRecordScreenTest`, e2e `07-admin`. (M.U)
+- **Gece promosyonunda RS PMS'in kendi satırı önce gelir (paralel dönem, koordinatör kararı; Dev2 sorusu):** RS PMS'te yeniden
+  fiyatlanan Fidelio gecesinde RS PMS'in promosyon satırı ile Fidelio'nun satırı birlikte kalır (Fidelio satırı "artık yok" işaretlenmez,
+  silinmez). Gecede RS PMS'in kendi geçerli satırı (`legacy_system` boş) varsa gece toplamı ve `pro_isv_promotions` yalnız onu sayar;
+  Fidelio satırı bilgi olarak "Fidelio kaydı"nda görünür. RS PMS satırı yoksa Fidelio satırı sayılır. Önceden aynı gecenin indirimi iki
+  kaynaktan toplanıyordu. Folyo ve gece fiyatı değişmez. Göç view'ı yeniden kurar (veri değişmez). Belge: docs/03, docs/06 §6.10,
+  kolon-kolon. Test: `FidelioProisvExtrasTest`. (M.U)
 - **HATA-150 — yeniden fiyatlanan rezervasyonda Fidelio gece bağı ve gece promosyonları kaybolmaz:** kişi sayısı, fiyat kodu, oda tipi
   (paylaşımcılar dahil), promosyon, elle fiyat, tarih değişikliği ve iptalin geri alınmasında tarihi süren gece silinip yeniden açılmaz,
   yerinde güncellenir (id, `legacy_id`, Fidelio promosyonları kalır; fiyat yeni hesaptan; eski döviz tutarı yeni fiyatla kalmaz). Gerçekten

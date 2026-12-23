@@ -579,6 +579,8 @@ pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
                                   rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
                                   legacy_system VARCHAR(20) null — 'fidelio': tamamlama imleci yazdı (elle girilen satırda null)
                                   removed_at TIMESTAMP null — Fidelio'da artık yok (silinmez, toplama ve PROISV view'ına girmez; geri gelirse null)
+                                  Paralel dönem: gecede RS PMS'in kendi satırı (legacy_system null) varsa gece toplamı ve
+                                  pro_isv_promotions yalnız onu sayar; Fidelio satırı bilgi olarak "Fidelio kaydı"nda kalır. Yoksa Fidelio satırı sayılır
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›

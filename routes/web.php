@@ -306,6 +306,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/folio/{action}', [FidelioSyncController::class, 'folio'])->whereIn('action', \App\Domain\Migration\Sync\FidelioFolioArchive::ACTIONS)->name('.folio');
         Route::get('/gaps', [\App\Http\Controllers\Setup\LegacyGapController::class, 'index'])->name('.gaps');
         Route::get('/gaps/export', [\App\Http\Controllers\Setup\LegacyGapController::class, 'export'])->name('.gaps.export');
+        Route::get('/gaps/orphans/{entity}/{key}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'orphan'])
+            ->whereIn('entity', array_keys(\App\Domain\Migration\LegacyRawRecordView::ORPHAN_ENTITIES))->where('key', 'bos:[0-9a-f]{16}')->name('.gaps.orphan');   // kimliksiz satır
         Route::post('/gaps/{gap}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'decide'])->whereNumber('gap')->name('.gaps.decide');
     });
     // Geçiş Merkezi (docs/18-gecis-merkezi.md) ve mutabakat

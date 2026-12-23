@@ -471,7 +471,7 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $view = fn () => (float) DB::table('pro_isv_promotions')->sum('LOCAL_AMOUNT');
 
         $round([$promo('800001', null, 'Kural A', '100'), $promo('800001', 'R2', 'İkinci', '30'), $promo('800002', 'R1', 'Kural', '50')]);
-        $this->assertSame([200.0, 200.0], [$active(), $view()]);
+        $this->assertSame([200.0, 150.0], [$active(), $view()], '800002\'de RS PMS satırı (20) var: view yalnız onu sayar');
 
         // Kodsuz kuralın adı değişti, R2 geceden kalktı, 800002'nin Fidelio'da hiç satırı kalmadı
         $round([$promo('800001', null, 'Kural B', '100')]);
@@ -499,5 +499,37 @@ class FidelioProisvExtrasTest extends DomainTestCase
         app(FidelioProisvExtras::class)->promotions($this->property, [['RESDETAIL_ID' => '800001', 'PROM_SHORTDESC' => 'EAR', 'LOCAL_AMOUNT' => '90']]);
         $rows = DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->orderBy('id')->get(['id', 'amount', 'legacy_system']);
         $this->assertSame([[$own, 25.0, null], [$rows[1]->id ?? 0, 90.0, 'fidelio']], $rows->map(fn ($r) => [(int) $r->id, (float) $r->amount, $r->legacy_system])->all());
+    }
+
+    public function test_rs_pms_own_promotion_line_wins_over_the_fidelio_line_of_the_same_night(): void
+    {
+        $promo = fn ($night, $code, $local) => ['RESDETAIL_ID' => $night, 'PROM_SHORTDESC' => $code, 'RULE_SHORTDESC' => 'R1', 'RULE_LONGDESC' => 'Kural',
+            'RULE_TYPE' => '2', 'LOCAL_AMOUNT' => $local];
+        $this->source->promotions = [$promo('800001', 'EAR', '90'), $promo('800001', 'LNG', '15'), $promo('800002', 'EAR', '90')];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $this->runUntilDone($completion);
+        $ear = (int) DB::table('pms_promotions')->where('code', 'EAR')->value('id');
+        [$n1, $n2] = [(int) DB::table('pms_reservation_nights')->where('legacy_id', '800001')->value('id'), (int) DB::table('pms_reservation_nights')->where('legacy_id', '800002')->value('id')];
+        $view = fn () => collect(DB::select('SELECT RESDETAIL_ID, PROM_SHORTDESC, LOCAL_AMOUNT FROM pro_isv_promotions ORDER BY RESDETAIL_ID, PROM_SHORTDESC'))
+            ->map(fn ($r) => [(string) $r->RESDETAIL_ID, $r->PROM_SHORTDESC, (float) $r->LOCAL_AMOUNT])->all();
+        $this->assertSame([['800001', 'EAR', 90.0], ['800001', 'LNG', 15.0], ['800002', 'EAR', 90.0]], $view(), 'RS PMS satırı yokken Fidelio satırları sayılır');
+
+        // RS PMS 800001'i yeniden fiyatladı: kendi promosyon satırı (legacy_system boş) geldi
+        DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $n1, 'promotion_id' => $ear, 'amount' => 25]);
+        $postings = DB::table('pms_postings')->count();
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $this->res)->orderBy('stay_date')->pluck('amount')->all();
+        $this->assertSame([['800001', 'EAR', 25.0], ['800002', 'EAR', 90.0]], $view(), 'gecede RS PMS satırı varsa yalnız o sayılır');
+        $this->assertSame(115.0, (float) DB::table('pro_isv_promotions')->sum('LOCAL_AMOUNT'));
+
+        // Sonraki tamamlama Fidelio satırlarını işaretlemez, silmez; gece fiyatı ve folyo değişmez
+        $completion->control($this->property, 'restart');
+        $this->runUntilDone($completion);
+        $this->assertSame(0, DB::table('pms_reservation_night_promotions')->whereNotNull('removed_at')->count());
+        $this->assertSame([2, 1], [DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $n1)->where('legacy_system', 'fidelio')->count(),
+            DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $n2)->count()]);
+        $this->assertSame([['800001', 'EAR', 25.0], ['800002', 'EAR', 90.0]], $view());
+        $this->assertSame($postings, DB::table('pms_postings')->count());
+        $this->assertSame($nights, DB::table('pms_reservation_nights')->where('reservation_id', $this->res)->orderBy('stay_date')->pluck('amount')->all());
     }
 }

@@ -249,6 +249,42 @@ final class FidelioColumns
             'RESERVATION_ID' => 'pms_reservation_guests.reservation_id',
             'MULTIGUEST_PROFILE_ID' => 'pms_reservation_guests.profile_id; RS PMS\'te rezervasyonu yoksa pms_legacy_stays (accompanying). Satırlar rezervasyon başına ham kayıtta',
         ],
+        'PRO_ISV_PROMOTIONS' => [
+            'RESDETAIL_ID' => 'pms_reservation_night_promotions.reservation_night_id (pms_reservation_nights.legacy_id)',
+            'RESDETAIL_DATE' => 'Türetilir',
+            'PROM_SHORTDESC' => 'pms_promotions.code (20, kesilmez) ve legacy_id (önce bununla bulunur; RS PMS\'in aynı kodlusuna dokunulmaz; yoksa pasif, değer 0)',
+            'PROM_LONGDESC' => 'pms_promotions.name',
+            'RULE_SHORTDESC' => 'pms_reservation_night_promotions.rule_code (gecede kural başına ayrı satır; aynen; Veri farkı\'nda doğrulanacak)',
+            'RULE_LONGDESC' => 'pms_reservation_night_promotions.rule_name (aynen; Veri farkı\'nda doğrulanacak)',
+            'RULE_TYPE' => 'pms_reservation_night_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı\'nda doğrulanacak)',
+            'LOCAL_AMOUNT' => 'pms_reservation_night_promotions.amount (aynı gece + promosyon + kural toplanır; gece fiyatı ve folyo değişmez; gecede RS PMS\'in kendi satırı varsa toplama ve view\'a o girer)',
+            'FOREIGN_AMOUNT' => 'pms_reservation_night_promotions.foreign_amount',
+        ],
+        'PRO_ISV_VIRTUALNUMBERS' => [
+            'RESERVATION_ID' => 'pms_virtual_number_assignments.reservation_id',
+            'VIRTUALNUMBER' => 'pms_virtual_numbers.number',
+            'ISINUSE' => 'pms_virtual_number_assignments.is_active (1 kullanımda)',
+        ],
+        'PRO_ISV_DAILY_ROOMBED_RMTYP' => [
+            'ROOMTYPE_ID' => 'pms_room_types.legacy_id',
+            'DDATE' => 'pms_inventory_daily.date (yalnız RS PMS\'in ilk kendi gününden önce, satırı olmayan gün)',
+            'HOTELSEGMENT' => 'pms_room_classes.code',
+            'ROOMTYPE_SHORTDESC' => 'pms_room_types.code',
+            'ROOMTYPE_LONGDESC' => 'pms_room_types.name',
+            'NOOFROOMS' => 'pms_inventory_daily.physical_rooms → istatistikte rooms_available',
+            'NOOFBEDS' => 'Ham kayıt (istatistikte beds_available oda × oda tipinin yatağı; farklıysa Veri farkı\'nda)',
+        ],
+        'PRO_ISV_OOOROOMBEDS_ROOMTYPE' => [
+            'ROOMTYPE_ID' => 'pms_room_types.legacy_id',
+            'DDATE' => 'pms_inventory_daily.date (yalnız RS PMS\'in ilk kendi gününden önce, satırı olmayan gün)',
+            'HOTELSEGMENT' => 'pms_room_classes.code',
+            'ROOMTYPE_SHORTDESC' => 'pms_room_types.code',
+            'ROOMTYPE_LONGDESC' => 'pms_room_types.name',
+            'OOSROOMS' => 'pms_inventory_daily.out_of_service → istatistikte rooms_oos',
+            'OOSBEDS' => 'Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı\'nda)',
+            'OOOROOMS' => 'pms_inventory_daily.out_of_order → istatistikte rooms_ooo',
+            'OOOBEDS' => 'Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı\'nda)',
+        ],
     ];
 
     /** İngilizce ekranda açıklamalı karşılıklar; burada olmayanın yalnız ilk sözcüğü (Türetilir / Kullanılmaz) çevrilir. */
@@ -281,6 +317,18 @@ final class FidelioColumns
         'pms_profile_communications (mobile; yoksa)' => 'pms_profile_communications (mobile; when missing)',
         'pms_reservations.vehicle_plate (YDET_ID gecesinin rezervasyonu; boşsa)' => 'pms_reservations.vehicle_plate (reservation of the YDET_ID night; when empty)',
         'Türetilir (ham kayıtta durur)' => 'Derived (kept in the raw record)',
+        'pms_promotions.code (20, kesilmez) ve legacy_id (önce bununla bulunur; RS PMS\'in aynı kodlusuna dokunulmaz; yoksa pasif, değer 0)' => 'pms_promotions.code (20, not cut) and legacy_id (looked up first; the RS PMS promotion with the same code is not changed; otherwise inactive, value 0)',
+        'pms_reservation_night_promotions.rule_code (gecede kural başına ayrı satır; aynen; Veri farkı\'nda doğrulanacak)' => 'pms_reservation_night_promotions.rule_code (one row per rule on the night; as is; to verify in Data gaps)',
+        'pms_reservation_night_promotions.rule_name (aynen; Veri farkı\'nda doğrulanacak)' => 'pms_reservation_night_promotions.rule_name (as is; to verify in Data gaps)',
+        'pms_reservation_night_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı\'nda doğrulanacak)' => 'pms_reservation_night_promotions.rule_type (as is, mapping not verified; to verify in Data gaps)',
+        'pms_reservation_night_promotions.amount (aynı gece + promosyon + kural toplanır; gece fiyatı ve folyo değişmez; gecede RS PMS\'in kendi satırı varsa toplama ve view\'a o girer)' => 'pms_reservation_night_promotions.amount (same night + promotion + rule are added up; night rate and folio unchanged; when the night has its own RS PMS line, that line is counted instead)',
+        'pms_virtual_number_assignments.is_active (1 kullanımda)' => 'pms_virtual_number_assignments.is_active (1 in use)',
+        'pms_inventory_daily.date (yalnız RS PMS\'in ilk kendi gününden önce, satırı olmayan gün)' => 'pms_inventory_daily.date (only before the first own RS PMS day, on days without a row)',
+        'pms_inventory_daily.physical_rooms → istatistikte rooms_available' => 'pms_inventory_daily.physical_rooms → rooms_available in statistics',
+        'Ham kayıt (istatistikte beds_available oda × oda tipinin yatağı; farklıysa Veri farkı\'nda)' => 'Raw record (beds_available in statistics is rooms × beds of the room type; listed in Data gaps when different)',
+        'pms_inventory_daily.out_of_service → istatistikte rooms_oos' => 'pms_inventory_daily.out_of_service → rooms_oos in statistics',
+        'Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı\'nda)' => 'Raw record (listed in Data gaps when different from rooms × beds of the room type)',
+        'pms_inventory_daily.out_of_order → istatistikte rooms_ooo' => 'pms_inventory_daily.out_of_order → rooms_ooo in statistics',
     ];
 
     /** Karşılığın ekrandaki metni: Türkçede belgedeki gibi, öteki dillerde İngilizce. */

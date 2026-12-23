@@ -21,6 +21,13 @@ class ProisvViews
      */
     public static bool $excludeReleasedNights = true;
 
+    /**
+     * Gece promosyonu (paralel dönem kararı): "Fidelio'da artık yok" (removed_at) satırı sayılmaz; gecede RS PMS'in kendi geçerli satırı
+     * (legacy_system boş) varsa yalnız o sayılır, Fidelio satırı bilgi olarak "Fidelio kaydı"nda kalır; yoksa Fidelio satırı sayılır.
+     * false: eski tanım (2026_12_31_100000 geçişinin down()'u).
+     */
+    public static bool $ownPromotionFirst = true;
+
     /** Kullanıcı tablosu: eski geçişler sırasında henüz "users", yeniden adlandırmadan sonra "pms_users". */
     private string $users;
 
@@ -516,7 +523,9 @@ class ProisvViews
         FROM pms_reservation_night_promotions np
         JOIN pms_reservation_nights n ON n.id = np.reservation_night_id
         JOIN pms_promotions pm ON pm.id = np.promotion_id".
-            (Schema::hasColumn('pms_reservation_night_promotions', 'removed_at') ? ' WHERE np.removed_at IS NULL' : '');   // Fidelio'da artık yok: toplama girmez
+            (Schema::hasColumn('pms_reservation_night_promotions', 'removed_at') ? ' WHERE np.removed_at IS NULL'.(self::$ownPromotionFirst ? '
+            AND (np.legacy_system IS NULL OR NOT EXISTS (SELECT 1 FROM pms_reservation_night_promotions own
+                WHERE own.reservation_night_id = np.reservation_night_id AND own.legacy_system IS NULL AND own.removed_at IS NULL))' : '') : '');
     }
 
     private function guestRegistration(): string

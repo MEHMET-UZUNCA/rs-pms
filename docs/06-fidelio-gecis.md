@@ -695,6 +695,12 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   İngilizcedir (`FidelioColumns::EN`; yeni açıklamanın İngilizcesini test ister). Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
   odalı rezervasyonun her odası ana RESERVATION_ID'nin kaydını gösterir. Yetki kartınki (`profiles.edit` / `reservations.edit`); kart
   numaraları maskeli kalır; anonim profilde ve misafiri anonim rezervasyonda düğme yok, adres 404.
+- **"Fidelio kaydı"nda gece promosyonları ve sanal numaralar (SORU-43):** rezervasyon ekranında ve profil kartı → geçmiş konaklama
+  satırında (`/profiles/{id}/fidelio/stays/{no}`) bölümlerin sonunda. *Gece promosyonları* rezervasyon ham kaydının gecelerinin
+  (`DETAIL_ID` = `RESDETAIL_ID`) `PRO_ISV_PROMOTIONS` satırlarıdır, gece sırasıyla tek tabloda; RS PMS'te gecesi olan satırda durum yazılır:
+  *Sayılıyor* (Fidelio satırı toplama ve PROISV view'ına giriyor), *Bilgi* (gecede RS PMS'in kendi promosyon satırı var, o sayılıyor),
+  *Fidelio'da artık yok* (`removed_at`). Geçmiş konaklamada (RS PMS'te gecesi yok) durum sütunu çıkmaz. *Sanal dahili numaralar*
+  ana RESERVATION_ID'nin `PRO_ISV_VIRTUALNUMBERS` ham kaydıdır. Kolon karşılıkları kolon-kolon belgesinden (`FidelioColumns`).
 - **Ekranın üstü — "Fidelio'da dolu, RS PMS'te kullanılmıyor":** türü *Saklanmıyor* olan kolonlar, kolon başına kaç kayıtta dolu ve
   doluluk (karar süzgecinden bağımsız, bütün resim). Kişisel veri olabilecek kolonda (ad, iletişim, kimlik, adres, doğum, serbest not,
   kullanıcı adı; `LegacyGapRecorder::personal`) örnek gösterilmez ("kişisel veri olabilir").
@@ -781,8 +787,12 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
   hiçbir tutar kaybolmaz. Gecenin okuması başarılıyken Fidelio'da artık olmayan (kuralı kalkmış, kodu ya da kodsuz kuralın adı / türü
   değişmiş, gecenin hiç satırı kalmamış) aktarım satırı silinmez: "Fidelio'da artık yok" (`removed_at`) işaretlenir, toplama ve PROISV
-  view'ına girmez; geri gelirse işaret kalkar. Elle girilen satıra dokunulmaz (eşleşmeye de girmez: aynı promosyonun RS PMS satırı
-  ezilmez, Fidelio satırı ayrı yazılır); view tümden boş dönerse ya da okunamazsa işaretlenmez;
+  view'ına girmez; geri gelirse işaret kalkar. **RS PMS satırı önce gelir:** RS PMS'te yeniden fiyatlanan gecede iki satır birlikte kalır
+  (Fidelio satırı işaretlenmez, silinmez); gecede RS PMS'in kendi geçerli satırı (`legacy_system` boş) varsa gece toplamı ve PROISV view'ı yalnız
+  onu sayar, Fidelio satırı bilgi olarak "Fidelio kaydı"nda görünür; yoksa Fidelio satırı sayılır. Folyo ve gece fiyatı değişmez. **Bilinen istisna (otelin cevabı bekleniyor):** RS PMS geceyi
+  promosyonsuz yeniden fiyatladıysa gecede RS PMS satırı olmaz ve Fidelio indirimi sayılmaya devam eder (gece tutarı artık RS PMS'in
+  promosyonsuz fiyatı); Fidelio gece fiyatının indirimli olup olmadığı netleşince ele alınacak. Elle girilen satıra dokunulmaz
+  (eşleşmeye de girmez: aynı promosyonun RS PMS satırı ezilmez, Fidelio satırı ayrı yazılır); view tümden boş dönerse ya da okunamazsa işaretlenmez;
   gecenin bir satırı eşlenemezse o gece işaretlenmez. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
   sayfalanır.
 - **Gece satırı yerinde kalır (HATA-150):** RS PMS'te kişi sayısı, fiyat kodu, oda tipi, promosyon, elle fiyat ya da tarih değişince tarihi
@@ -792,7 +802,9 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   eşitlemede Fidelio'nun kaldırdığı) gece, promosyonlarıyla değişiklik kaydına yazılarak silinir (`row_deleted`); eşitleme gecenin
   DETAIL_ID'sini değiştirirse eskisi değişiklik kaydında kalır (`updated`). Kod: `ReservationService::dropNights / discardNights`, `NightRows`.
 - Kimliği ya da günü boş satır kaybolmaz: içeriğiyle ham kayda yazılır (anahtar `bos:` + satır içeriğinin özeti; yeniden okununca aynı
-  kayıt), veri farkında "Okunamadı".
+  kayıt), veri farkında "Okunamadı". Veri farkı ekranının altındaki **Kimliksiz satırlar** listesi (gece promosyonu, sanal numara, günlük
+  oda / OOO) her satırı "Fidelio kaydı" ekranında bütün kolonlarıyla açar (`setup.fidelio-sync.gaps.orphan`, geçiş yetkisi; anahtar biçimi
+  `bos:` + 16 onaltılık hane, başkası 404).
 - `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).
 - `PRO_ISV_DAILY_ROOMBED_RMTYP` (oda) ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` (OOO / OOS oda) → `pms_inventory_daily` (`physical_rooms`,
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda

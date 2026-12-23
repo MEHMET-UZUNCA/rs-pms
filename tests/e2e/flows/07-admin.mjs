@@ -35,6 +35,23 @@ export default {
         t.assert(await p.locator('[data-sync-preparing=reservations]').count() === 1, 'rezervasyon "hazırlanıyor" görünmüyor');
         t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'hazırlanan rezervasyon aktarımı başlatılabiliyor');
     },
+    async 'Fidelio kaydı: promosyon, sanal numara, kimliksiz satır'(t) {
+        const p = t.page;
+        await t.goto('/reservations?f=future&name=Fideliokaydi');
+        const row = p.locator('tr[data-id]', { hasText: 'Fideliokaydi' });
+        t.assert(await row.count() === 1, 'Fidelio rezervasyonu listede yok');
+        await t.goto(`/reservations/${await row.first().getAttribute('data-id')}/fidelio`);
+        const sections = await p.locator('[data-legacy-record]').evaluateAll((els) => els.map((e) => e.dataset.legacyRecord));
+        t.assert(JSON.stringify(sections) === JSON.stringify(['PRO_ISV_RESERVATIONINFO', 'PRO_ISV_PROMOTIONS', 'PRO_ISV_VIRTUALNUMBERS']), 'bölümler: ' + sections.join(', '));
+        await t.see('Night promotions');
+        await t.see('7001');
+        await t.goto('/settings/fidelio-import/gaps');
+        const open = p.locator('[data-gap-orphan="promotions:bos:00e2e00e2e00e2e0"] [data-gap-orphan-open]');
+        t.assert(await open.count() === 1, 'kimliksiz satır Veri farkı\'nda yok');
+        await t.clickNav(open);
+        t.assert(await p.locator('[data-legacy-record="PRO_ISV_PROMOTIONS"]').count() === 1, 'kimliksiz satır açılmadı');
+        await t.see('bos:00e2e00e2e00e2e0');
+    },
     async 'kullanıcılar'(t) {
         await t.goto('/settings/users');
         await t.see(t.user);

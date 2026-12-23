@@ -188,6 +188,78 @@ class FidelioRecordScreenTest extends DomainTestCase
         $this->actingAs($this->admin)->get(route('reservations.edit', $ids['R851']))->assertOk()->assertDontSee('data-legacy-record-link', false);
     }
 
+    public function test_promotion_and_virtual_number_sections_on_the_reservation_and_past_stay_screens(): void
+    {
+        $this->importProfiles([$this->profileRow('1002')]);
+        $guest = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $res = $this->reservation($this->roomType(), $this->rateCode(), '2026-12-01', 3);
+        DB::table('pms_reservations')->where('id', $res)->update(['legacy_system' => 'fidelio', 'legacy_id' => '910', 'profile_id' => $guest]);
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $res)->orderBy('stay_date')->pluck('id')->all();
+        foreach ($nights as $i => $n) {
+            DB::table('pms_reservation_nights')->where('id', $n)->update(['legacy_id' => (string) (91000 + $i)]);
+        }
+        LegacyRawRecords::store($this->property, 'reservations', 'PRO_ISV_RESERVATIONINFO', '910', array_map(fn ($i) => ['RESERVATION_ID' => '910', 'DETAIL_ID' => (string) (91000 + $i),
+            'GUESTNAME' => 'Kaya', 'PROFILE_ID' => '1002'], [0, 1, 2]));
+        $promo = fn ($night, $code, $amount) => ['RESDETAIL_ID' => $night, 'RESDETAIL_DATE' => '2026-12-01', 'PROM_SHORTDESC' => $code, 'RULE_SHORTDESC' => 'R1', 'LOCAL_AMOUNT' => $amount];
+        LegacyRawRecords::store($this->property, 'promotions', 'PRO_ISV_PROMOTIONS', '91001', [$promo('91001', 'LONGSTAY', '40')]);
+        LegacyRawRecords::store($this->property, 'promotions', 'PRO_ISV_PROMOTIONS', '91000', [$promo('91000', 'EARLY', '90'), $promo('91000', 'LONGSTAY', '15')]);
+        LegacyRawRecords::store($this->property, 'promotions', 'PRO_ISV_PROMOTIONS', '91002', [$promo('91002', 'EARLY', '90')]);
+        LegacyRawRecords::store($this->property, 'virtual_numbers', 'PRO_ISV_VIRTUALNUMBERS', '910', [['RESERVATION_ID' => '910', 'VIRTUALNUMBER' => '7001', 'ISINUSE' => '1']]);
+        $pid = DB::table('pms_promotions')->insertGetId(['property_id' => $this->property, 'code' => 'EARLY', 'name' => 'Erken', 'rule_type' => 'percent', 'value' => 10,
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $line = fn ($night, $system, $removed = null) => ['reservation_night_id' => $night, 'promotion_id' => $pid, 'amount' => 10, 'legacy_system' => $system, 'removed_at' => $removed];
+        DB::table('pms_reservation_night_promotions')->insert([$line($nights[0], 'fidelio'), $line($nights[0], null),   // RS PMS yeniden fiyatladı: RS satırı sayılır
+            $line($nights[1], 'fidelio'), $line($nights[2], 'fidelio', now())]);
+
+        $html = $this->actingAs($this->admin)->get(route('reservations.fidelio', $res))->assertOk()->getContent();
+        preg_match_all('/data-legacy-record="(\w+)"/', $html, $m);
+        $this->assertSame(['PRO_ISV_RESERVATIONINFO', 'PRO_ISV_PROMOTIONS', 'PRO_ISV_VIRTUALNUMBERS'], $m[1], 'bölümler listenin sonunda');
+        $promotions = explode('data-legacy-record="PRO_ISV_VIRTUALNUMBERS"', explode('data-legacy-record="PRO_ISV_PROMOTIONS"', $html)[1])[0];
+        preg_match_all('/data-legacy-state="(\w*)"/', $promotions, $m);
+        $this->assertSame(['info', 'info', 'counted', 'removed'], $m[1], 'gece sırasıyla; RS PMS satırı olan gecede Fidelio satırı bilgi');
+        $this->assertMatchesRegularExpression('/data-legacy-night="1">.*?91000.*?EARLY.*?90/s', $promotions);
+        $this->assertStringContainsString('pms_promotions.code', $promotions);
+        $this->assertStringContainsString('Information (RS PMS line counted)', $promotions);
+        $this->assertMatchesRegularExpression('/<tr data-legacy-column="VIRTUALNUMBER">.*?7001.*?pms_virtual_numbers\.number/s', $html);
+        $this->actingAs($this->admin)->get(route('reservations.fidelio', $res))->assertSee('Night promotions')->assertSee('Virtual extension numbers')
+            ->assertSee('No longer in Fidelio')->assertSee('one row per rule on the night')->assertDontSee('Sayılıyor');
+        app()->setLocale('tr');
+        $this->actingAs($this->admin)->get(route('reservations.fidelio', $res))->assertSee('Gece promosyonları')->assertSee('Bilgi (RS PMS satırı sayılıyor)')
+            ->assertSee('Fidelio\'da artık yok')->assertSee('gecede kural başına ayrı satır');
+
+        // Profil kartı → geçmiş konaklama (RS PMS'te rezervasyonu yok): promosyon ve sanal numara bölümleri, RS PMS durumu yok
+        DB::table('pms_reservations')->where('id', $res)->update(['legacy_id' => '910-x']);
+        DB::table('pms_reservation_nights')->where('reservation_id', $res)->update(['legacy_id' => null]);
+        DB::table('pms_legacy_stays')->insert(['property_id' => $this->property, 'legacy_system' => 'fidelio', 'legacy_id' => '910', 'profile_legacy_id' => '1002',
+            'profile_id' => $guest, 'role' => 'guest', 'arrival_date' => '2026-12-01', 'departure_date' => '2026-12-04', 'nights' => 3, 'status' => 'checked_out',
+            'created_at' => now(), 'updated_at' => now()]);
+        $html = $this->actingAs($this->admin)->get(route('profiles.fidelio-stay', [$guest, '910']))->assertOk()->getContent();
+        preg_match_all('/data-legacy-record="(\w+)"/', $html, $m);
+        $this->assertSame(['PRO_ISV_RESERVATIONINFO', 'PRO_ISV_PROMOTIONS', 'PRO_ISV_VIRTUALNUMBERS'], $m[1]);
+        $this->assertStringContainsString('LONGSTAY', $html);
+        $this->assertStringNotContainsString('data-legacy-state', $html);
+    }
+
+    public function test_rows_without_an_id_are_listed_in_the_gap_report_and_open_on_the_record_screen(): void
+    {
+        LegacyRawRecords::store($this->property, 'promotions', 'PRO_ISV_PROMOTIONS', 'bos:0123456789abcdef', [['RESDETAIL_ID' => '', 'PROM_SHORTDESC' => 'KAYIP', 'LOCAL_AMOUNT' => '12']]);
+        LegacyRawRecords::store($this->property, 'ooo_beds', 'PRO_ISV_OOOROOMBEDS_ROOMTYPE', 'bos:fedcba9876543210', [['ROOMTYPE_ID' => '41', 'DDATE' => '', 'OOOROOMS' => '2']]);
+        LegacyRawRecords::store($this->property, 'promotions', 'PRO_ISV_PROMOTIONS', '91000', [['RESDETAIL_ID' => '91000', 'PROM_SHORTDESC' => 'EARLY']]);   // kimlikli: listede yok
+
+        $page = $this->actingAs($this->admin)->get(route('setup.fidelio-sync.gaps'))->assertOk();
+        preg_match_all('/data-gap-orphan="([^"]+)"/', $page->getContent(), $m);
+        $this->assertEqualsCanonicalizing(['promotions:bos:0123456789abcdef', 'ooo_beds:bos:fedcba9876543210'], $m[1]);
+        $url = route('setup.fidelio-sync.gaps.orphan', ['promotions', 'bos:0123456789abcdef']);
+        $page->assertSee($url, false);
+        $this->actingAs($this->admin)->get($url)->assertOk()->assertSee('data-legacy-record="PRO_ISV_PROMOTIONS"', false)->assertSee('KAYIP')
+            ->assertSee('Night promotions — bos:0123456789abcdef')->assertSee(route('setup.fidelio-sync.gaps'), false);
+        $this->actingAs($this->admin)->get(route('setup.fidelio-sync.gaps.orphan', ['ooo_beds', 'bos:fedcba9876543210']))->assertOk()->assertSee('pms_inventory_daily.out_of_order');
+        $this->actingAs($this->admin)->get(route('setup.fidelio-sync.gaps.orphan', ['promotions', 'bos:0000000000000000']))->assertNotFound();
+        $this->actingAs($this->admin)->get('/settings/fidelio-import/gaps/orphans/promotions/91000')->assertNotFound();
+        $this->actingAs($this->admin)->get('/settings/fidelio-import/gaps/orphans/profiles/bos:0123456789abcdef')->assertNotFound();
+        $this->actingAs($this->user('GOR', 'res_view', ['reservations.view']))->get($url)->assertForbidden();
+    }
+
     public function test_gap_report_lists_filled_but_unused_columns_on_top_without_personal_examples(): void
     {
         $this->importProfiles([

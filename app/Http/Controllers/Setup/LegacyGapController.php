@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\LegacyGapRecorder;
+use App\Domain\Migration\LegacyRawRecordView;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReportController;
 use Illuminate\Http\RedirectResponse;
@@ -31,7 +32,17 @@ class LegacyGapController extends Controller
         $p = app(Property::class)->id;
 
         return view('setup.fidelio-gaps', ['gaps' => self::rows($p, $data['kind'] ?? null, $data['show'] ?? null), 'unused' => self::unused($p),
-            'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null]);
+            'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null, 'orphans' => LegacyRawRecordView::orphans($p)]);
+    }
+
+    /** Kimliksiz satır ("bos:" anahtarı): "Fidelio kaydı" ekranında, satırın bütün kolonlarıyla (salt okunur). */
+    public function orphan(string $entity, string $key): View
+    {
+        $records = LegacyRawRecordView::orphan(app(Property::class)->id, $entity, $key);
+        abort_if($records === null, 404);
+
+        return view('legacy-record', ['records' => $records, 'back' => route('setup.fidelio-sync.gaps'),
+            'label' => __('pms.fidelio_gaps.orphan_label', ['entity' => __('pms.legacy_record.entities.'.$entity), 'key' => $key])]);
     }
 
     public function export(): StreamedResponse

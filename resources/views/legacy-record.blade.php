@@ -20,6 +20,7 @@
                     <span>{{ __('pms.legacy_record.read_at', ['at' => \Illuminate\Support\Carbon::parse($record['read_at'])->format('d.m.Y H:i')]) }}</span>
                     @if ($record['unused'])<span class="text-danger" data-legacy-unused-count="{{ $record['unused'] }}">{{ __('pms.legacy_record.unused_count', ['count' => $record['unused']]) }}</span>@endif
                 </div>
+                @if ($record['common'])
                 <section>
                     <h3 class="font-semibold text-[13px] mb-1">{{ __('pms.legacy_record.common') }}</h3>
                     <table class="grid-table w-full text-[12px]" data-legacy-common>
@@ -36,21 +37,27 @@
                         </tbody>
                     </table>
                 </section>
+                @endif
                 @if ($record['rows'])
                     <section>
-                        <h3 class="font-semibold text-[13px] mb-1">{{ __('pms.legacy_record.'.($record['entity'] === 'reservations' ? 'varying' : 'varying_rows'), ['count' => count($record['rows'])]) }}</h3>
+                        <h3 class="font-semibold text-[13px] mb-1">{{ __('pms.legacy_record.'.($record['entity'] === 'reservations' ? 'varying' : ($record['entity'] === 'promotions' ? 'promotion_rows' : 'varying_rows')), ['count' => count($record['rows'])]) }}</h3>
+                        @if ($record['states'] ?? null)<p class="text-[12px] text-muted mb-1">{{ __('pms.legacy_record.state_hint') }}</p>@endif
                         <div class="overflow-x-auto">
                             <table class="grid-table text-[12px]" data-legacy-rows>
                                 <thead>
                                     <tr><th>{{ __('pms.legacy_record.'.($record['entity'] === 'reservations' ? 'night' : 'row')) }}</th>
-                                        @foreach ($record['varying'] as $v)<th class="font-mono" data-legacy-column="{{ $v['column'] }}">{{ $v['column'] }}</th>@endforeach</tr>
+                                        @foreach ($record['varying'] as $v)<th class="font-mono" data-legacy-column="{{ $v['column'] }}">{{ $v['column'] }}</th>@endforeach
+                                        @if ($record['states'] ?? null)<th>{{ __('pms.legacy_record.state') }}</th>@endif</tr>
                                     <tr class="text-muted"><th class="font-normal">{{ __('pms.legacy_record.target') }}</th>
-                                        @foreach ($record['varying'] as $v)<th class="font-normal align-top">{!! $target($v['target']) !!}@if ($v['unused'])<div class="mt-0.5">{!! $unusedTag() !!}</div>@endif</th>@endforeach</tr>
+                                        @foreach ($record['varying'] as $v)<th class="font-normal align-top">{!! $target($v['target']) !!}@if ($v['unused'])<div class="mt-0.5">{!! $unusedTag() !!}</div>@endif</th>@endforeach
+                                        @if ($record['states'] ?? null)<th></th>@endif</tr>
                                 </thead>
                                 <tbody>
                                 @foreach ($record['rows'] as $i => $row)
                                     <tr data-legacy-night="{{ $i + 1 }}"><td class="text-muted">{{ $i + 1 }}</td>
-                                        @foreach ($record['varying'] as $v)<td class="whitespace-nowrap">{{ $row[$v['column']] ?? '' }}</td>@endforeach</tr>
+                                        @foreach ($record['varying'] as $v)<td class="whitespace-nowrap">{{ $row[$v['column']] ?? '' }}</td>@endforeach
+                                        @if ($record['states'] ?? null)<td class="whitespace-nowrap" data-legacy-state="{{ $record['states'][$i] ?? '' }}">@if ($record['states'][$i] ?? null)<span @class(['rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                            'bg-ok/15 text-ok' => $record['states'][$i] === 'counted', 'bg-surface text-muted' => $record['states'][$i] === 'info', 'bg-danger/10 text-danger' => $record['states'][$i] === 'removed'])>{{ __('pms.legacy_record.states.'.$record['states'][$i]) }}</span>@endif</td>@endif</tr>
                                 @endforeach
                                 </tbody>
                             </table>
