@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Canlıya geçiş yönergesi (docs/28 §28.8) geçiş gecesine adım 7.5 eklendi: iş günü eşitlendikten sonra Müsaitlik ekranında paralel dönem aralığı için 31 günlük parçalarla *Yeniden hesapla*. Paralel dönemde geride kalan günlerde çıkmış misafirin kalınan gecesi böylece satışa girer (HATA-153). Fidelio'dan yazılan geçmiş günlerin oda sayısı korunur.
 - Doğum tarihinde yıl başta yazılmış tireli tarih (`80-12-31`) artık gün iki haneli yıl sanılarak 1931 olmuyor. Tireli biçimde iki haneli yıl yalnız harfli ayla (`15-MAR-45`) aranıyor (inceleme Dev4).
 - Test: FidelioLockRaceTest'te personel işleminin kilidi aldığı artık sabit 700 ms beklemeyle varsayılmıyor; çocuk süreç sinyal dosyası yazıyor, aktarım bundan sonra başlıyor (en çok 30 sn). MariaDB'deki tek seferlik hatanın bu testten çıktığı kanıtlanmadı; yük altında kırılganlığı kaldırmak için.
 - Folyo arşivi kartı ve komutu QA notlarına göre düzeltildi (ap, aq, ar, at).
