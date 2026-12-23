@@ -106,6 +106,37 @@ class ReportTest extends DomainTestCase
         }
     }
 
+    /** P4329 Rate Discrepancy Detailed: elle fiyatlı geceler rezervasyona göre gruplu; fiyat kodunun o gece fiyatı, yazılan fiyat, fark, ara toplam. */
+    public function test_rate_discrepancy_detailed_compares_with_rate_code_price(): void
+    {
+        $property = Property::query()->findOrFail($this->property);
+        $quote = fn ($n) => app(\App\Domain\Rates\Services\RateCalculator::class)->quote(\App\Domain\Rates\Models\RateCode::findOrFail($n->rate_code_id),
+            (int) $n->charge_room_type_id, \Carbon\CarbonImmutable::parse($n->stay_date), (int) $n->adults, [1 => (int) $n->child_band_1, 2 => (int) $n->child_band_2, 3 => (int) $n->child_band_3, 4 => (int) $n->child_other])->amount;
+        $res = Reservation::query()->where('property_id', $this->property)->where('status', 'in_house')->where('nights', '>=', 2)->orderBy('id')->firstOrFail();
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $res->id)->where('status', '<>', 'cancelled')->orderBy('stay_date')->limit(2)->get();
+        $this->assertCount(2, $nights);
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $nights[0]->rate_code_id, 'room_type_id' => $nights[0]->charge_room_type_id, 'date_from' => '2026-01-01',
+            'date_to' => '2027-12-31', 'price_1' => 5000, 'price_2' => 5000, 'price_3' => 5500, 'price_4' => 6000]);   // fiyat kodunun o geceki fiyatı
+        $codePrices = $nights->map(fn ($n) => round((float) $quote($n), 2));
+        $this->assertGreaterThan(0, $codePrices[0]);
+        foreach ($nights as $i => $n) {
+            DB::table('pms_reservation_nights')->where('id', $n->id)->update(['is_overridden' => true, 'override_source' => 'night', 'amount' => $codePrices[$i] - 10 * ($i + 1)]);
+        }
+        $from = substr((string) $nights[0]->stay_date, 0, 10);
+        $to = substr((string) $nights[1]->stay_date, 0, 10);
+        $result = app(ReportBuilder::class)->run('rate_discrepancy_detailed', $property, ['from' => \Carbon\CarbonImmutable::parse($from), 'to' => \Carbon\CarbonImmutable::parse($to)]);
+        $mine = collect($result['rows'])->filter(fn ($r) => str_contains($r['reservation'], $res->confirmation_number))->values();
+        $this->assertCount(2, $mine);
+        $this->assertSame([$codePrices[0], $codePrices[1]], $mine->pluck('rate_code_amount')->all());
+        $this->assertSame([-10.0, -20.0], $mine->pluck('difference')->all());
+        $this->assertSame(__('pms.reports.override_sources.night'), $mine[0]['source']);
+
+        $html = $this->actingAs($this->user)->get('/reports?'.http_build_query(['r' => 'rate_discrepancy_detailed', 'show' => 1, 'from' => Carbon::parse($from)->format('d.m.Y'), 'to' => Carbon::parse($to)->format('d.m.Y')]))
+            ->assertOk()->assertSee('P4329 '.__('pms.reports.r.rate_discrepancy_detailed'))->getContent();
+        preg_match('/data-report-subtotal="'.preg_quote(e($mine[0]['reservation']), '/').'">(.*?)<\/tr>/s', $html, $m);
+        $this->assertStringContainsString('-30,00', $m[1] ?? '', 'rezervasyon ara toplamı: fark −10 −20');
+    }
+
     public function test_in_house_and_forecast_match_reservations(): void
     {
         $inHouse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();

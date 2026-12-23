@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Yeni rapor P4329 Fiyat farkı ayrıntılı: elle fiyatlı geceler rezervasyona göre gruplu, gece gece fiyat kodunun o geceki fiyatı, yazılan fiyat, fark, elle fiyatın kaynağı ve neden; rezervasyon başına ara toplam (docs/10 RT5).
 - Cari yaşlandırma Suite8 numarasıyla: 4610 (hesaplar alfabetik) ve yeni 4609 (hesap türüne göre gruplu, tür başına ara toplam; Cashier Manual). 4501 Trial Balance Sep VAT bağlanmadı: İsrail'e özel KDV ayrımlı rapor, bizim defter dengesiyle içerik uymuyor (docs/10 §10.6).
 - Raporlarda gruplu düzen (Suite8 gibi grup başlığı, ara toplam, genel toplam): departman kodu toplamları türe göre (gelir, ödeme, paid-out …), kasa raporu kasiyere göre, fiyat koduna göre rapor para birimine göre gruplu; ara toplam ekranda ve baskıda. Baskıda zebra satır, grup çizgisi ve kalın genel toplam. CSV düz kalıyor (docs/10 §10.3).
 - Raporlarda Fidelio rapor numarası (Suite8 gibi numara önde): ağaç, başlık, zamanlanmış görevler ve e-posta konusu "P4001 İçerideki misafirler" gösteriyor; aramaya numara yazılabiliyor; CSV adında numara var. Numaralar yalnız otelin Fidelio ekranından (17 rapor), uydurulmadı (docs/10 §10.6). Basılı raporda parametre satırı (tarih, oda tipi, kullanıcı, işaretler) ve sağ altta "Sayfa n / m" var.

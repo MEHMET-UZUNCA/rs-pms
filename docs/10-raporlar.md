@@ -96,7 +96,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | RT2 | P4473 / C4473 Forecast occupancy and price (date period), Individual/Group | Doluluk ve ortalama fiyat tahmini, bireysel / grup ayrımı | Gece satırları + bloklar |
 | RT3 | P4333 Reservations summary info for A/C/G by Arrival / by Departure date period | Acenta / şirket / grup bazında giriş ya da çıkış tarihine göre özet | Rezervasyon + profil bağlantıları |
 | RT4 | P4324 Rate Discrepancy (In House today / date period / creation date) | Fiyat farkı: gece fiyatı fiyat kodundaki fiyattan farklı olanlar | Elle fiyat (`is_rate_overridden`, `manual_amount`) ile hesaplanan fiyat karşılaştırması |
-| RT5 | P4329 Rate Discrepancy Detailed (In house / Arrival / Departure) | Fiyat farkı ayrıntılı, gece gece | Aynı |
+| RT5 | P4329 Rate Discrepancy Detailed (In house / Arrival / Departure) | Fiyat farkı ayrıntılı (`rate_discrepancy_detailed`): aralıktaki elle fiyatlı geceler rezervasyona göre gruplu (oda · misafir · onay no); gece gece fiyat kodunun o geceki fiyatı (fiyat tablosundan, fiyat oda tipi ve kişi / çocuk kategorisiyle), yazılan fiyat, fark, para birimi, elle fiyatın kaynağı (kart, gece fiyatı, Multiboard, sabit fiyat uzatması, eski PMS) ve neden; rezervasyon başına ara toplam. Kod o gece fiyat vermiyorsa kod fiyatı ve fark boş. Suite8'deki In house / Arrival / Departure seçimi yok: süzgeç gece tarihi aralığı | Gece satırları + `RateCalculator` |
 | RT6 | P4341 Reservation Rate Changes | Rezervasyonda fiyat değişiklikleri (kim, ne zaman, eski / yeni) | Fiyat değişikliği kaydı gerekiyor (`pms_reservation_rate_changes` — eklenecek) |
 | RT7 | P4039 Guest in House (date period) Rate Distribution | İçerideki misafirlerin fiyat kodu / fiyat dağılımı | Gece satırları |
 | RT8 | P4326 Discount Report for A/C/S (date period) | Acenta / şirket / kaynak bazında indirimler | İndirim kayıtları |
@@ -146,12 +146,12 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Departman kodu toplamları (FI1) | department_totals | C4700 | Otel, zamanlanmış görevler |
 | Günlük gelir (FI2) | daily_revenue | P4520 | Otel, zamanlanmış görevler |
 | Kasa raporu (FI5) | cashier | C4504 | Otel, zamanlanmış görevler |
-| RT1–RT9 | by_rate_code, forecast_segment, acg_summary, rate_discrepancy, rate_changes, rate_distribution, discounts, blocks_by_type | C4330, P4473 / C4473, P4333, P4324, P4341, P4039, P4326, P4375 | Otel, fiyat raporları (26.11.2026) |
+| RT1–RT9 | by_rate_code, forecast_segment, acg_summary, rate_discrepancy, rate_discrepancy_detailed, rate_changes, rate_distribution, discounts, blocks_by_type | C4330, P4473 / C4473, P4333, P4324, P4329, P4341, P4039, P4326, P4375 | Otel, fiyat raporları (26.11.2026) |
 | Cari yaşlandırma 30, alfabetik | ar_aging | 4610 | Suite8 Cashier Manual s.289 (`FCR_PMS_4610_AR_AGING_REPORT_30_ALPHA`): 30 günlük dönemler, hesaplar alfabetik |
 | Cari yaşlandırma 30, hesap türüne göre | ar_aging_by_type | 4609 | Suite8 Cashier Manual s.289 (`FCR_PMS_4609_AR_AGING_REPORT_30_BY_TYPE`): aynı dönemler, türe göre gruplu, tür başına toplam |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
-departman toplamları; bizde ayrı rapor değil); P4329 (ayrıntılı fiyat farkı, yok).
+departman toplamları; bizde ayrı rapor değil).
 
 Suite8 kılavuzunda numarasıyla geçen standart raporlar (kullanıcı kararı: içeriği uyan aynı numarayla eklenir):
 - **4609 / 4610** A/R Aging 30 by type / alpha → bağlandı (yukarıda). Suite8'deki "eski hesaplar dahil" ve "bakiyesi 0 hesaplar dahil"
