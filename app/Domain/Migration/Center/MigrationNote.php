@@ -25,23 +25,23 @@ final class MigrationNote
         return '@'.json_encode(['k' => $key, 'p' => (object) $params], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
-    /** Metindeki bütün kodlu notları o anki dile çevirir (gömülü olanlar dahil: "123: @{…}"). */
-    public static function render(?string $note): ?string
+    /** Metindeki bütün kodlu notları o anki dile (ya da verilen dile) çevirir (gömülü olanlar dahil: "123: @{…}"). */
+    public static function render(?string $note, ?string $locale = null): ?string
     {
         if ($note === null || ! str_contains($note, '@{"k":')) {
             return $note;
         }
 
-        return preg_replace_callback(self::PATTERN, function (array $m) {
+        return preg_replace_callback(self::PATTERN, function (array $m) use ($locale) {
             $d = json_decode($m[1], true);
 
-            return is_array($d) ? (string) __($d['k'], array_map(fn ($v) => is_array($v) ? implode(', ', array_map(self::param(...), $v)) : self::param($v),
-                (array) ($d['p'] ?? []))) : $m[0];
+            return is_array($d) ? (string) __($d['k'], array_map(fn ($v) => is_array($v) ? implode(', ', array_map(fn ($i) => self::param($i, $locale), $v))
+                : self::param($v, $locale), (array) ($d['p'] ?? [])), $locale) : $m[0];
         }, $note) ?? $note;
     }
 
-    private static function param(mixed $v): string
+    private static function param(mixed $v, ?string $locale): string
     {
-        return is_string($v) && preg_match('/^@pms\.[A-Za-z0-9_.]+$/', $v) ? (string) __(substr($v, 1)) : (string) $v;
+        return is_string($v) && preg_match('/^@pms\.[A-Za-z0-9_.]+$/', $v) ? (string) __(substr($v, 1), [], $locale) : (string) $v;
     }
 }

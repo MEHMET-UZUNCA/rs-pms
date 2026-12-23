@@ -5,7 +5,10 @@ namespace App\Support\Health;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
 use App\Domain\Migration\Center\MigrationCenter;
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
+use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Support\BackgroundServices;
@@ -74,17 +77,17 @@ class SystemHealth
      */
     private function fidelioDriver(object $p): void
     {
-        $migration = \App\Domain\Migration\Center\MigrationSettings::for((int) $p->id);
-        $settings = app(\App\Domain\Migration\Sync\FidelioSyncService::class)->settings((int) $p->id);
+        $migration = MigrationSettings::for((int) $p->id);
+        $settings = app(FidelioSyncService::class)->settings((int) $p->id);
         if ($migration->pmsSource() !== 'fidelio_suite8' || (! $migration->shadow() && ! $settings['host'] && ! $settings['dsn'])) {
             return;
         }
         $odbc = ($settings['driver'] ?? 'jdbc') === 'odbc';
-        $rows = app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->parts($settings);
+        $rows = app(ConnectionCheck::class)->parts($settings);
         $parts = array_intersect_key($rows, array_flip($odbc ? ['odbc'] : ['java', 'driver', 'bridge']));
         $bad = array_filter($parts, fn ($r) => $r['state'] !== 'ok');
-        $detail = implode('; ', array_map(fn ($k, $r) => $k.' '.__('pms.migration.comp.states.'.$r['state'], [], 'tr').($r['version'] ? ' ('.$r['version'].')' : '')
-            .($r['state'] !== 'ok' && $r['detail'] ? ': '.$r['detail'] : ''), array_keys($parts), $parts));
+        $detail = (string) MigrationNote::render(implode('; ', array_map(fn ($k, $r) => $k.' '.__('pms.migration.comp.states.'.$r['state'], [], 'tr').($r['version'] ? ' ('.$r['version'].')' : '')
+            .($r['state'] !== 'ok' && $r['detail'] ? ': '.$r['detail'] : ''), array_keys($parts), $parts)), 'tr');
         $stale = $bad && ! array_filter($bad, fn ($r) => $r['state'] !== 'stale');
         $this->add('Fidelio bağlantı sürücüsü ('.$p->code.')', $bad ? ($stale ? 'warn' : 'fail') : 'ok',
             $detail.($bad ? ' — '.($odbc ? 'docs/06 §6.6' : 'root: dnf install -y java-17-openjdk-devel; pms: bash scripts/fidelio-surucu.sh') : ''));

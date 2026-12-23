@@ -409,6 +409,27 @@ class ConcurrencyTest extends TestCase
         $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
     }
 
+    /** Bloğa bağla / bloktan çıkar ile blok kotası düzenleme ve aynı bloğun başka üyesinin iptali aynı sırada kilitler; alınan sayısı doğru kalır. */
+    public function test_block_attach_and_detach_do_not_deadlock(): void
+    {
+        ['type' => $type, 'book' => $book] = $this->raceRooms();
+        [$a, $b] = [$book('2027-01-10', '2027-01-12'), $book('2027-01-10', '2027-01-12')];
+        $block = Block::query()->create(['property_id' => $this->property, 'profile_id' => $a->profile_id, 'code' => 'BAGLA', 'name' => 'Bagla', 'type' => 'group', 'status' => 'tentative',
+            'start_date' => '2027-01-10', 'end_date' => '2027-01-12', 'rate_code_id' => $a->rate_code_id, 'market_segment_id' => $a->market_segment_id, 'source_code_id' => $a->source_code_id]);
+        foreach (['2027-01-10', '2027-01-11'] as $d) {
+            DB::table('pms_block_inventory')->insert(['block_id' => $block->id, 'room_type_id' => $type, 'date' => $d, 'allotted' => 2, 'picked_up' => 0, 'released' => 0]);
+        }
+        $svc = fn () => app(BlockService::class);
+        // Dış işlem yinelemeyi kapatır: gizli kilitlenme de görünür
+        $turn = fn (int $id) => $this->repeat(fn ($i) => DB::transaction(fn () => $i % 2 ? $svc()->detach(Reservation::query()->findOrFail($id), null)
+            : $svc()->attach(Reservation::query()->findOrFail($id), $block->id, false, null)));
+        $results = $this->race([$turn($a->id), $turn($b->id),
+            $this->repeat(fn ($i) => $svc()->saveInventory(Block::query()->findOrFail($block->id), [$type => ['2027-01-10' => 2 + $i % 2]]))]);
+        $this->assertSame(['ok', 'ok', 'ok'], $results, implode(' | ', $results));
+        $members = Reservation::query()->where('block_id', $block->id)->count();
+        $this->assertSame([$members, $members], DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->pluck('picked_up')->map(fn ($n) => (int) $n)->all());
+    }
+
     /** Blok kapasitesi kilit altında: 3 odaya aynı anda 2'şer odalı iki kesin blok ya da kota artışı; toplam satılabilir odayı aşamaz. */
     public function test_parallel_definite_blocks_cannot_exceed_capacity(): void
     {

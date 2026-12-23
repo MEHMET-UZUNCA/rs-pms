@@ -32,6 +32,12 @@
   `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
   aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
   tahmini docs/06 §6.11. (M.U)
+- **HATA-150 — yeniden fiyatlanan rezervasyonda Fidelio gece bağı ve gece promosyonları kaybolmaz:** kişi sayısı, fiyat kodu, oda tipi
+  (paylaşımcılar dahil), promosyon, elle fiyat, tarih değişikliği ve iptalin geri alınmasında tarihi süren gece silinip yeniden açılmaz,
+  yerinde güncellenir (id, `legacy_id`, Fidelio promosyonları kalır; fiyat yeni hesaptan; eski döviz tutarı yeni fiyatla kalmaz). Gerçekten
+  kalkan gece promosyonlarıyla, eşitlemenin değiştirdiği DETAIL_ID eskisiyle değişiklik kaydına yazılır. RS PMS'in kendi promosyon satırı
+  yenilenir. Fidelio promosyon tutarı yeni toplamı etkilemez. Folyoya işlenmiş gece değişmez. EN + TR. Belge: docs/06, docs/22.
+  Test: `NightRowsKeptTest`, `ParallelPeriodFixesTest`. (M.U)
 - **Fidelio'da artık olmayan gece promosyonu "artık yok" işaretlenir; en eski gün okumasında geçici hata yeniden denenir (Dev2
   incelemesi, koordinatör kararı):** tamamlama imlecinin yazdığı gece promosyonu satırı (`legacy_system`) gecenin okuması başarılıyken
   Fidelio'da artık yoksa (kural kalktı, kod ya da kodsuz kuralın adı / türü değişti, gecenin satırı kalmadı) silinmez, `removed_at` ile
@@ -100,6 +106,15 @@
 - **Değişiklik kaydında tam metin (HATA-148):** silinen satırın eski hâli ve uzun değerler 60 karakterde kesiliyordu; tıklanınca bütün alanlar
   tam metniyle açılır. Tablo ve bilinen alan adları Türkçe / İngilizcedir, JSON ve sınıf adı görünmez. Silinen kimlik belgesinin numarası
   izde kalır (SORU-40). (M.U)
+- **Bloğa bağla / bloktan çıkar:** var olan bireysel rezervasyon, kartındaki *Blok* satırından tarihi ve oda tipi uyan bir bloğa bağlanır; oda
+  blok kotasından düşer. Kota yetmezse uyarılır ama kaydedilir. Fiyat kendiliğinden değişmez; *Blok fiyatını uygula* işaretlenirse bloğun
+  fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. İşaretlenmeden bağlanan
+  rezervasyon sonraki değişikliklerde de blok fiyatına geçmez (`pms_reservations.uses_block_rate`; var olan üyeler etkilenmez). Canlıya geçişte bloklar opsiyon açılıp üyeler bağlanır (docs/28 4b). (M.U)
+- **Uyarılar ayrı sarı kutuda:** kişi kapasitesi (SORU-36), blok kotası / kapasitesi ve günübirlik oda uyarısı artık yeşil "kaydedildi"
+  kutusunun içinde değil, altında sarı uyarı kutusunda görünür. (M.U)
+- **Sağlık denetimi:** döviz kurunun "son çekim" saati ekranda ve `pms:health`'te aynı, otelin saatiyle; Fidelio sürücüsü satırında ham
+  anahtar yerine çevrilmiş metin. (M.U)
+- **Eksikler listesi düzeltildi:** bütçe, elle istatistik ve kayıtlı raporların ekranları vardır. (M.U)
 - **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
   kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
 - **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla

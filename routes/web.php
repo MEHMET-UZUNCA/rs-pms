@@ -168,6 +168,8 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
+            Route::post('/{reservation}/block', [ReservationCardController::class, 'attachBlock'])->whereNumber('reservation')->name('block.attach');
+            Route::delete('/{reservation}/block', [ReservationCardController::class, 'detachBlock'])->whereNumber('reservation')->name('block.detach');
             Route::post('/{reservation}/routing', [ReservationCardController::class, 'addRouting'])->whereNumber('reservation')->name('routing.store');
             Route::delete('/{reservation}/routing/{rule}', [ReservationCardController::class, 'removeRouting'])->whereNumber(['reservation', 'rule'])->name('routing.destroy');
         });

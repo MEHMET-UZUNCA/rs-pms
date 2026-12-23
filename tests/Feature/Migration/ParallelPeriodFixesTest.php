@@ -206,6 +206,32 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertNotNull($r->fresh()->legacy_hash);
     }
 
+    /** HATA-150: eşitlemenin sildiği gece ve değişen DETAIL_ID, promosyonlarıyla değişiklik kaydında kalır; süren gece yerinde. */
+    public function test_sync_traces_removed_nights_and_changed_detail_ids(): void
+    {
+        $this->source->live = $this->rows('8852', $this->d(2), $this->d(5), 0);
+        $this->sync();
+        $r = $this->res('8852');
+        $nights = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->get(['id', 'legacy_id'])->map(fn ($n) => [(int) $n->id, (string) $n->legacy_id])->all();
+        $first = $nights();
+        $promo = DB::table('pms_promotions')->insertGetId(['property_id' => $r->property_id, 'code' => 'FID', 'name' => 'FID', 'rule_type' => 'percent', 'value' => 0, 'is_active' => false]);
+        foreach ($first as [$id]) {
+            DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $id, 'promotion_id' => $promo, 'rule_code' => 'R1', 'amount' => 245, 'legacy_system' => 'fidelio']);
+        }
+        $rows = $this->rows('8852', $this->d(2), $this->d(4), 0);   // son gece kalktı, ilk gece Fidelio'da yeniden açılmış
+        $rows[0]['DETAIL_ID'] = '990001';
+        $this->source->live = $rows;
+        $this->sync();
+        $this->assertSame([[$first[0][0], '990001'], $first[1]], $nights());
+        $this->assertSame(2, DB::table('pms_reservation_night_promotions')->count());
+        $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('old_values', 'like', '%pms_reservation_nights%')->orderBy('id')
+            ->get(['action', 'old_values'])->mapWithKeys(fn ($l) => [$l->action => json_decode($l->old_values, true)])->all();
+        $this->assertSame([$first[0][1]], array_column($logs['updated']['pms_reservation_nights'], 'legacy_id'));
+        $this->assertSame([$first[2][1]], array_column($logs['row_deleted']['pms_reservation_nights'], 'legacy_id'));
+        $this->assertEquals([245], array_column($logs['row_deleted']['pms_reservation_night_promotions'], 'amount'));
+        $this->assertNotContains(true, app(LiveSyncService::class)->manual($r->fresh()), 'iz elle değişiklik sayılmaz');
+    }
+
     public function test_manual_pax_is_kept_while_dates_follow_fidelio(): void
     {
         $this->source->live = $this->rows('8801', $this->d(2), $this->d(4), 0);
@@ -394,6 +420,31 @@ class ParallelPeriodFixesTest extends DomainTestCase
 
         $this->assertSame('Kongre 2', $blocks->save($this->property, ['name' => 'Kongre 2'] + $data, [$this->type => 20], $block, null)->name);
         $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'overbooking_approved')->count());
+    }
+
+    /** Bloğa bağlanmış Fidelio rezervasyonu: kaynakta uzaması dolu kotada da uygulanır, blok bağı ve fiyat kodu kalır, "alınan" yenilenir. */
+    public function test_reservation_attached_to_a_block_follows_fidelio_and_the_pickup_is_recounted(): void
+    {
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(3), 0), $this->rows('9802', $this->d(3), $this->d(4), 0));
+        $this->sync();
+        $r = $this->res('9801');
+        $block = app(BlockService::class)->save($this->property, ['code' => 'FID', 'name' => 'Fid', 'type' => 'group', 'status' => 'tentative', 'profile_id' => $r->profile_id,
+            'start_date' => $this->d(2), 'end_date' => $this->d(4), 'rate_code_id' => $r->rate_code_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id],
+            [$this->type => 1], null, null);
+        foreach (['9801', '9802'] as $legacy) {
+            $this->assertSame([], app(BlockService::class)->attach($this->res($legacy), $block->id, false, $this->user->id));
+        }
+        $picked = fn () => DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->pluck('picked_up')->map(fn ($n) => (int) $n)->all();
+        $this->assertSame([1, 1], $picked());
+
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(4), 0), $this->rows('9802', $this->d(3), $this->d(4), 0));
+        $this->sync();
+        $r = $this->res('9801');
+        $this->assertSame([$this->d(4), $block->id, [1, 2]], [$r->departure_date->toDateString(), (int) $r->block_id, $picked()],
+            json_encode(DB::table('pms_migration_changes')->where('legacy_id', '9801')->get(['field', 'result', 'note'])));
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(3), 0), $this->rows('9802', $this->d(3), $this->d(4), 12, null, ['RESERVATIONSTATUS' => 3]));
+        $this->sync();
+        $this->assertSame([1, 0], $picked());
     }
 
     /** Elle no-show personel değişikliğidir: kaynak hâlâ "rezerve" ya da "içeride" derken eşitleme ezmez, ücret kararı durur. */

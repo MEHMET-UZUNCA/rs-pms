@@ -62,6 +62,7 @@ class Reservation extends Model
             'is_room_locked' => 'boolean',
             'is_complimentary' => 'boolean',
             'is_house_use' => 'boolean',
+            'uses_block_rate' => 'boolean',
             'is_walk_in' => 'boolean',
             'is_day_use' => 'boolean',
             'wants_turndown' => 'boolean',
