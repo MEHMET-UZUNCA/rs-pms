@@ -129,7 +129,7 @@ return [
         'arrival' => 'Arrival', 'departure' => 'Departure', 'date_hint' => '(t, +1, 25.11)', 'all_statuses' => 'All statuses',
         'guest' => 'Guest', 'nights' => 'Nights', 'room_type' => 'Room Type', 'rate_code' => 'Rate Code', 'pax' => 'Pax', 'status' => 'Status',
         'limit_hint' => '(first :limit — narrow the query)', 'keys_hint' => '↑/↓ move · F3 search · Alt+1…0 filters',
-        'check_out' => 'Check Out', 'check_in' => 'Check In', 'check_in_confirm' => 'Check in the selected reservation?', 'checked_in' => ':name — room :room checked in.',
+        'check_out' => 'Check Out', 'check_in' => 'Check In', 'check_in_room_title' => 'Check in — select a room', 'check_in_room_confirm' => 'Assign room and check in', 'check_in_room_none' => 'No suitable room of this type is free for the whole stay. Assign the room on the card or the room plan.', 'check_in_room_hint' => 'Free rooms of the room type matching the room preferences. Assignment and check-in are done together; if check-in fails, the room is not assigned.', 'check_in_reason_no_room' => 'No room assigned: Check in asks for a room.', 'check_in_reason_not_today' => 'Arrival is not today (:date): check-in only on the arrival day.', 'check_in_confirm' => 'Check in the selected reservation?', 'checked_in' => ':name — room :room checked in.',
         'folio' => 'Billing', 'cancel' => 'Cancel', 'coming_soon' => 'Available with the reservation card',
         'contact' => 'Communication', 'address' => 'Address', 'profiles' => 'Profiles', 'folios' => 'Folios', 'window' => 'window :n',
         'history' => 'Previous stays', 'note' => 'Note', 'room_type_short' => 'Room / Type', 'stay' => 'Stay', 'nights_count' => ':n nights',

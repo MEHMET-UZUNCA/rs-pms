@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Rezervasyon navigatörü: Giriş düğmesinin altında seçili satırda neden yazıyor (geliş bugün değil, oda atanmamış). Odasız gelişte Suite8 gibi Giriş (Alt+G) oda seçme penceresini açıyor; seçilen oda mevcut atama servisiyle atanıp aynı işlemde giriş yapılıyor, giriş olmazsa atama geri alınıyor (docs/07). (M.U)
 - Kat Hizmetleri: "Temizle" düğmesi "İşareti kaldır" (EN "Remove flag") oldu (temizlik durumu sanılıyordu). Türkçe arayüzde durum düğmeleri Türkçe ad gösteriyor ("CL · Temiz", "TU · Toparlanacak"); otelin elle verdiği ad korunuyor. Telefon ekranında da aynı (docs/07). (M.U)
 - Ayarlar menüsü araması eş sözcüklerle iki dilde buluyor: "rate code" / "fiyat kodu" → Fiyat kodları, "permission" / "yetki" → Roller, "night audit" → Genel ayarlar, "source" / "segment" → Kod tabloları, "parola" → Kullanıcılar …; Türkçe ek farkı (kodu / kodları) tolere ediliyor. Rapor ağacı araması da iki dilde ve ek toleranslı; "4415" yazınca Kat Hizmetleri ekranına götüren satır çıkıyor (docs/07, docs/10). (M.U)
 - P4329 fiyat farkı ayrıntılı: genel toplamda tek para birimiyse kod fiyatı, fiyat ve fark toplamı yazılıyor; karışık para biriminde toplam boş, para birimi başına toplamlar raporun altında. İki para birimli rezervasyonun ara toplamı karışık toplanmıyor (docs/10 RT5). (M.U)

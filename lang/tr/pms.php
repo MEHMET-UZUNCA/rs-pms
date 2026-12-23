@@ -129,7 +129,7 @@ return [
         'arrival' => 'Geliş', 'departure' => 'Çıkış', 'date_hint' => '(t, +1, 25.11)', 'all_statuses' => 'Tüm durumlar',
         'guest' => 'Misafir', 'nights' => 'Gece', 'room_type' => 'Tip', 'rate_code' => 'Fiyat kodu', 'pax' => 'Kişi', 'status' => 'Durum',
         'limit_hint' => '(ilk :limit — sorguyu daraltın)', 'keys_hint' => '↑/↓ gez · F3 ara · Alt+1…0 filtre',
-        'check_out' => 'Çıkış', 'check_in' => 'Giriş', 'check_in_confirm' => 'Seçili rezervasyonun girişi yapılsın mı?', 'checked_in' => ':name — oda :room giriş yapıldı.',
+        'check_out' => 'Çıkış', 'check_in' => 'Giriş', 'check_in_room_title' => 'Giriş — oda seçin', 'check_in_room_confirm' => 'Odayı ata ve giriş yap', 'check_in_room_none' => 'Bu oda tipinde konaklama boyunca boş, uygun oda yok. Odayı kartta ya da oda planında atayın.', 'check_in_room_hint' => 'Oda tipindeki, oda tercihlerine uyan boş odalar. Atama ve giriş birlikte yapılır; giriş yapılamazsa oda da atanmaz.', 'check_in_reason_no_room' => 'Oda atanmamış: Giriş\'e basınca oda seçilir.', 'check_in_reason_not_today' => 'Geliş bugün değil (:date): giriş yalnız geliş gününde.', 'check_in_confirm' => 'Seçili rezervasyonun girişi yapılsın mı?', 'checked_in' => ':name — oda :room giriş yapıldı.',
         'folio' => 'Folyo', 'cancel' => 'İptal', 'coming_soon' => 'Rezervasyon kartıyla açılacak',
         'contact' => 'İletişim', 'address' => 'Adres', 'profiles' => 'Profiller', 'folios' => 'Folyolar', 'window' => ':n. pencere',
         'history' => 'Geçmiş konaklama', 'note' => 'Not', 'room_type_short' => 'Oda / Tip', 'stay' => 'Konaklama', 'nights_count' => ':n gece',

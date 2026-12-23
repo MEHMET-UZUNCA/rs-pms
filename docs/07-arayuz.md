@@ -203,7 +203,12 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 Sorgu: Ad (`Alt+A`), oda, rezervasyon no, şirket/acente, geliş, çıkış, durum; `F3` ara. Tarih kutusu Fidelio gibi: `t` iş günü,
 `+1` / `-7`, `25.11`, `25.11.2026`. Hızlı filtreler `Alt+1 … Alt+0` (yukarıdaki tablo). `↑/↓` satır seçer; seçili kaydın ağacı
 (iletişim, adres, profiller, folyolar, geçmiş) ve bilgi paneli altta sayfa yenilenmeden açılır. `Alt+G` giriş (check-in),
-`Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22).
+`Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22). Giriş düğmesinin altında, seçili satırda girişin
+neden yapılamadığı ya da ne olacağı yazar (geliş bugün değil; oda atanmamış). Odasız gelişte (onaylı / opsiyon, geliş bugün) Suite8 gibi
+`Alt+G` oda seçme penceresini açar: oda tipindeki, rezervasyonun oda tercihlerine uyan, konaklama boyunca boş odalar (kartın Oda tercihleri
+listesi, `ReservationExtrasService::matchingRooms`); kirli oda kırmızı. Seçilen oda mevcut atama servisiyle (`assignRoom`: çakışma, OOO,
+Oda değiştirilmez) atanır ve aynı işlemde giriş yapılır (`checkIn`: kirli oda kuralı, kapanış vb.); giriş reddedilir ya da kirli oda
+onayı sorulursa atama geri alınır (onay seçilen odayla aynı yoldan gider). Yeni kural yok.
 
 ### Rezervasyon Kartı (yapıldı)
 

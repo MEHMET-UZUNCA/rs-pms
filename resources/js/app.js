@@ -229,6 +229,17 @@ function initGrid(grid) {
             b.classList.toggle('pointer-events-none', !url);
             b.classList.toggle('opacity-40', !url);
         });
+        // Aynı işin iki düğmesi (ör. Giriş / odasız gelişte oda seçtiren Giriş): data-hide-without-url adresi yoksa, data-hide-when satırda o adres varsa gizli
+        buttons.forEach((b) => {
+            if (b.hasAttribute('data-hide-without-url')) b.hidden = !row?.dataset[`url${b.dataset.action[0].toUpperCase()}${b.dataset.action.slice(1)}`];
+            if (b.dataset.hideWhen) b.hidden = !!row?.dataset[b.dataset.hideWhen];
+        });
+        // Düğme neden pasif / ne yapacak: satırın data-reason-<iş> metni [data-reason-for="<iş>"] altında
+        document.querySelectorAll('[data-reason-for]').forEach((p) => {
+            const text = row?.dataset[`reason${p.dataset.reasonFor[0].toUpperCase()}${p.dataset.reasonFor.slice(1)}`] ?? '';
+            p.textContent = text;
+            p.hidden = text === '';
+        });
     }
 
     grid.addEventListener('click', (e) => { const r = e.target.closest('tr[data-id]'); if (r) select(r, false); });
