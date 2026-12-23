@@ -91,6 +91,28 @@
                     </table>
                 </div>
             @endif
+            {{-- Kimliği / günü boş satırlar ("bos:" anahtarı, ham kayıtta içeriğiyle): satırın bütün kolonları "Fidelio kaydı" ekranında --}}
+            <section class="max-w-6xl border border-line rounded" id="gap-orphans" data-gap-orphans="{{ count($orphans) }}">
+                <h2 class="px-3 py-1.5 font-semibold text-[13px] border-b border-line bg-surface">{{ __('pms.fidelio_gaps.orphans_title') }}</h2>
+                <p class="px-3 py-1 text-[12px] text-muted">{{ __('pms.fidelio_gaps.orphans_hint') }}</p>
+                @if (! $orphans)
+                    <p class="px-3 pb-2 text-[12px] text-muted" data-gap-orphans-none>{{ __('pms.fidelio_gaps.orphans_none') }}</p>
+                @else
+                    <table class="grid-table w-full text-[12px]">
+                        <thead><tr><th>{{ __('pms.fidelio_gaps.orphan_part') }}</th><th>{{ __('pms.fidelio_gaps.orphan_key') }}</th><th>{{ __('pms.fidelio_gaps.orphan_read') }}</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach ($orphans as $o)
+                            <tr data-gap-orphan="{{ $o->entity }}:{{ $o->legacy_id }}">
+                                <td>{{ __('pms.legacy_record.entities.'.$o->entity) }}</td>
+                                <td class="font-mono">{{ $o->legacy_id }}</td>
+                                <td class="text-muted">{{ $at($o->read_at) }}</td>
+                                <td><a class="text-brand-700 hover:underline" href="{{ route('setup.fidelio-sync.gaps.orphan', [$o->entity, $o->legacy_id]) }}" data-gap-orphan-open>{{ __('pms.fidelio_gaps.orphan_open') }}</a></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                @endif
+            </section>
         </div>
     </div>
 </div>

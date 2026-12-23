@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **SORU-43 — "Fidelio kaydı" ekranında gece promosyonları ve sanal numaralar; kimliksiz satırlar Veri farkı'ndan açılır:**
+  rezervasyonun (`/reservations/{id}/fidelio`) ve profil kartındaki geçmiş konaklamanın (`/profiles/{id}/fidelio/stays/{no}`) Fidelio
+  kaydına iki bölüm eklendi (listenin sonunda). *Gece promosyonları*: rezervasyonun gecelerinin `PRO_ISV_PROMOTIONS` ham satırları, gece
+  sırasıyla; RS PMS'te gecesi olan satırda durum (Sayılıyor / Bilgi: RS PMS satırı sayılıyor / Fidelio'da artık yok). *Sanal dahili
+  numaralar*: `PRO_ISV_VIRTUALNUMBERS`. Kolon karşılıkları (promosyon, sanal numara, günlük oda / OOO view'ları) kolon-kolon belgesinden,
+  İngilizceleriyle. Veri farkı ekranına **Kimliksiz satırlar** listesi: `bos:` anahtarlı satır "Fidelio kaydı" ekranında bütün
+  kolonlarıyla açılır (geçiş yetkisi). E2E: Fidelio kaydı ve kimliksiz satır ekranı açılışı. EN + TR. Belge: docs/06 §6.8, §6.10.
+  Test: `FidelioRecordScreenTest`, e2e `07-admin`. (M.U)
 - **Gece promosyonunda RS PMS'in kendi satırı önce gelir (paralel dönem, koordinatör kararı; Dev2 sorusu):** RS PMS'te yeniden
   fiyatlanan Fidelio gecesinde RS PMS'in promosyon satırı ile Fidelio'nun satırı birlikte kalır (Fidelio satırı "artık yok" işaretlenmez,
   silinmez). Gecede RS PMS'in kendi geçerli satırı (`legacy_system` boş) varsa gece toplamı ve `pro_isv_promotions` yalnız onu sayar;
