@@ -1274,7 +1274,7 @@ Kaya, Ayşe
         'balances_gate' => ['mode' => 'Açık bakiyeler yalnız geçiş gecesi, Veri aktarımı ya da Paralel dönem kipinde aktarılır (şu an: :mode).',
             'preparing' => 'Rezervasyon aktarımı hazırlanıyor (ikinci yayın); açık bakiyeler onunla birlikte açılır.',
             'reservations' => 'Açık bakiyeler, rezervasyon aktarımı sonuna dek bitince aktarılabilir (bitmemiş aktarımda içerideki misafirin rezervasyonu RS PMS\'te olmayabilir).',
-            'night' => 'Geçiş gecesi değil: Geçiş Merkezi kontrol listesinde :steps son :hours saat içinde işaretlenmiş olmalı.'],
+            'night' => 'Geçiş gecesi değil: Geçiş Merkezi kontrol listesinde şu adımlar son :hours saat içinde işaretlenmiş olmalı: :steps.'],
         'balances_skipped' => ':n rezervasyonun devri aktarılmadı (Fidelio yerel birimi :base değil): :amounts. Bu tutarlar yukarıdaki Fidelio toplamında yoktur; mutabakatta ayrı satır, elle düzeltilir.', 'balances_skipped_posted' => ':n tanesinin devri önceki aktarımda yazılmıştı, folyoda duruyor: kontrol edin.', 'balances_run' => 'Açık bakiyeleri aktar', 'balances_last' => 'Son: :at · :windows pencere, :posted kayıt · Fidelio :fidelio · aktarılan :imported · hatalı :failed',
         'balances_done' => 'Bakiyeler: :windows pencere, :posted kayıt, Fidelio :fidelio, aktarılan :imported, hatalı :failed.', 'balances_failed' => 'Bakiyeler aktarılamadı: :error',
         'err_no_in_house' => 'Fidelio\'dan gelmiş içerideki rezervasyon yok; önce rezervasyonları aktarın.',

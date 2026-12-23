@@ -156,6 +156,20 @@ class FidelioBalancesGateTest extends DomainTestCase
             $r = DB::table('pms_fidelio_sync_requests')->where('kind', 'balances')->first();
             $this->assertSame('failed', $r->status, $key);
             $this->assertStringContainsString($key, (string) $r->error, 'neden anahtarıyla saklanır (ekranın dilinde gösterilir)');
+            // HATA-152: adım / kip adları da anahtarla saklanır; ekran hangi dildeyse o dilde okunur
+            $params = ['night' => ['@pms.migration.steps.last_audit', '@pms.migration.steps.final_sync'], 'mode' => ['@pms.migration.modes.done']][basename(str_replace('.', '/', $key))] ?? [];
+            foreach ($params as $param) {
+                $this->assertStringContainsString($param, (string) $r->error);
+            }
+            foreach (['tr', 'en'] as $locale) {
+                app()->setLocale($locale);
+                $shown = (string) MigrationNote::render((string) $r->error);
+                foreach ($params as $param) {
+                    $this->assertStringContainsString(__(substr($param, 1)), $shown, $locale);
+                }
+                $this->assertStringNotContainsString('@pms', $shown);
+            }
+            app()->setLocale('tr');
             $this->assertSame(0, DB::table('pms_postings')->where('source', 'import')->count());
             $this->assertNull(app(FidelioSyncService::class)->settings($this->property)['balances_result']);
         }

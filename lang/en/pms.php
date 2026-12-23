@@ -1273,7 +1273,7 @@ Müller, Anna
         'balances_gate' => ['mode' => 'Open balances are imported only on cutover night, in Data import or Parallel period mode (now: :mode).',
             'preparing' => 'The reservation import is being prepared (second release); open balances open with it.',
             'reservations' => 'Open balances can be imported once the reservation import has run to the end (before that, an in-house guest\'s reservation may be missing in RS PMS).',
-            'night' => 'Not cutover night: :steps must be ticked in the Migration Center checklist within the last :hours hours.'],
+            'night' => 'Not cutover night: these steps must be ticked in the Migration Center checklist within the last :hours hours: :steps.'],
         'balances_skipped' => 'Opening balance of :n reservations was not imported (Fidelio base currency is not :base): :amounts. These amounts are not in the Fidelio total above; reconciliation lists them separately, correct them by hand.', 'balances_skipped_posted' => ':n of them had their opening balance posted by an earlier import; it is still on the folio: check it.', 'balances_run' => 'Import open balances', 'balances_last' => 'Last: :at · :windows windows, :posted postings · Fidelio :fidelio · imported :imported · errors :failed',
         'balances_done' => 'Balances: :windows windows, :posted postings, Fidelio :fidelio, imported :imported, errors :failed.', 'balances_failed' => 'Balances could not be imported: :error',
         'err_no_in_house' => 'No in-house reservation from Fidelio yet; import the reservations first.',

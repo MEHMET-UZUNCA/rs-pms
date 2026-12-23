@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Sync;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\NotedException;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,7 @@ class FidelioBalancesGate
     {
         $key = $this->blocker($propertyId);
 
-        return $key === null ? null : (string) __($key, $this->params($propertyId, $key));
+        return $key === null ? null : (string) MigrationNote::render(MigrationNote::make($key, $this->params($propertyId, $key)));
     }
 
     /** Kapalıysa nedeniyle (anahtar + parametre: zamanlayıcıda atılsa da ekranın dilinde) durdurur. */
@@ -75,12 +76,13 @@ class FidelioBalancesGate
         return array_intersect(['reservations', 'postings'], FidelioSyncService::PREPARING) !== [];
     }
 
-    /** @return array<string, scalar> */
+    /** @return array<string, scalar|list<string>> */
     private function params(int $propertyId, string $key): array
     {
         return match ($key) {
-            self::MODE => ['mode' => (string) __('pms.migration.modes.'.MigrationSettings::for($propertyId)->mode())],
-            self::NIGHT => ['hours' => self::MARK_HOURS, 'steps' => implode(', ', array_map(fn ($s) => '"'.__('pms.migration.steps.'.$s).'"', self::STEPS))],
+            // Anahtar saklanır, gösterirken ekranın dilinde çevrilir (istek hatası zamanlayıcının dilinde kalmaz, HATA-152)
+            self::MODE => ['mode' => '@pms.migration.modes.'.MigrationSettings::for($propertyId)->mode()],
+            self::NIGHT => ['hours' => self::MARK_HOURS, 'steps' => array_map(fn ($s) => '@pms.migration.steps.'.$s, self::STEPS)],
             default => [],
         };
     }
