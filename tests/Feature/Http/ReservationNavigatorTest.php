@@ -126,6 +126,26 @@ class ReservationNavigatorTest extends DomainTestCase
         $this->assertSame((int) $room, (int) $oz->fresh()->room_id);
     }
 
+    /** HATA-158: bugün çıkacak ama hâlâ içeride misafiri olan oda girişte seçilemez, en sonda "Dolu · çıkış bekleniyor"; kart listesi değişmez. */
+    public function test_check_in_room_list_puts_occupied_departing_room_last_and_disabled(): void
+    {
+        $smith = $this->res('Smith');   // içeride, bugün çıkıyor
+        $this->assertSame('in_house', $smith->status);
+        $petrov = $this->res('Petrov');
+        $petrov->update(['room_type_id' => $smith->room_type_id]);
+        $list = $this->actingAs($this->user)->get(route('reservations.check-in-rooms', $petrov))->assertOk()->getContent();
+        $this->assertStringContainsString('data-occupied-room="'.$smith->room_id.'"', $list);
+        $this->assertStringContainsString(e(__('pms.res.check_in_room_occupied')), $list);
+        $this->assertDoesNotMatchRegularExpression('/name="room_id" value="'.$smith->room_id.'" required/', $list);
+        preg_match_all('/name="room_id" value="(\d+)"( disabled)?/', $list, $m, PREG_SET_ORDER);
+        $this->assertSame((string) $smith->room_id, end($m)[1], 'dolu oda en sonda');
+        // Kartın oda listesi (ileri tarih) değişmez: aynı oda orada seçilebilir kalır
+        $this->actingAs($this->user)->get(route('reservations.edit', $petrov))->assertOk()->assertSee('data-pick-room="'.$smith->room_id.'"', false);
+        // Sunucu da reddeder
+        $this->actingAs($this->user)->post(route('reservations.check-in', $petrov), ['room_id' => $smith->room_id])->assertSessionHas('error');
+        $this->assertNull($petrov->fresh()->room_id);
+    }
+
     public function test_permissions(): void
     {
         $clerk = User::create(['username' => 'X', 'name' => 'X', 'email' => 'x@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

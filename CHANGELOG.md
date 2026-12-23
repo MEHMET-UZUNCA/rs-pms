@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- HATA-158: Navigatörde odasız girişin oda penceresi, bugün çıkacak ama misafiri hâlâ içeride olan odayı artık boş gibi başa koymuyor; oda en sonda "Dolu · çıkış bekleniyor" diye pasif. Kartın oda listesi değişmedi (docs/07). (M.U)
 - **Fidelio folyo arşivi ve tamamlama: yavaş view'da pencere / parti süre bütçesine sığar:** kimlik aşamalarında 450 sn'yi aşan pencere
   (parti) sonrası o aşamanın büyüklüğü orantılı küçülür (100 kimlikten aşağı değil: yavaş view'da sorgu süresi 62–100 kimlikte
   aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti), hızlı biten sonrası ikiye katlanarak ekrandaki değere döner; yarıda kalan (öldürülen) pencere / partiden sonra yarıya iner.

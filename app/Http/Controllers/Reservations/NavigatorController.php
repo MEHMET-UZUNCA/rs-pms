@@ -198,6 +198,9 @@ class NavigatorController extends Controller
         $this->authorizeProperty($reservation->property_id);
         $rooms = $reservation->room_id ? collect() : $extras->matchingRooms((int) $reservation->property_id, (int) $reservation->room_type_id,
             $reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), $extras->features($reservation), $reservation->id);
+        // HATA-158: liste gece çakışmasına bakar; bugün çıkacak misafir hâlâ içerideyse oda şu an dolu. Girişte yalnız gerçekten boş oda
+        // seçilir (checkIn de dolu odayı reddeder); dolu oda en sonda pasif. Kartın oda listesi (ileri tarih) değişmez.
+        $rooms = $rooms->sortBy(fn ($m) => [$m->fo_status === 'occupied' ? 1 : 0, $m->number])->values();
 
         return view('reservations._check-in-rooms', ['r' => $reservation, 'rooms' => $rooms]);
     }

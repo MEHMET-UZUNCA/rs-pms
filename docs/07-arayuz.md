@@ -206,7 +206,9 @@ Sorgu: Ad (`Alt+A`), oda, rezervasyon no, şirket/acente, geliş, çıkış, dur
 `Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22). Giriş düğmesinin altında, seçili satırda girişin
 neden yapılamadığı ya da ne olacağı yazar (geliş bugün değil; oda atanmamış). Odasız gelişte (onaylı / opsiyon, geliş bugün) Suite8 gibi
 `Alt+G` oda seçme penceresini açar: oda tipindeki, rezervasyonun oda tercihlerine uyan, konaklama boyunca boş odalar (kartın Oda tercihleri
-listesi, `ReservationExtrasService::matchingRooms`); kirli oda kırmızı. Seçilen oda mevcut atama servisiyle (`assignRoom`: çakışma, OOO,
+listesi, `ReservationExtrasService::matchingRooms`); kirli oda kırmızı. HATA-158: liste gece çakışmasına bakar; bugün çıkacak misafiri
+hâlâ içeride olan oda (ön büro durumu dolu) seçilemez, en sonda "Dolu · çıkış bekleniyor" diye pasif durur (girişte de reddedilir).
+Kartın Oda tercihleri listesi (ileri tarih için) değişmedi. Seçilen oda mevcut atama servisiyle (`assignRoom`: çakışma, OOO,
 Oda değiştirilmez) atanır ve aynı işlemde giriş yapılır (`checkIn`: kirli oda kuralı, kapanış vb.); giriş reddedilir ya da kirli oda
 onayı sorulursa atama geri alınır (onay seçilen odayla aynı yoldan gider). Yeni kural yok.
 
