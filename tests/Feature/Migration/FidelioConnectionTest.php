@@ -151,6 +151,18 @@ class FidelioConnectionTest extends DomainTestCase
         $this->get(route('setup.migration'))->assertSee('data-component="odbc"', false)->assertDontSee('data-component="java"', false);
     }
 
+    /** 1366 genişlikte (EN) Fidelio bağlantısı satırının uzun metni sağdaki kontrol listesinin üstüne taşıyordu: kendi sütununda kırılır. */
+    public function test_long_component_detail_wraps_inside_its_column(): void
+    {
+        app()->setLocale('en');
+        $page = $this->get(route('setup.migration'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<div class="[^"]*\bmin-w-0\b[^"]*" data-migration-checks>/', $page, 'ızgara sütunu içeriğe göre genişlemez');
+        preg_match('/<tr data-component="connection".*?<\/tr>/s', $page, $row);
+        $this->assertNotEmpty($row);
+        $this->assertMatchesRegularExpression('/<td class="[^"]*!whitespace-normal[^"]*\[overflow-wrap:anywhere\][^"]*" data-component-detail>/', $row[0]);
+        $this->assertStringContainsString(e(__('pms.migration.comp.never_tested')), $row[0]);
+    }
+
     public function test_components_report_installed_when_java_driver_and_bridge_are_present(): void
     {
         $check = app(ConnectionCheck::class);

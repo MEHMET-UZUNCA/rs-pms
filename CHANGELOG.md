@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Geçiş Merkezi: Kurulacak bileşenler tablosunda uzun metin kendi sütununda kırılır:** Fidelio bağlantısı satırının uzun metni (1366
+  genişlik, EN) sağdaki kontrol listesinin üstüne taşıyordu (tablo hücresi satır kırmıyordu, ızgara sütunu içeriğe göre genişliyordu).
+  Test: `FidelioConnectionTest`. (M.U)
 - **Geçiş Merkezi → Eksik kodlar: sonradan açılan kod önceden aktarılmış kayıtlara da yazılır:** VIP kodu (canlıda 16, 15, 12, 14) açılınca
   yalnız sonraki profiller VIP alıyordu. Artık kod açılınca, elle tanımlanınca ya da bu düzeltmeden önce açılmışsa, profilin VIP'i ve
   rezervasyonun VIP / kanal alanı Fidelio'ya gitmeden ham kayıttan (VIPCODE, CHANNELCODE) doldurulur: yalnız boş alan, aktarımın koruma

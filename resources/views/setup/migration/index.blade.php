@@ -106,7 +106,7 @@
 
     <div class="grid lg:grid-cols-2 gap-0">
         {{-- d) ön koşullar --}}
-        <div class="px-3 py-2 border-b border-line lg:border-r" data-migration-checks>
+        <div class="px-3 py-2 border-b border-line lg:border-r min-w-0" data-migration-checks>
             <div class="flex items-center gap-2 mb-1"><h2 class="font-semibold">{{ $m['prerequisites'] }}</h2>
                 <form method="POST" action="{{ route('setup.migration.check') }}" class="ml-auto">@csrf<button class="btn !h-7">{{ $m['check'] }}</button></form></div>
             <ul class="space-y-1">
@@ -133,13 +133,14 @@
                                 <td class="align-top"><span @class(['rounded px-1.5 py-0.5 font-semibold whitespace-nowrap', 'bg-ok/15 text-ok' => $row['state'] === 'ok',
                                     'bg-danger/10 text-danger' => in_array($row['state'], ['missing', 'failed'], true), 'bg-brand-50 text-brand-600' => $row['state'] === 'stale',
                                     'bg-panel text-muted' => $row['state'] === 'unknown'])>{{ $m['comp']['states'][$row['state']] }}</span></td>
-                                <td class="align-top w-full">
+                                {{-- Uzun ayrıntı (bağlantı hatası, yol, komut) kendi sütununda kırılır, sağdaki kontrol listesinin üstüne taşmaz --}}
+                                <td class="align-top w-full !whitespace-normal [overflow-wrap:anywhere]" data-component-detail>
                                     @if ($row['version'])<span class="font-mono">{{ $row['version'] }}</span>@endif
                                     @if ($row['detail'])<div class="text-muted">{{ $row['detail'] }}</div>@endif
                                     @if ($row['command'])
-                                        <div class="flex items-center gap-2 mt-1" data-command>
+                                        <div class="flex flex-wrap items-center gap-2 mt-1" data-command>
                                             <span class="text-muted whitespace-nowrap">{{ __('pms.migration.comp.run_as', ['user' => $row['as']]) }}</span>
-                                            <code class="font-mono text-[11px] bg-surface border border-line rounded px-1 select-all">{{ $row['command'] }}</code>
+                                            <code class="font-mono text-[11px] bg-surface border border-line rounded px-1 select-all min-w-0 [overflow-wrap:anywhere]">{{ $row['command'] }}</code>
                                             <button type="button" class="btn !h-6 !px-2" data-copy-command data-copied="{{ __('pms.pbx.copied') }}">{{ __('pms.pbx.copy') }}</button>
                                         </div>
                                     @endif
