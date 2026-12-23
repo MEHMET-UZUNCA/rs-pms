@@ -2210,12 +2210,16 @@ class FidelioImporter
         $keepPax = in_array('pax', $keep, true);
         $keepRate = in_array('rate', $keep, true);
         $lastFidelio = $fidelio->sortKeys()->last();
+        $today = $this->property->current_business_date->toDateString();
         $rateCode = $keepRate ? null : RateCode::query()->with('package', 'roomTransactionCode')->find($header['rate_code_id']);
         foreach ($old as $date => $was) {
             if ($was->status === 'cancelled' || $was->posted_posting_id !== null) {
                 continue;   // iptal gece toplama girmez; folyoya işlenmiş gece değişmez
             }
             $f = $fidelio[$date] ?? null;
+            if ($f === null && $date < $today) {
+                continue;   // yalnız RS PMS'te olan geçmiş gece olduğu gibi kalır: yeniden fiyatlanmaz, oda tipi / kişi değişmez
+            }
             $set = ['room_type_id' => $f['room_type_id'] ?? $header['room_type_id']];
             if (! $keepPax) {
                 foreach (self::KEEP['pax'] as $column) {
@@ -2232,7 +2236,7 @@ class FidelioImporter
                     $set += $this->rsNightPrice($rateCode, $header, $set + (array) $was, $date, $lastFidelio);
                 }
             }
-            DB::table('pms_reservation_nights')->where('id', $was->id)->update($set + ['updated_at' => now()]);
+            DB::table('pms_reservation_nights')->where('id', $was->id)->update($set + $this->staleForeign($was, $set) + ['updated_at' => now()]);
         }
         $active = DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('status', '<>', 'cancelled');
         $values['total_room_amount'] = round((float) (clone $active)->sum('amount'), 2);
@@ -2253,6 +2257,24 @@ class FidelioImporter
      * @param  array<string, mixed>|null  $lastFidelio
      * @return array<string, mixed>
      */
+    /**
+     * Gecenin yazılmayan döviz alanları: para birimi değiştiyse kur ve bütün döviz tutarları, değişmediyse yalnız TL karşılığı değişenlerin
+     * döviz tutarı boşalır (ReservationService::staleForeign ile aynı kural); eski kur / döviz tutarı gecede kalmaz.
+     *
+     * @param  array<string, mixed>  $set
+     * @return array<string, null>
+     */
+    private function staleForeign(object $was, array $set): array
+    {
+        $currency = array_key_exists('currency_code', $set) && $set['currency_code'] !== $was->currency_code;
+        $pairs = ['foreign_amount' => 'amount', 'foreign_net_amount' => 'net_amount', 'package_foreign_amount' => 'package_amount',
+            'package_included_foreign_amount' => 'package_included_amount', 'manual_foreign_amount' => 'manual_amount'];
+        $stale = array_filter($pairs, fn ($base, $foreign) => ! array_key_exists($foreign, $set) && ($currency || (array_key_exists($base, $set)
+            && (($was->{$base} === null) !== ($set[$base] === null) || abs((float) $was->{$base} - (float) $set[$base]) >= 0.005))), ARRAY_FILTER_USE_BOTH);
+
+        return array_fill_keys(array_keys($stale), null) + ($currency && ! array_key_exists('exchange_rate', $set) ? ['exchange_rate' => null] : []);
+    }
+
     private function rsNightPrice(?RateCode $rateCode, array $header, array $night, string $date, ?array $lastFidelio): array
     {
         $chargeType = (int) ($header['charge_room_type_id'] ?? $header['room_type_id']);

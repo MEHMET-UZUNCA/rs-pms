@@ -122,8 +122,10 @@ değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı d
   Tarihler korunursa gecelerin tarihleri RS PMS'teki gibi kalır; elle değişmeyen alanlar bu gecelere de yazılır, başlık ile geceler
   ayrışmaz (HATA-154, `FidelioImporter::followKeptDates`): oda tipi Fidelio'dan; kişi sayısı korunmuyorsa Fidelio'dan; fiyat korunmuyorsa
   Fidelio'da da olan gecede Fidelio'nun gece fiyatı ve kodu, yalnız RS PMS'te olan gecede yeni fiyat koduna göre RS PMS fiyatı (kodun o güne
-  fiyatı yoksa son Fidelio gecesinin tutarı, "eski PMS fiyatı"). Elle fiyatlı gecenin (kart / gece fiyatı) fiyatı ve folyoya işlenmiş gece
-  değişmez; başlık toplamı gecelerden. Değişiklik kaydında `source` sütunu öncesinden kalan satırlar,
+  fiyatı yoksa son Fidelio gecesinin tutarı, "eski PMS fiyatı"). İş gününden önceki gece Fidelio'da karşılığı varsa Fidelio'ya uyar; yalnız
+  RS PMS'te olan geçmiş gece hiç değişmez (yeniden fiyatlanmaz, oda tipi / kişi de kalır). Para birimi değişen gecede eski kur ve döviz
+  tutarları boşalır (`staleForeign`). Elle fiyatlı gecenin (kart / gece fiyatı) fiyatı ve folyoya işlenmiş gece değişmez; başlık toplamı
+  gecelerden. Değişiklik kaydında `source` sütunu öncesinden kalan satırlar,
   bir kullanıcı yaptıysa elle sayılır. Fark değişiklik kaydına "korundu" olarak yazılır.
 - **Elle yapılan durum yalnız o geçişi korur.** Kaynak yaşam döngüsünde ilerideyse (rezerve → içeride → çıkış / iptal / no-show) kaynağın yeni
   olayı uygulanır ve "elle yapılandan sonra işlendi" (`applied_after_manual`) yazılır. Örnekler: RS PMS'te deneme girişi yapılmış, Fidelio

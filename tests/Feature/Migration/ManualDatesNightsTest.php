@@ -182,4 +182,43 @@ class ManualDatesNightsTest extends DomainTestCase
         $this->assertSame([2600.0, 2600.0, 3000.0], [$this->amounts($r)[$this->d(0)], $this->amounts($r)[$this->d(3)], $this->amounts($r)[$this->d(4)]]);
         $this->assertEqualsWithDelta(array_sum($this->amounts($r)), (float) $r->fresh()->total_room_amount, 0.001);
     }
+
+    /** İş gününden önceki gece: Fidelio'da karşılığı varsa Fidelio'ya uyar; yalnız RS PMS'te olan geçmiş gece hiç değişmez. */
+    public function test_past_rs_only_nights_stay_as_they_are_and_past_common_nights_follow_fidelio(): void
+    {
+        $this->sync($this->rows('9501', $this->d(-3), $this->d(2), 'ZMF', 'ZIND', '2500', 2));
+        $r = Reservation::query()->where('legacy_id', '9501')->firstOrFail();
+        $this->actingAs($this->user);
+        $r = app(ReservationService::class)->changeDates($r, $this->d(-3), $this->d(3), $this->user->id, null, true);   // personel: +1 gece
+        $night = fn (string $date) => (array) DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('stay_date', $date)
+            ->first(['room_type_id', 'rate_code_id', 'amount', 'adults', 'status']);
+        $past = $night($this->d(-3));
+
+        // Fidelio: giriş bir gün sonra, oda tipi / fiyat / kişi değişti; 27.. geçmiş gece (d-3) artık yalnız RS PMS'te
+        $this->sync($this->rows('9501', $this->d(-2), $this->d(2), 'ZMT', 'ZBOOK', '2600', 1));
+        $this->assertSame($past, $night($this->d(-3)), 'yalnız RS PMS\'te olan geçmiş gece yeniden fiyatlanmaz, oda tipi / kişi değişmez');
+        $zmt = $this->id('pms_room_types', 'ZMT');
+        foreach ([$this->d(-2), $this->d(-1)] as $date) {
+            $this->assertSame([$zmt, 2600.0, 1], [(int) $night($date)['room_type_id'], (float) $night($date)['amount'], (int) $night($date)['adults']], $date.': Fidelio\'ya uyar');
+        }
+        $this->assertSame([$zmt, 3000.0, 1], [(int) $night($this->d(2))['room_type_id'], (float) $night($this->d(2))['amount'], (int) $night($this->d(2))['adults']],
+            'iş günü ve sonrasındaki yalnız RS PMS gecesi yeni koda göre');
+        $this->assertEqualsWithDelta(array_sum($this->amounts($r)), (float) $r->fresh()->total_room_amount, 0.001);
+    }
+
+    /** Yalnız RS PMS'te olan gece yeniden fiyatlanırken para birimi değişirse eski kur ve döviz tutarları kalmaz (staleForeign gibi). */
+    public function test_repriced_rs_only_night_drops_the_old_exchange_rate_and_foreign_amounts(): void
+    {
+        $this->sync($this->rows('9601', $this->d(2), $this->d(5), 'ZMF', 'ZIND', '2500', 2));
+        $r = Reservation::query()->where('legacy_id', '9601')->firstOrFail();
+        $this->actingAs($this->user);
+        app(ReservationService::class)->changeDates($r, $this->d(2), $this->d(6), $this->user->id);
+        DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('stay_date', $this->d(5))
+            ->update(['currency_code' => 'EUR', 'exchange_rate' => 40, 'foreign_amount' => 62.5, 'foreign_net_amount' => 55, 'package_foreign_amount' => 5]);
+
+        $this->sync($this->rows('9601', $this->d(2), $this->d(5), 'ZMT', 'ZBOOK', '2600', 2));
+        $n = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('stay_date', $this->d(5))->first();
+        $this->assertSame(['TRY', 3000.0, null, null, null, null],
+            [$n->currency_code, (float) $n->amount, $n->exchange_rate, $n->foreign_amount, $n->foreign_net_amount, $n->package_foreign_amount]);
+    }
 }

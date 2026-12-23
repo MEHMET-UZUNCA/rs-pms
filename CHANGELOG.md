@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-154 ek:** tarihi elle değişmiş Fidelio rezervasyonunda yalnız RS PMS'te olan geçmiş (iş gününden önceki) gece artık hiç değişmez
+  (yeniden fiyatlanmaz, oda tipi / kişi kalır); Fidelio'da karşılığı olan geçmiş gece Fidelio'ya uyar. Yeniden fiyatlanan gecede para birimi
+  değişirse eski kur ve döviz tutarları boşalır. Belge: docs/18 §3. Test: `ManualDatesNightsTest`. (M.U)
 - **SORU-46 — Fidelio rezervasyonunun geçişten önceki geceleri "ücreti yazılmamış gece" uyarısına girmez:** gece kapanışı kontrolü
   Fidelio'dan gelen rezervasyonun RS PMS'in ilk kendi gününden önceki gecelerini saymaz (Fidelio yazdı, bakiye 879 ile devredildi); kaç
   gecenin bu nedenle atlandığı kontrolün altında görünür. RS PMS'in kendi rezervasyonları ve geçişten sonraki geceler eskisi gibi uyarılır.
