@@ -577,6 +577,17 @@ class FidelioFolioArchiveTest extends DomainTestCase
     }
 
     /** Panel: elle duraklatılan kart "Sürdür", hatayla duran kart "Tekrar dene" (varlık, tamamlama, folyo arşivi). */
+    /** HATA-151: istek listesinde her istek türünün adı iki dilde de var (anahtar görünmez). */
+    public function test_every_request_kind_has_a_name_in_both_languages(): void
+    {
+        foreach (['tr', 'en'] as $locale) {
+            foreach (FidelioRequests::KINDS as $kind) {
+                $key = 'pms.fidelio_sync.request_kinds.'.$kind;
+                $this->assertNotSame($key, __($key, [], $locale), $locale.': '.$kind);
+            }
+        }
+    }
+
     public function test_resume_label_tells_a_manual_pause_from_an_error_stop(): void
     {
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

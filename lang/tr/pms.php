@@ -1349,7 +1349,7 @@ Kaya, Ayşe
         'requests_title' => 'İstekler',
         'requests_hint' => 'Fidelio okuyan işlemler web isteğinde çalışmaz: zamanlayıcı her birini ayrı süreçte en çok :seconds sn çalıştırır.',
         'request_states' => ['queued' => 'Sırada', 'running' => 'Çalışıyor', 'done' => 'Bitti', 'failed' => 'Hata', 'expired' => 'Süresi doldu'],
-        'request_kinds' => ['batch' => 'Şimdi bir parti', 'trial' => 'Deneme partisi', 'test' => 'Bağlantı denemesi', 'estimate' => 'Toplamı say', 'balances' => 'Açık bakiyeler', 'live' => 'Canlı eşitleme', 'components' => 'Bileşen denetimi', 'complete' => 'Tamamlama partisi', 'daily' => 'Günlük toplamlar ve kurlar'],
+        'request_kinds' => ['batch' => 'Şimdi bir parti', 'trial' => 'Deneme partisi', 'test' => 'Bağlantı denemesi', 'estimate' => 'Toplamı say', 'balances' => 'Açık bakiyeler', 'live' => 'Canlı eşitleme', 'components' => 'Bileşen denetimi', 'complete' => 'Tamamlama partisi', 'daily' => 'Günlük toplamlar ve kurlar', 'folio' => 'Folyo arşivi penceresi'],
         'request_expired' => 'Sırada :minutes dakikadan uzun bekledi (zamanlayıcı çalışmıyordu); çalıştırılmadı. Gerekirse yeniden isteyin.', 'request_lost' => 'Süreç sonuç yazmadan bitti ya da yarıda kaldı; yeniden isteyin.',
         'child_failed' => 'Ayrı süreç :code çıkış koduyla bitti (çökme ya da sinyal); parti hatalı sayıldı. Yarıdaki dilim geri alındı, önceki dilimler kaldı; imleç ilerlemedi, yeniden çalıştırmak güvenli.',
         'preparing' => ':entity aktarımı hazırlanıyor (para birimi eşlemesi, eksik kodların açılması, ham kayıt); bir sonraki sürümle açılır.',
