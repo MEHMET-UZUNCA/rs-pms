@@ -33,7 +33,7 @@
 
     <div class="win flex-1 min-w-0">
         <div class="win-title"><span>{{ $report ? \App\Domain\Reports\ReportCatalog::label($key) : __('pms.reports.title') }}</span>
-            @if ($result)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.records', ['count' => count($result['rows'])]) }}</span>@endif</div>
+            @if ($result)<span class="font-normal text-brand-100 text-[12px]">@if (! empty($result['subtitle']))<b data-report-subtitle>{{ $result['subtitle'] }}</b> · @endif{{ __('pms.common.records', ['count' => count($result['rows'])]) }}</span>@endif</div>
         @if ($archive)
             <div class="px-3 py-2 border-b border-line bg-amber-50 text-[13px]" data-archive-banner>
                 @if ($archive['found']){{ __('pms.reports.archive_banner', ['date' => $archive['date']->format('d.m.Y'), 'time' => \Illuminate\Support\Carbon::parse($archive['saved_at'])->format('d.m.Y H:i')]) }}

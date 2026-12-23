@@ -227,6 +227,51 @@ class ReportTest extends DomainTestCase
         $this->actingAs($this->user)->get('/reports?r=commission&format=print&from=01.12.2026&to=31.12.2026')->assertOk()->assertSee('<span data-report-number>4589</span>', false);
     }
 
+    /**
+     * HATA-157: iş gününden sonraki tarih "beklenen": içeridekiler o gece konaklaması beklenenler (gece satırları, doluluk tahmini kuralı),
+     * kalan geliş / çıkış yalnız o günün; başlık ve parametre satırı "beklenen" der. İş günü davranışı değişmez.
+     */
+    public function test_future_in_house_and_pending_movements_are_expected_for_that_day(): void
+    {
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $day = Carbon::parse($bd)->addDays(2)->toDateString();
+        $expected = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property)
+            ->where('n.stay_date', $day)->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
+            ->whereIn('r.status', ['confirmed', 'in_house', 'checked_out', 'tentative'])->pluck('r.confirmation_number')->sort()->values();
+        $this->assertNotEmpty($expected);
+        $property = Property::query()->findOrFail($this->property);
+        $f = ['from' => \Carbon\CarbonImmutable::parse($day), 'to' => \Carbon\CarbonImmutable::parse($day)];
+        $res = app(ReportBuilder::class)->run('in_house', $property, $f);
+        $this->assertSame(__('pms.reports.expected_subtitle'), $res['subtitle']);
+        $names = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->whereIn('r.confirmation_number', $expected)->pluck('p.display_name');
+        $this->assertCount($expected->count(), $res['rows']);
+        foreach ($names as $name) {
+            $this->assertTrue(collect($res['rows'])->contains(fn ($r) => str_starts_with($r['guest'], $name)), $name);
+        }
+        $html = $this->actingAs($this->user)->get('/reports?r=in_house&show=1&from='.Carbon::parse($day)->format('d.m.Y'))->assertOk()->assertSee('data-report-subtitle', false)->getContent();
+        $this->assertStringContainsString(e(__('pms.reports.expected_subtitle')), $html);
+        $this->actingAs($this->user)->get('/reports?r=in_house&format=print&from='.Carbon::parse($day)->format('d.m.Y'))->assertOk()
+            ->assertSee('data-report-subtitle', false)->assertSee(__('pms.reports.params').':');
+        // Bugün: eskisi gibi şu an içeridekiler, "beklenen" yok
+        $today = app(ReportBuilder::class)->run('in_house', $property, ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)]);
+        $this->assertArrayNotHasKey('subtitle', $today);
+        $this->assertCount(DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count(), $today['rows']);
+
+        // Kalan geliş / çıkış: gelecek tarihte yalnız o günün; bugün çıkması gereken içerideki misafir oraya yazılmaz
+        $dueToday = Reservation::query()->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->firstOrFail();
+        $dueToday->forceFill(['departure_date' => $bd])->saveQuietly();
+        $pending = app(ReportBuilder::class)->run('pending_movements', $property, $f);
+        $this->assertSame(__('pms.reports.expected_subtitle'), $pending['subtitle']);
+        foreach ($pending['rows'] as $r) {
+            $this->assertSame($day, substr((string) ($r['kind'] === __('pms.reports.pending_kind.arrival') ? $r['arrival'] : $r['departure']), 0, 10), $r['guest']);
+        }
+        $expDep = DB::table('pms_reservations')->where('property_id', $this->property)->whereIn('status', ['in_house', 'confirmed', 'tentative'])->where('departure_date', $day)->count();
+        $this->assertSame($expDep, collect($pending['rows'])->where('kind', __('pms.reports.pending_kind.departure'))->count());
+        $now = app(ReportBuilder::class)->run('pending_movements', $property, ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)]);
+        $this->assertArrayNotHasKey('subtitle', $now);
+        $this->assertTrue(collect($now['rows'])->contains(fn ($r) => $r['room'] === $dueToday->room?->number && $r['kind'] === __('pms.reports.pending_kind.departure')));
+    }
+
     public function test_in_house_and_forecast_match_reservations(): void
     {
         $inHouse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();
