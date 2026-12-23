@@ -1398,7 +1398,7 @@ Kaya, Ayşe
         'window_empty' => 'Aşama: :phases — :view: arşivde :rows satırı olan bir aralık Fidelio\'dan boş döndü; satırlar "artık yok" işaretlenmedi. Geçici okuma sorunuysa sonraki turda düzelir; sürerse Fidelio\'da denetleyin.',
         'cli' => 'bu çalıştırmada :rows satır · arşivde hareket :postings, gelir satırı :revenue', 'yielded' => 'aktarım partisi ya da başka istek bekliyordu; arşiv okumadan yol verdi, sonraki dakikada sürer.', 'cli_queued' => 'Aktarım kilidi meşgul (parti ya da eşitleme sürüyor): istek sırada, zamanlayıcı sonraki turda çalıştırır.',
         'interrupted' => ':at başlayan pencere bitmeden kesildi (süreç durdu ya da süre sınırı); hata sayılır, pencere yeniden okunur.'],
-    'fidelio_sync' => ['title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (Oracle), yeniden eskiye, küçük partilerle',
+    'fidelio_sync' => ['skip_reasons' => ['cancelled' => 'iptal (önceden aktarılmamış)', 'no_show' => 'gelmedi (no-show)', 'checked_out' => 'çıkmış (yalnız ham kayıt)', 'status' => 'Fidelio durumu :code', 'changed_in_rs_pms' => 'RS PMS\'te elle değişmiş', 'anonymized' => 'anonimleştirilmiş'], 'title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (Oracle), yeniden eskiye, küçük partilerle',
         // Bağlantı sekmesi (JDBC köprüsü, docs/06 §6.6)
         'connection_title' => 'Fidelio bağlantısı', 'connection_subtitle' => 'Oracle 19c veritabanına bağlantı (Oracle JDBC thin sürücüsü; seçenek ODBC)',
         'driver' => 'Bağlantı sürücüsü', 'drivers' => ['jdbc' => 'Oracle JDBC (önerilen)', 'odbc' => 'ODBC (DSN)'], 'host' => 'Sunucu', 'port' => 'Port',

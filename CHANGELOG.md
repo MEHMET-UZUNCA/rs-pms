@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: son parti ayrıntısında kod türü ve atlama nedeni sözcükle:** kart iç anahtarları gösteriyordu ("missing vip_levels:
+  16", "skipped no_show: 2", "status_6", "changed_in_rs_pms"). Artık "eksik VIP: 16", "atlanan gelmedi (no-show): 2", "çıkmış (yalnız ham
+  kayıt)", "RS PMS'te elle değişmiş"; bilinmeyen Fidelio durumu numarasıyla. Geçiş provasında (docs/28) bulundu. Test: `FidelioSyncTest`. (M.U)
 - **Fidelio aktarımı → Tamamlama: bittikten sonra gelen kayıtlar kartta yazar:** geçiş provasında (20 000 profil, 3 000 rezervasyon)
   eksik kodlar açılıp rezervasyonlar *Yeniden başlat*ıldığında ve canlı eşitleme yeni rezervasyon getirdiğinde bunlar tamamlamadan
   geçmiyordu (kimlik bildirimi, bağ, kart, promosyon, sanal numara yok); kart "Bitti · 137 / 145 rezervasyon" diyordu. Kart artık kaç

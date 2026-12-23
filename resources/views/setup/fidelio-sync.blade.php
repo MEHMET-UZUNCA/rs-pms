@@ -233,9 +233,14 @@
                                 <div class="text-muted">{{ __('pms.fidelio_sync.details') }}:
                                     @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'cards_truncated', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
                                     @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
-                                    @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
+                                    {{-- Atlama nedeni ekranın dilinde: Fidelio çıkmış durumları (5, 6, 9) "çıkmış", bilinmeyen durum kodu numarasıyla --}}
+                                    @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['count' => $n,
+                                        'reason' => in_array($why, ['status_5', 'status_6', 'status_9'], true) ? __('pms.fidelio_sync.skip_reasons.checked_out')
+                                            : (str_starts_with((string) $why, 'status_') ? __('pms.fidelio_sync.skip_reasons.status', ['code' => substr((string) $why, 7)])
+                                            : (\Illuminate\Support\Facades\Lang::has('pms.fidelio_sync.skip_reasons.'.$why) ? __('pms.fidelio_sync.skip_reasons.'.$why) : $why))]) }}</span> @endforeach
                                     @if (! empty($d['double_booked']))<span class="whitespace-nowrap text-amber-800" data-sync-double="{{ $d['double_booked'] }}">{{ __('pms.fidelio_sync.detail.double_booked', ['count' => $d['double_booked']]) }}</span> @endif
-                                    @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
+                                    @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => \Illuminate\Support\Facades\Lang::has('pms.migration.missing.kinds.'.$kind) ? __('pms.migration.missing.kinds.'.$kind) : $kind,
+                                        'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
                                 </div>
                             @endif
                         </div>
