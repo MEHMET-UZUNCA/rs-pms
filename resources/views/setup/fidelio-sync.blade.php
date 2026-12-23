@@ -362,13 +362,14 @@
                 </div>
 
                 {{-- Folyo arşivi imleci: bütün folyo hareketleri ve gece geliri salt okunur arşive (RS PMS folyosuna karışmaz; docs/06 §6.11) --}}
+                @php $pct = fn ($v) => \App\Domain\Migration\Sync\FidelioFolioArchive::percent((float) $v); @endphp
                 <div class="win !min-h-fit p-3 flex flex-col gap-2" data-folio="{{ $folio['status'] }}">
                     <div class="font-semibold text-[13px]">{{ __('pms.fidelio_folio.title') }}
                         <span class="{{ $folio['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_folio.states.'.$folio['status']) }}</span></div>
                     <p class="text-[12px] text-muted">{{ __('pms.fidelio_folio.hint') }}</p>
                     <p class="text-[12px]" data-folio-progress>{{ __('pms.fidelio_folio.progress', ['postings' => number_format($folioProgress['postings'], 0, ',', '.'),
-                        'revenue' => number_format($folioProgress['revenue'], 0, ',', '.'), 'p1' => $folioProgress['percent']['postings'], 'p2' => $folioProgress['percent']['revenue'],
-                        'p3' => $folioProgress['percent']['revenue_fa'], 'p4' => $folioProgress['percent']['revenue_none'], 'removed' => number_format($folioProgress['removed'], 0, ',', '.')]) }}@if ($folio['status'] === 'running') · {{ __('pms.fidelio_folio.phases.'.$folio['phase']) }}@endif
+                        'revenue' => number_format($folioProgress['revenue'], 0, ',', '.'), 'p1' => $pct($folioProgress['percent']['postings']), 'p2' => $pct($folioProgress['percent']['revenue']),
+                        'p3' => $pct($folioProgress['percent']['revenue_fa']), 'p4' => $pct($folioProgress['percent']['revenue_none']), 'removed' => number_format($folioProgress['removed'], 0, ',', '.')]) }}@if ($folio['status'] === 'running') · {{ __('pms.fidelio_folio.phases.'.$folio['phase']) }}@endif
                         @if ($folio['last_run_at']) · {{ $at($folio['last_run_at']) }}@endif</p>
                     @if ((float) ($folio['run_seconds'] ?? 0) > 0)
                         <p class="text-[12px] text-muted" data-folio-rate>{{ __('pms.fidelio_folio.rate', ['rows' => number_format((int) $folio['run_rows'], 0, ',', '.'),

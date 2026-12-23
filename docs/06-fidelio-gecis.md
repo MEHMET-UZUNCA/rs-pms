@@ -897,19 +897,23 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   arda pencere okur (istek turu 45 sn). Fidelio'ya aynı anda tek sorgu gider. **Yol verme:** zamanlayıcıdan 10 sn geç başlar (aynı
   dakikada başlayan profil / rezervasyon partisi ve canlı eşitleme kilidi önce alır); her pencereden önce sırası gelmiş aktarım imleci ya da
   sırada bekleyen başka istek (canlı eşitleme, ekran) varsa durur, kilidi bırakır. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
-  hızını gösterir.
+  hızını gösterir (satır okumayan çalıştırma da günceller); yüzdeler ekranın dilinde (Türkçede `%12,5`). Bittikten sonraki *Başlat* önceki
+  turun notlarını, son hatasını ve tur sayaçlarını siler. `pms:fidelio-folio` çıktısı arşivdeki gerçek hareket / gelir satırı sayısını yazar;
+  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der.
 - **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
   sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
   tutmaz, panelin hızı izlenir, `--batch` büyütülebilir). Eski kural (dakikada bir pencere) 1 milyon satırı en az 17 saatte bitirirdi.
 - **Eşzamanlılık:** ekrandan *Baştan* sürüm numarasını artırır; süren pencere bitince sürüm değiştiyse kendi konumunu yazmaz (yeni konum ve
   parti büyüklüğü kalır). Durum satır kilidiyle (`lockForUpdate`) okunup yazılır.
 - **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta
-  nedenini gösterir. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
+  nedenini gösterir. Bu duraklama hata değildir: hata sayacı artmaz, son hata yazılmaz, istek listesinde istek *Bitti* görünür, neden kartta tek
+  satırdır; koşul gelince *Sürdür*. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
   başlatılamaz.
 - Okuma önce (yazma işlemi açık değilken), yazma sonra pencere başına bir işlemle (upsert 200'lük dilimlerle). Pencere başlamadan hata
   sayacı artırılır ve başlangıç anı yazılır: süreç çöker ya da süre sınırına takılırsa pencere hata sayılmış kalır, sonraki çalıştırma
   *pencere bitmeden kesildi* notunu gösterir. Biten pencere sayacı sıfırlar. Okuma hatasında konum ilerlemez; üç hatada (kesilme dahil) imleç
-  okumadan duraklar. View yoksa (ORA-00942) o aşama atlanır, kartta not.
+  okumadan duraklar. View yoksa (ORA-00942) o aşama atlanır, kartta not. Notlar view başına bir kez çıkar ve aşamaların adını söyler
+  (gelir view'ı yoksa tek not: "Aşama: rezervasyon geliri, hesap geliri, sahipsiz gelir — … yok").
 
 **Ölçüm** (MariaDB 10.11, 100 000 hareket + 100 000 gelir satırı, uydurma veri): yazma 34 sn (yaklaşık 6 000 satır/sn; asıl sınır Fidelio'nun
 okuma hızıdır), rezervasyon başına liste sorgusu 1 ms. Hareket satırı ortalama 315 bayt veri + 135 bayt dizin; gelir satırı (test verisinde

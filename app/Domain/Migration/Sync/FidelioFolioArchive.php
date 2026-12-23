@@ -91,7 +91,32 @@ class FidelioFolioArchive
     {
         return array_merge(self::fresh(), ['status' => 'idle', 'batch' => self::DEFAULT_BATCH, 'postings' => 0, 'revenue' => 0, 'skipped' => 0, 'removed' => 0,
             'failures' => 0, 'last_error' => null, 'last_rows' => 0, 'last_run_at' => null, 'pending_since' => null, 'notes' => [],
-            'started_at' => null, 'finished_at' => null, 'version' => 0, 'run' => 0, 'run_rows' => 0, 'run_seconds' => 0], (array) json_decode((string) $raw, true));
+            'started_at' => null, 'finished_at' => null, 'version' => 0, 'run' => 0, 'run_rows' => 0, 'run_seconds' => 0, 'note_phases' => [], 'blocked' => null], (array) json_decode((string) $raw, true));
+    }
+
+    /** @return array<string, mixed> yeni turun boş notları, hatası ve tur sayaçları (yazılan / atlanan / işaretlenen satır) */
+    private static function newRound(): array
+    {
+        return ['postings' => 0, 'revenue' => 0, 'skipped' => 0, 'removed' => 0, 'last_error' => null, 'notes' => [], 'note_phases' => []];
+    }
+
+    /**
+     * Not view başına bir kez (aynı view'ı okuyan gelir aşamaları tek satır) ve aşamasını adıyla söyler (QA ap): ":phases" listesi.
+     *
+     * @param  array<string, mixed>  $s
+     * @param  array<string, scalar>  $params
+     * @return array<string, mixed>
+     */
+    private static function note(array $s, string $id, string $key, array $params, string $phase): array
+    {
+        $phases = (array) ($s['note_phases'][$id] ?? []);
+        if (! in_array($phase, $phases, true)) {
+            $phases[] = $phase;
+        }
+        $s['note_phases'][$id] = $phases;
+        $s['notes'][$id] = MigrationNote::make($key, $params + ['phases' => array_map(fn ($p) => '@pms.fidelio_folio.phases.'.$p, $phases)]);
+
+        return $s;
     }
 
     /** @return array<string, mixed> en baştan konum */
@@ -175,6 +200,14 @@ class FidelioFolioArchive
                 + DB::table(LegacyFolio::REVENUE)->where('property_id', $propertyId)->whereNotNull('removed_at')->count()];
     }
 
+    /** Yüzde ekranın dilinde: Türkçede ondalık virgül ("12,5"), tam sayıda ondalık yok (QA aq) */
+    public static function percent(float $value): string
+    {
+        $text = rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.');
+
+        return app()->getLocale() === 'tr' ? str_replace('.', ',', $text) : $text;
+    }
+
     /** start / resume (kaldığı yerden), pause, restart (en baştan; yazılan satırlar kalır, yeniden okunur ve güncellenir). */
     public function control(int $propertyId, string $action, ?int $userId = null, ?int $batch = null): array
     {
@@ -187,14 +220,15 @@ class FidelioFolioArchive
 
         return $this->mutate($propertyId, function (array $s) use ($action, $batch) {
             $s = match ($action) {
-                'start', 'resume' => ['status' => 'running', 'failures' => 0, 'pending_since' => null, 'finished_at' => null,
+                'start', 'resume' => ['status' => 'running', 'failures' => 0, 'pending_since' => null, 'finished_at' => null, 'blocked' => null,
                     'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
                 'pause' => ['status' => $s['status'] === 'running' ? 'paused' : $s['status']] + $s,
-                'restart' => self::fresh() + ['status' => 'running', 'postings' => 0, 'revenue' => 0, 'skipped' => 0, 'removed' => 0, 'failures' => 0, 'pending_since' => null,
-                    'last_error' => null, 'notes' => [], 'started_at' => now()->toDateTimeString(), 'finished_at' => null, 'version' => (int) $s['version'] + 1] + $s,
+                'restart' => self::fresh() + self::newRound() + ['status' => 'running', 'failures' => 0, 'pending_since' => null,
+                    'started_at' => now()->toDateTimeString(), 'finished_at' => null, 'blocked' => null, 'version' => (int) $s['version'] + 1] + $s,
             };
             if ($action === 'start' && $s['phase'] === 'done') {   // bittikten sonra: yeniden gezer (geçiş gecesi son tur), satırlar güncellenir
-                $s = self::fresh() + ['version' => (int) $s['version'] + 1] + $s;
+                // Önceki turun notları, hatası ve sayaçları bu turu anlatmaz: silinir (QA ap / aq)
+                $s = self::fresh() + self::newRound() + ['version' => (int) $s['version'] + 1] + $s;
             }
             if ($batch !== null) {
                 $s['batch'] = max(self::MIN_BATCH, min(self::MAX_BATCH, $batch));
@@ -219,19 +253,21 @@ class FidelioFolioArchive
         }
         try {
             $began = microtime(true);
-            $rows = 0;
+            $rows = $windows = 0;
             $s = $this->state($propertyId);
             // Aktarım partisi, canlı eşitleme ya da ekran isteği bekliyorsa yol verilir (kilit bırakılır; arşiv sonraki dakikada sürer)
             while ($s['status'] === 'running' && ! $this->othersWaiting($propertyId)) {
                 $s = $this->window($propertyId, $userId);
                 $rows += (int) $s['last_rows'];
+                $windows++;
                 if ((int) $s['failures'] !== 0 || microtime(true) - $began >= self::$budgetSeconds) {
                     break;
                 }
             }
             $seconds = round(microtime(true) - $began, 1);
 
-            return $rows > 0 ? $this->mutate($propertyId, fn (array $now) => ['run_rows' => $rows, 'run_seconds' => $seconds] + $now, $userId)
+            // Pencere okunduysa (satırsız da olsa) son çalıştırma satırı bu çalıştırmayı gösterir; önceki turun hızı kalmaz (QA ap)
+            return $windows > 0 ? $this->mutate($propertyId, fn (array $now) => ['run_rows' => $rows, 'run_seconds' => $seconds] + $now, $userId)
                 : ['run_rows' => 0, 'run_seconds' => $seconds] + $s;
         } finally {
             if ($owner === null) {
@@ -256,8 +292,8 @@ class FidelioFolioArchive
             if ($s['status'] !== 'running') {
                 return null;
             }
-            if ($blocker !== null) {
-                return ['status' => 'paused', 'last_error' => MigrationNote::make($blocker)] + $s;
+            if ($blocker !== null) {   // hata değil: neden kartta engel satırında bir kez, istek "Hata" olmaz (QA ap / ar)
+                return ['status' => 'paused', 'blocked' => $blocker] + $s;
             }
             if ($s['pending_since'] !== null) {
                 $s['last_error'] = MigrationNote::make('pms.fidelio_folio.interrupted', ['at' => (string) $s['pending_since']]);
@@ -330,7 +366,7 @@ class FidelioFolioArchive
             if (! str_contains($e->getMessage(), 'ORA-00942')) {
                 throw $e;
             }
-            $s['notes'][$phase] = MigrationNote::make('pms.fidelio_folio.view_missing', ['view' => LegacyFolio::VIEWS[self::PHASES[$phase]]]);
+            $s = self::note($s, 'view_missing:'.self::PHASES[$phase], 'pms.fidelio_folio.view_missing', ['view' => LegacyFolio::VIEWS[self::PHASES[$phase]]], $phase);
 
             return $this->next($s, $phase);
         }
@@ -340,7 +376,7 @@ class FidelioFolioArchive
         if (isset($starting) && $upper > 0) {   // en büyük kimliğin üstü: Fidelio'da artık yok
             $s = $this->write($propertyId, $s, self::PHASES[$phase], [], $scope($upper, PHP_INT_MAX), true);
         } elseif (isset($starting)) {   // view boş döndü (yetki / şema sorunu olabilir): arşiv işaretlenmez, aşama notla geçilir
-            $s['notes'][$phase] = MigrationNote::make('pms.fidelio_folio.view_empty', ['view' => LegacyFolio::VIEWS[self::PHASES[$phase]]]);
+            $s = self::note($s, 'view_empty:'.self::PHASES[$phase], 'pms.fidelio_folio.view_empty', ['view' => LegacyFolio::VIEWS[self::PHASES[$phase]]], $phase);
         }
         if ($upper <= 0) {
             return $this->next($s, $phase);
@@ -439,7 +475,7 @@ class FidelioFolioArchive
             $live = DB::table($table)->where('property_id', $propertyId)->whereNull('removed_at')
                 ->where(is_array($read) ? fn ($q) => $q->where('posting_id', '>=', $read[0])->where('posting_id', '<', $read[1]) : $read)->count();
             if ($live > 0) {
-                $s['notes'][$target.'_empty'] = MigrationNote::make('pms.fidelio_folio.window_empty', ['view' => LegacyFolio::VIEWS[$target], 'rows' => $live]);
+                $s = self::note($s, $target.'_empty', 'pms.fidelio_folio.window_empty', ['view' => LegacyFolio::VIEWS[$target], 'rows' => $live], (string) $s['phase']);
             }
             $s['last_rows'] = 0;
 
@@ -448,8 +484,8 @@ class FidelioFolioArchive
         $r = DB::transaction(fn () => $target === 'postings' ? LegacyFolio::storePostings($propertyId, $rows, $read, $run)
             : LegacyFolio::storeRevenue($propertyId, $rows, $read, $run));
         if ($r['extra']) {   // view'a eklenmiş kolon: değeri extra'da, panelde not
-            $s['notes'][$target.'_extra'] = MigrationNote::make('pms.fidelio_folio.new_columns', ['view' => LegacyFolio::VIEWS[$target],
-                'columns' => implode(', ', array_slice($r['extra'], 0, 10))]);
+            $s = self::note($s, $target.'_extra', 'pms.fidelio_folio.new_columns', ['view' => LegacyFolio::VIEWS[$target],
+                'columns' => implode(', ', array_slice($r['extra'], 0, 10))], (string) $s['phase']);
         }
         $s[$target] = (int) $s[$target] + $r['written'];
         $s['skipped'] = (int) $s['skipped'] + $r['skipped'];

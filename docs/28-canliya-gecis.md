@@ -510,13 +510,15 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 - **Panel:** hareket / gelir satırı sayısı, dört aşamanın yüzdesi (hareketler, rezervasyon geliri, hesap geliri, sahipsiz gelir),
   *Fidelio'da artık yok* sayısı, son çalıştırmanın satır / süre / dakikalık hızı, notlar.
 - **Süre:** zamanlayıcı her dakika ~40 sn art arda pencere okur. Panelde dakikalık hız görülünce: **(H + G) / dakikalık hız**. Pencere başına
-  2–5 sn ile 1 milyon hareket 1–2 saat; hız dakikada 4 000'in altındaysa *Duraklat*, `--batch` büyütülerek *Tekrar dene*
+  2–5 sn ile 1 milyon hareket 1–2 saat; hız dakikada 4 000'in altındaysa *Duraklat*, `--batch` büyütülerek *Sürdür*
   (`php artisan pms:fidelio-folio --resume --batch=2000`).
 - **Disk:** adım 0 hesabı; ilerlerken `information_schema` sorgusuyla izlenir.
 - **Sorun:**
   - 3 hata → *Duraklatıldı*, son hata kartta. "pencere bitmeden kesildi": süreç öldü ya da süre sınırına takıldı; *Tekrar dene*.
   - "… gününde 5000'den çok sahipsiz gelir satırı": geliştiriciye (adım 0'daki sınır sorgusu).
-  - "… view'ı boş döndü" / "aralık boş döndü": Fidelio yetkisi / şema denetlenir; arşiv işaretlenmedi, veri kaybı yok.
+  - "… view'ı boş döndü" / "aralık boş döndü": Fidelio yetkisi / şema denetlenir; arşiv işaretlenmedi, veri kaybı yok. Not hangi
+    aşamada olduğunu yazar; bittikten sonraki *Başlat* önceki turun notlarını siler.
+  - Rezervasyonlar baştan alınınca arşivin duraklaması hata değildir: istek listesinde *Bitti*, kartta tek satır neden; rezervasyon bitince *Sürdür*.
   - Arşiv profil / rezervasyon partisine ve canlı eşitlemeye yol verir; o işler sürerken arşiv bekler (beklenen davranış).
 
 ### Paralel dönem

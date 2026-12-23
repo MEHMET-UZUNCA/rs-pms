@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioFolioArchive;
@@ -274,8 +275,23 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $s = $this->runUntilDone();
         $this->assertSame('done', $s['status']);
         $this->assertSame(0, DB::table(LegacyFolio::REVENUE)->count());
-        $this->assertStringContainsString('PRO_ISV_RESERVATIONREVENUE', (string) ($s['notes']['revenue'] ?? ''));
+        // QA ap: aynı view'ı okuyan üç gelir aşaması tek not, aşamaların adıyla
+        $this->assertSame(['view_missing:revenue'], array_keys($s['notes']));
+        $note = (string) MigrationNote::render($s['notes']['view_missing:revenue']);
+        $this->assertStringContainsString('PRO_ISV_RESERVATIONREVENUE', $note);
+        foreach (['revenue', 'revenue_fa', 'revenue_none'] as $phase) {
+            $this->assertStringContainsString(__('pms.fidelio_folio.phases.'.$phase), $note);
+        }
         $this->assertSame(10, DB::table(LegacyFolio::POSTINGS)->count(), 'aynı kimlik ikinci kez yazılmaz');
+
+        // QA ap / aq: bittikten sonra Başlat yeni tur: önceki turun notları ve tur sayaçları silinir; view geri geldi, not yok
+        $this->source->missingViews = [];
+        $this->archive()->control($this->property, 'start');
+        $fresh = $this->archive()->state($this->property);
+        $this->assertSame([[], 0, null], [$fresh['notes'], $fresh['postings'], $fresh['last_error']]);
+        $s = $this->runUntilDone();
+        $this->assertSame('done', $s['status']);
+        $this->assertArrayNotHasKey('view_missing:revenue', $s['notes'], 'önceki turun "view yok" notu kalmaz');
     }
 
     public function test_archive_runs_from_the_scheduler_command_under_the_sync_lock_and_from_the_screen(): void
@@ -287,24 +303,29 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 60);
         $this->assertTrue($lock->get());
         $this->archive()->control($this->property, 'start');
-        Artisan::call('pms:fidelio-folio');   // aktarım partisi sürüyor: istek sırada kalır
+        Artisan::call('pms:fidelio-folio');   // aktarım partisi sürüyor: istek sırada kalır, çıktı bunu söyler (QA aq)
         $this->assertSame(0, DB::table(LegacyFolio::POSTINGS)->count());
         $this->assertSame('queued', DB::table('pms_fidelio_sync_requests')->where('kind', 'folio')->value('status'));
+        $this->assertStringContainsString(__('pms.fidelio_folio.cli_queued'), Artisan::output());
         $lock->release();
         Artisan::call('pms:fidelio-folio');
         $this->assertSame(2, DB::table(LegacyFolio::POSTINGS)->count());
+        $this->assertStringContainsString(__('pms.fidelio_folio.cli', ['rows' => 2, 'postings' => 2, 'revenue' => 0]), Artisan::output());
         $this->assertContains('folio', FidelioRequests::KINDS);
 
         $this->reservationsDone(false);
         Artisan::call('pms:fidelio-folio');   // rezervasyon imleci baştan alındı: arşiv duraklar, okumaz
         $s = $this->archive()->state($this->property);
-        $this->assertSame('paused', $s['status']);
-        $this->assertStringContainsString('fidelio_folio.blocked_reservations', (string) $s['last_error']);
+        // QA ap / ar: hata değil: son hata boş, istek "Hata" olmaz, neden çıktıda ve kartta bir kez
+        $this->assertSame(['paused', null, 'pms.fidelio_folio.blocked_reservations', 0], [$s['status'], $s['last_error'], $s['blocked'], $s['failures']]);
+        $this->assertSame('done', DB::table('pms_fidelio_sync_requests')->where('kind', 'folio')->orderByDesc('id')->value('status'));
+        $this->assertStringContainsString(__('pms.fidelio_folio.blocked_reservations'), Artisan::output());
 
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
-        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-folio="paused"', false)
-            ->assertSee(__('pms.fidelio_folio.title'))->assertSee(__('pms.fidelio_folio.blocked_reservations'));
+        $html = $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-folio="paused"', false)
+            ->assertSee(__('pms.fidelio_folio.title'))->assertDontSee('data-folio-error', false)->getContent();
+        $this->assertSame(1, substr_count($html, e(__('pms.fidelio_folio.blocked_reservations'))), 'engel metni tek');
         $this->actingAs($user)->post(route('setup.fidelio-sync.folio', 'resume'))->assertRedirect()->assertSessionHasErrors('folio');
         $this->reservationsDone(true);
         $this->actingAs($user)->post(route('setup.fidelio-sync.folio', 'resume'))->assertRedirect()->assertSessionHasNoErrors();
@@ -544,7 +565,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->assertSame(1, $none()->whereNotNull('removed_at')->count());
         $this->assertSame(0, DB::table(LegacyFolio::REVENUE)->where('reservation_id', 7001)->whereNotNull('removed_at')->count(),
             'boş dönen view arşivi "Fidelio\'da artık yok" yapmaz');
-        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['revenue'] ?? ''));
+        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['view_empty:revenue'] ?? ''));
     }
 
     /** Kilit paylaşımı: aktarım imlecinin sırası geldiyse ya da başka istek bekliyorsa arşiv yol verir (canlı eşitleme gecikmez). */
@@ -590,10 +611,22 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->archive()->control($this->property, 'start');
         $s = $this->runUntilDone();
         $this->assertSame(4, DB::table(LegacyFolio::POSTINGS)->whereNull('removed_at')->count());
-        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['postings'] ?? ''));
+        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['view_empty:postings'] ?? ''));
+        $this->assertStringContainsString(__('pms.fidelio_folio.phases.postings'), (string) MigrationNote::render($s['notes']['view_empty:postings']));
+        $this->assertArrayNotHasKey('postings_empty', $s['notes'], 'yeni tur önceki turun notunu taşımaz');
+        $this->assertSame(0, $this->archive()->state($this->property)['run_rows'], 'satırsız çalıştırma son çalıştırma satırını günceller (QA ap)');
     }
 
-    /** Panel: elle duraklatılan kart "Sürdür", hatayla duran kart "Tekrar dene" (varlık, tamamlama, folyo arşivi). */
+    /** QA aq: panelde yüzde ekranın dilinde (Türkçe ondalık virgül). */
+    public function test_percent_follows_the_language(): void
+    {
+        app()->setLocale('tr');
+        $this->assertSame(['12,5', '100', '0'], [FidelioFolioArchive::percent(12.5), FidelioFolioArchive::percent(100.0), FidelioFolioArchive::percent(0.0)]);
+        app()->setLocale('en');
+        $this->assertSame('12.5', FidelioFolioArchive::percent(12.5));
+        app()->setLocale('tr');
+    }
+
     /** HATA-151: istek listesinde her istek türünün adı iki dilde de var (anahtar görünmez). */
     public function test_every_request_kind_has_a_name_in_both_languages(): void
     {
@@ -605,6 +638,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
         }
     }
 
+    /** Panel: elle duraklatılan kart "Sürdür", hatayla duran kart "Tekrar dene" (varlık, tamamlama, folyo arşivi). */
     public function test_resume_label_tells_a_manual_pause_from_an_error_stop(): void
     {
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

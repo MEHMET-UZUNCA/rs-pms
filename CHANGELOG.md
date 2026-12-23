@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- Folyo arşivi kartı ve komutu QA notlarına göre düzeltildi (ap, aq, ar, at).
+  - Notlar: view başına bir kez çıkıyor ve aşamanın adını söylüyor. Gelir view'ı yoksa üç not yerine tek not yazılıyor.
+  - Başlat: bittikten sonraki *Başlat* önceki turun notlarını, son hatasını ve tur sayaçlarını siliyor.
+  - Son çalıştırma satırı: satır okumayan çalıştırmada da güncelleniyor.
+  - Rezervasyonlar baştan alınınca duraklama: hata sayılmıyor. Neden kartta tek satır, istek listesinde istek *Bitti* görünüyor, *Hata* değil.
+  - `pms:fidelio-folio` çıktısı: arşivdeki gerçek sayıyı yazıyor. Kilit meşgulse "istek sırada" diyor.
+  - Yüzdeler Türkçede virgüllü.
+  - Belgede elle duraklatılan kart için düğme adı *Sürdür*.
 - Fidelio tarihlerinde iki inceleme notu kapandı (Dev4).
   - İki haneli yıl (`01.02.25`) artık bugünün saati sanılmıyor; Oracle kuralıyla çözülüyor (00–69 → 20yy, 70–99 → 19yy).
   - Doğum tarihinde yüzyıl belirsizse alan boş kalıyor, ham değer veri farkına düşüyor.
