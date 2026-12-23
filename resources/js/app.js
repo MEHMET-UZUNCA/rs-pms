@@ -121,16 +121,57 @@ document.addEventListener('dblclick', (e) => {
 });
 
 // Menü çubuğu
+const fold = (s) => s.toLocaleLowerCase('tr').replaceAll('ı', 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');   // "doviz" = "döviz"
+function filterMenu(input) {   // Ayarlar menüsünde arama: yazılan bütün sözcükler geçmeli
+    const drop = input.closest('.menu-drop');
+    const words = fold(input.value).split(/\s+/).filter(Boolean);
+    let any = false;
+    drop.querySelectorAll('.menu-group').forEach((g) => {
+        let shown = false;
+        g.querySelectorAll('a').forEach((a) => {
+            const text = fold(a.dataset.search ?? a.textContent);
+            a.hidden = !words.every((w) => text.includes(w));
+            shown ||= !a.hidden;
+        });
+        g.hidden = !shown;
+        any ||= shown;
+    });
+    drop.querySelector('[data-menu-empty]').hidden = any;
+}
+function placeMenu(root) {   // açılan menü sağdan taşıyorsa ekranın içine kaydırılır (gruplu Ayarlar menüsü)
+    const drop = root.querySelector('.menu-drop');
+    if (!drop) return;
+    drop.style.left = '';
+    const over = drop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+    if (over > 0) drop.style.left = `${-Math.min(over, root.getBoundingClientRect().left - 8)}px`;
+    drop.style.minWidth = '';
+    const search = drop.querySelector('[data-menu-search]');
+    if (search) {
+        search.value = '';
+        filterMenu(search);
+        drop.style.minWidth = `${drop.offsetWidth}px`;   // süzülünce menü daralıp yer değiştirmesin
+        search.focus({ preventScroll: true });
+    }
+}
+document.addEventListener('input', (e) => { if (e.target.matches('[data-menu-search]')) filterMenu(e.target); });
+document.addEventListener('keydown', (e) => {   // aramada Enter ilk sonucu açar, aşağı ok sonuçlara iner
+    if (!e.target.matches?.('[data-menu-search]') || !['Enter', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const first = e.target.closest('.menu-drop').querySelector('.menu-group:not([hidden]) a:not([hidden])');
+    if (e.key === 'ArrowDown') first?.focus();
+    else if (e.target.value.trim() !== '') first?.click();
+}, true);
 document.addEventListener('click', (e) => {
     const root = e.target.closest('.menu-root');
     const opened = document.querySelector('.menu-root.is-open');
     if (opened && opened !== root) opened.classList.remove('is-open');
-    if (root && e.target.closest('.menu-item')) root.classList.toggle('is-open');
+    if (root && e.target.closest('.menu-item') && root.classList.toggle('is-open')) placeMenu(root);
 });
 document.addEventListener('mouseover', (e) => {
     const root = e.target.closest('.menu-root');
     const opened = document.querySelector('.menu-root.is-open');
-    if (root && opened && opened !== root) { opened.classList.remove('is-open'); root.classList.add('is-open'); }
+    if (root && opened && opened !== root) { opened.classList.remove('is-open'); root.classList.add('is-open'); placeMenu(root); }
 });
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') document.querySelector('.menu-root.is-open')?.classList.remove('is-open');

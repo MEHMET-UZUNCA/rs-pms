@@ -52,12 +52,30 @@
             @continue($items === [])
             <div class="menu-root relative">
                 <div class="menu-item whitespace-nowrap" role="button" tabindex="0">{{ __('pms.menu.'.$menu) }}</div>
+                @if ($menu === 'setup')
+                    {{-- Ayarlar: ayar ağacının gruplarıyla sütun sütun (tek uzun liste küçük ekranda taşıyordu) --}}
+                    <div class="menu-drop menu-drop-wide" data-setup-menu>
+                        <div class="menu-search"><input type="search" class="input w-full" autocomplete="off" placeholder="{{ __('pms.setup.menu_search') }}" aria-label="{{ __('pms.setup.menu_search') }}" data-menu-search></div>
+                        <div class="menu-groups">
+                        @foreach (\App\Support\SetupMenu::groups() as $group => $screens)
+                            <div class="menu-group" role="group" aria-label="{{ __($group) }}">
+                                <div class="menu-group-title">{{ __($group) }}</div>
+                                @foreach ($screens as [$route, $label, $current])
+                                    <a href="{{ route($route) }}" data-search="{{ \App\Support\SetupMenu::searchText($group, $label) }}" @if (request()->routeIs($current)) aria-current="page" @endif>{{ __($label) }}</a>
+                                @endforeach
+                            </div>
+                        @endforeach
+                        </div>
+                        <p class="menu-empty" role="status" hidden data-menu-empty>{{ __('pms.setup.menu_none') }}</p>
+                    </div>
+                @else
                 <div class="menu-drop">
                     @foreach ($items as $item)
                         @php [$label, $url] = $item; $keys = $item[2] ?? null; @endphp
-                        <a href="{{ $url }}" class="flex gap-6">{{ __('pms.menu.'.$label) }}@if ($keys)<span class="ml-auto text-muted text-[12px]">{{ $keys }}</span>@endif</a>
+                        <a href="{{ $url }}" class="flex gap-6">{{ \App\Support\Menu::label($label) }}@if ($keys)<span class="ml-auto text-muted text-[12px]">{{ $keys }}</span>@endif</a>
                     @endforeach
                 </div>
+                @endif
             </div>
         @endforeach
     </nav>

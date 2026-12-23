@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Fidelio Suite8 ana menüleri (docs/07-arayuz.md §7.1). Yetkisi olan ekranlar bağlantı; adresi null olan madde menüde gösterilmez (Düşük x).
- * Her madde: [dil anahtarı (pms.menu.*), adres ya da null, (isteğe bağlı) kısayol].
+ * Her madde: [dil anahtarı (pms.menu.* kısa adı ya da "pms." ile başlayan tam anahtar), adres ya da null, (isteğe bağlı) kısayol].
+ * Ayarlar gruplu gösterilir (SetupMenu).
  */
 class Menu
 {
@@ -59,41 +60,12 @@ class Menu
             'quick_keys' => array_merge(array_map(fn ($k) => [$k['label'], $k['url'], $k['display']], QuickKeys::global()), [['all_shortcuts', route('shortcuts'), 'F1']]),
             'miscellaneous' => [['night_audit', $can('night_audit.view') ? route('night-audit.index') : null], ['reconciliation', $can('migration.reconcile') ? route('migration.reconciliation') : null], ['reports', ReportController::canSee() ? route('reports.index') : null, 'Ctrl+Shift+R'],
                 ['budget', $can('statistics.budget') ? route('statistics.budget') : null], ['manual_statistics', $can('statistics.manual') ? route('statistics.manual') : null]],
-            'setup' => [
-                ['outlets', $can('setup.outlets') ? route('setup.outlets.index') : null],
-                ['department_codes', $can('setup.transaction_codes') ? route('setup.transaction-codes.index') : null],
-                ['taxes', $can('setup.transaction_codes') ? route('setup.taxes.index') : null],
-                ['tax_exemptions', $can('setup.tax_exemption') ? route('setup.tax-exemptions.index') : null],
-                ['commission_codes', $can('setup.commission') ? route('setup.commission-codes.index') : null],
-                ['logo_mappings', $can('setup.logo') ? route('setup.logo.index') : null],
-                ['voucher_types', $can('setup.voucher') ? route('setup.voucher-types.index') : null],
-                ['rebate_codes', $can('setup.rebate') ? route('setup.rebate-codes.index') : null],
-                ['document_templates', $can('setup.document_templates') ? route('setup.document-templates.index') : null],
-                ['exchange_rates', $can('setup.exchange_rates') ? route('setup.exchange.index') : null],
-                ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
-                ['rate_restrictions', $can('setup.rate_restrictions') ? route('setup.rate-restrictions.index') : null],
-                ['day_types', $can('setup.rates') ? route('setup.day-types.index') : null],
-                ['promotions', $can('setup.rates') ? route('setup.promotions.index') : null],
-                ['rate_guardrails', $can('setup.rate_guardrails') ? route('setup.rate-guardrails.index') : null],
-                ['occupancy_rates', $can('setup.occupancy_rates') ? route('setup.occupancy-rates.index') : null],
-                ['policies', $can('setup.policies') ? route('setup.policies.index') : null],
-                ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],
-                ['items', $can('setup.options') ? route('setup.items.index') : null],
-                ['code_tables', $can('setup.options') ? route('setup.codes') : null],
-                ['room_types', $can('setup.rooms') ? route('setup.room-types.index') : null],
-                ['rooms_setup', $can('setup.rooms') ? route('setup.rooms.index') : null],
-                ['users', $can('setup.users') ? route('setup.users.index') : null],
-                ['roles', $can('setup.users') ? route('setup.roles.index') : null],
-                ['audit_log', $can('setup.audit') ? route('setup.audit') : null],
-                ['login_screen', $can('setup.options') ? route('setup.login-screen') : null],
-                ['pbx', $can('setup.interfaces') ? route('setup.pbx') : null],
-                ['scan_folder', $can('setup.options') ? route('setup.scan-inbox') : null],
-                ['scheduled_tasks', $can('setup.options') ? route('setup.tasks.index') : null],
-                ['global_settings', $can('setup.options') ? route('setup.global') : null],
-                ['services', $can('setup.options') ? route('setup.services') : null],
-                ['migration_center', $can('setup.migration') ? route('setup.migration') : null],
-                ['fidelio_import', $can('setup.migration') ? route('setup.fidelio-sync') : null],
-            ],
+            'setup' => SetupMenu::items(),
         ];
+    }
+
+    public static function label(string $key): string
+    {
+        return __(str_starts_with($key, 'pms.') ? $key : 'pms.menu.'.$key);
     }
 }

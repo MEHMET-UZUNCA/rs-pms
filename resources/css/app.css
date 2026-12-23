@@ -68,7 +68,17 @@
     .menu-drop a, .menu-drop span { @apply block px-3 py-1 whitespace-nowrap; }
     .menu-drop a { @apply hover:bg-brand-50; }
     .menu-drop span { @apply text-muted/70; }
+    .menu-drop { max-height: calc(100vh - 6rem); max-width: calc(100vw - 1rem); overflow: auto; }
     .menu-root.is-open .menu-drop { @apply block; }
+    .menu-root.is-open .menu-drop-wide { @apply p-2 w-max; }
+    .menu-groups { @apply flex flex-wrap gap-x-2; }
+    .menu-search { @apply px-1 pb-2; }
+    .menu-empty { @apply px-3 py-1 text-muted; }
+    .menu-group { @apply min-w-44; }
+    .menu-group[hidden], .menu-empty[hidden], .menu-drop a[hidden] { display: none; }
+    .menu-group-title { @apply px-3 pb-1 mb-1 border-b border-line text-[11px] font-semibold uppercase tracking-wide text-brand-700; }
+    .menu-drop-wide a { @apply rounded; }
+    .menu-drop-wide a[aria-current] { @apply bg-brand-50 font-semibold; }
     .menu-root.is-open > .menu-item { @apply bg-brand-50; }
     .tree a, .tree span { @apply block px-2 py-0.5 rounded; }
     .tree a { @apply hover:bg-brand-50; }

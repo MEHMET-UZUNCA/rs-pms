@@ -69,7 +69,7 @@ return [
     ],
 
     'setup' => [
-        'cashiering' => 'Kasa', 'reservation' => 'Rezervasyon', 'system' => 'Sistem',
+        'cashiering' => 'Kasa', 'reservation' => 'Rezervasyon', 'system' => 'Sistem', 'interfaces' => 'Arayüzler ve Aktarım', 'menu_search' => 'Ayarlarda ara…', 'menu_none' => 'Eşleşen ekran yok.',
         'department_code_groups' => 'Departman kodu grupları', 'payment_types' => 'Ödeme tipleri', 'rate_codes' => 'Fiyat kodları',
         'rate_management' => 'Fiyat yönetimi', 'rate_categories' => 'Fiyat kategorileri', 'seasons' => 'Sezonlar', 'packages' => 'Paketler', 'room_types' => 'Oda tipleri', 'users_roles' => 'Kullanıcılar ve roller',
     ],

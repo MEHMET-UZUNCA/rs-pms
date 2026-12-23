@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
+  soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
+  Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.
+  Belge: docs/07. Test: `SetupCatalogTest`. (M.U)
 - **2.1 — blok kotasını aşan üyenin geri alınması reddedilmez, uyarır:** kota doluyken iptal / no-show üyeyi geri almak ya da erken çıkışı
   aynı gün geri almak artık "kota aşılıyor" diye reddedilmiyor; SORU-42 gibi sarı uyarıyla (kota yetmeyen / blok dışı geceler) kaydediliyor.
   Kural tek yerde (`recountStay`); uyarı Navigatör'de görünür. Kotayı elle düşürme, kotadan yeni alım ve oda tipi değişikliği reddedilmeye

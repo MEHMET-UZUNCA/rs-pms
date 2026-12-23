@@ -399,6 +399,12 @@ Kayıt iş gününe bağlıdır (`pms_turndowns`), ertesi akşam liste yeniden b
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
 
+### Ayarlar menüsü
+
+Üst menüdeki *Ayarlar* gruplu açılır: Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem. Soldaki ayar ağacıyla aynı liste
+(`App\Support\SetupMenu`); yeni ayar ekranı yalnız oraya eklenir. Üstteki arama iki dilde ekran ve grup adında arar; Enter ilk sonucu
+açar, aşağı ok sonuçlara iner, Esc kapatır.
+
 ### Ayar listeleri (Fidelio "Setup → Configuration" düzeni)
 
 Yapılan ekranlar: **Ayarlar → Outlet'ler**, **Ayarlar → Departman Kodları**. Bütün ayar listeleri aynı düzende olacak.

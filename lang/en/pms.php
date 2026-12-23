@@ -69,7 +69,7 @@ return [
     ],
 
     'setup' => [
-        'cashiering' => 'Cashiering', 'reservation' => 'Reservation', 'system' => 'System',
+        'cashiering' => 'Cashiering', 'reservation' => 'Reservation', 'system' => 'System', 'interfaces' => 'Interfaces and Transfer', 'menu_search' => 'Search settings…', 'menu_none' => 'No matching screen.',
         'department_code_groups' => 'Department Code Groups', 'payment_types' => 'Payment Types', 'rate_codes' => 'Rate Codes',
         'rate_management' => 'Rate Management', 'rate_categories' => 'Rate Categories', 'seasons' => 'Rate Seasons', 'packages' => 'Packages', 'room_types' => 'Room Types', 'users_roles' => 'Users and Roles',
     ],

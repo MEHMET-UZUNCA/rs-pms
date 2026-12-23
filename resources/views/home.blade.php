@@ -158,7 +158,7 @@
             <ul class="list-disc ml-5 mt-2 text-ink" data-available-screens>
                 @foreach (\App\Support\Menu::items() as $menu => $items)
                     @foreach ($items as $item)
-                        @if ($item[1] && $menu !== 'quick_keys')<li><a class="text-brand-600 hover:underline" href="{{ $item[1] }}">{{ __('pms.menu.'.$menu) }} → {{ __('pms.menu.'.$item[0]) }}</a></li>@endif
+                        @if ($item[1] && $menu !== 'quick_keys')<li><a class="text-brand-600 hover:underline" href="{{ $item[1] }}">{{ __('pms.menu.'.$menu) }} → {{ \App\Support\Menu::label($item[0]) }}</a></li>@endif
                     @endforeach
                 @endforeach
             </ul>

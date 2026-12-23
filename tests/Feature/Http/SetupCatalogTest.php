@@ -3,6 +3,8 @@
 namespace Tests\Feature\Http;
 
 use App\Models\User;
+use App\Support\RouteAccess;
+use App\Support\SetupMenu;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -52,8 +54,9 @@ class SetupCatalogTest extends DomainTestCase
         $this->assertSame(__('pms.setup.rate_management'), $items['setup.rate-restrictions.index']);
         $this->assertSame(__('pms.setup.rate_management'), $items['setup.promotions.index']);
         $this->assertSame(__('pms.setup.reservation'), $items['setup.policies.index']);
-        foreach (['setup.audit', 'setup.migration', 'setup.scan-inbox'] as $r) {
-            $this->assertSame(__('pms.setup.system'), $items[$r] ?? null, $r);
+        $this->assertSame(__('pms.setup.system'), $items['setup.audit'] ?? null);
+        foreach (['setup.migration', 'setup.fidelio-sync', 'setup.simphony', 'setup.scan-inbox'] as $r) {
+            $this->assertSame(__('pms.setup.interfaces'), $items[$r] ?? null, $r);
         }
         $this->assertStringNotContainsString('data-no-access', $nav);
         $this->assertStringContainsString('is-current', $nav);   // Vergiler seçili
@@ -71,7 +74,7 @@ class SetupCatalogTest extends DomainTestCase
         $this->assertStringNotContainsString(__('pms.setup.rate_management'), $nav);   // boş grup başlığı yok
         preg_match_all('/href="([^"]+)"/', $nav, $h);
         foreach ($h[1] as $href) {
-            $this->assertTrue(\App\Support\RouteAccess::allowsUrl(html_entity_decode($href)), $href);
+            $this->assertTrue(RouteAccess::allowsUrl(html_entity_decode($href)), $href);
         }
     }
 
@@ -149,5 +152,31 @@ class SetupCatalogTest extends DomainTestCase
         $pay = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'payment')->first();
         $this->actingAs($this->user)->put("/settings/payment-types/{$pay->id}", ['payment_kind' => 'card', 'cc_commission_pct' => '2,5', 'is_active' => 1])->assertSessionHas('status');
         $this->assertSame(['card', 2.5], [DB::table('pms_transaction_codes')->where('id', $pay->id)->value('payment_kind'), (float) DB::table('pms_transaction_codes')->where('id', $pay->id)->value('cc_commission_pct')]);
+    }
+
+    /** Üst menüdeki Ayarlar, soldaki ağaçla aynı gruplarda ve aynı ekranlarla açılır; yetkisi olmayana boş grup görünmez. */
+    public function test_top_setup_menu_is_grouped_like_the_tree(): void
+    {
+        $links = function (string $html, string $from, string $to): array {
+            preg_match_all('/href="([^"]+)"/', (string) strstr((string) strstr($html, $from), $to, true), $m);
+
+            return $m[1];
+        };
+        $html = $this->actingAs($this->user)->get('/settings/taxes')->assertOk()->getContent();
+        $top = $links($html, 'data-setup-menu', '</nav>');
+        $this->assertSame($links($html, 'data-setup-tree', '</nav>'), $top);
+        $this->assertContains(route('setup.migration'), $top);
+        $this->assertSame(5, substr_count($html, 'menu-group-title'));
+        $this->assertStringContainsString('data-menu-search', $html);
+        $this->assertStringContainsString(__('pms.exchange.title', [], 'tr'), SetupMenu::searchText('pms.setup.cashiering', 'pms.exchange.title'));
+        $this->assertStringContainsString('aria-current="page">'.__('pms.menu.taxes'), $html);
+
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'TXO', 'name' => 'Vergi']);
+        DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'setup.transaction_codes')->value('id')]);
+        $u = User::create(['username' => 'TXO', 'name' => 'TXO', 'email' => 'txo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $html = $this->actingAs($u)->get('/settings/taxes')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'menu-group-title'));
+        $this->assertNotContains(route('setup.users.index'), $links($html, 'data-setup-menu', '</nav>'));
     }
 }

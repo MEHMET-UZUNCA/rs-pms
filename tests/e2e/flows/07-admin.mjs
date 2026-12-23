@@ -1,6 +1,29 @@
 // Profil (yeni profil), A/R hesabı ve ekstresi, kullanıcı listesi, genel ayarlar.
 const path = (t, url) => url.replace(t.base, '');
 export default {
+    async 'Ayarlar menüsü: gruplar ve arama'(t) {
+        const p = t.page;
+        await t.goto('/settings/taxes');
+        const menu = p.locator('[data-setup-menu]');
+        await p.locator('.menu-root', { has: menu }).locator('.menu-item').click();
+        await menu.waitFor({ state: 'visible' });
+        const box = await menu.boundingBox();
+        const view = p.viewportSize();
+        t.assert(box.x >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height, 'ayarlar menüsü ekrandan taşıyor: ' + JSON.stringify(box));
+        t.assert(await menu.locator('.menu-group:visible').count() === 5, 'ayar grupları görünmüyor');
+        const search = menu.locator('[data-menu-search]');
+        t.assert(await search.evaluate((e) => e === document.activeElement), 'arama kutusu seçili açılmadı');
+        await search.fill('doviz kur');
+        const hits = menu.locator('.menu-group a:visible');
+        t.assert(await hits.count() === 1 && (await hits.first().getAttribute('href')).includes('exchange'), '"doviz kur" yalnız döviz kurlarını bulmalı');
+        await search.fill('zzzz');
+        t.assert(await menu.locator('[data-menu-empty]').isVisible(), 'sonuç yok yazısı çıkmadı');
+        await search.fill('doviz kur');
+        await Promise.all([p.waitForURL('**/settings/exchange**'), search.press('Enter')]);
+        await p.locator('.menu-root', { has: menu }).locator('.menu-item').click();
+        await p.keyboard.press('Escape');
+        t.assert(!await menu.isVisible(), 'Esc menüyü kapatmadı');
+    },
     async 'yeni profil'(t) {
         const p = t.page;
         await t.goto('/profiles/new/individual');
