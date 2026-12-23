@@ -69,4 +69,27 @@ class AvailabilityAndSequenceTest extends DomainTestCase
         $this->assertSame('000122', (new NumberSequenceService)->next($this->property, 'invoice', 2027));
         $this->assertSame(['000120', '000121', '000002'], DB::table('pms_invoices')->orderBy('id')->pluck('invoice_number')->all());   // var olanlar değişmez
     }
+
+    /**
+     * HATA-153: iş gününden (01.12) önceki günlerde çıkış yapmış misafirin kalınan gecesi satıştır; erken çıkışın çıkış tarihinden sonraki
+     * gecesi, bugün ve sonrası, no-show ve iptal gece satış değildir. Paylaşımlı oda tek oda.
+     */
+    public function test_past_nights_of_checked_out_guests_stay_sold(): void
+    {
+        $type = $this->roomType('ZZZ', 5);
+        $rate = $this->rateCode();
+        $out = $this->reservation($type, $rate, '2026-11-27', 3, 'checked_out');                      // 27, 28, 29
+        $sharer = $this->reservation($type, $rate, '2026-11-27', 3, 'checked_out');                   // aynı oda (paylaşım)
+        DB::table('pms_reservations')->whereIn('id', [$out, $sharer])->update(['share_group_id' => 9001]);
+        $early = $this->reservation($type, $rate, '2026-11-29', 4, 'checked_out');                    // 29 .. 02.12 planlandı, 30'unda çıktı
+        DB::table('pms_reservations')->where('id', $early)->update(['departure_date' => '2026-11-30']);
+        DB::table('pms_reservation_nights')->where('reservation_id', $early)->where('stay_date', '2026-12-01')->update(['status' => 'cancelled']);
+        $this->reservation($type, $rate, '2026-11-28', 1, 'no_show');
+        $this->reservation($type, $rate, '2026-12-01', 1, 'in_house');
+        app(AvailabilityService::class)->rebuild($this->property, CarbonImmutable::parse('2026-11-26'), CarbonImmutable::parse('2026-12-02'));
+        $sold = DB::table('pms_inventory_daily')->where('room_type_id', $type)->orderBy('date')->pluck('sold_definite', 'date')
+            ->mapWithKeys(fn ($v, $d) => [substr((string) $d, 0, 10) => (int) $v])->all();
+        $this->assertSame(['2026-11-26' => 0, '2026-11-27' => 1, '2026-11-28' => 1, '2026-11-29' => 2, '2026-11-30' => 0, '2026-12-01' => 1, '2026-12-02' => 0], $sold);
+        $this->assertSame(3, (int) DB::table('pms_inventory_daily')->where('room_type_id', $type)->where('date', '2026-11-29')->value('available'));
+    }
 }

@@ -125,6 +125,13 @@
   tarihini aşarsa sarı uyarı çıkar, kayıt yapılır; blok dışı geceler kotaya yazılmaz. Tarih dışı üyesi olan blok artık düzenlenir ve kesine
   çevrilir; yalnız bloğun tarihini daraltmak reddedilir. Otelin overbooking kuralı değişmedi. Aşılmış kota artırılabilir. Bağlama ve
   çıkarma iletisi gerçekte olanı söyler (paylaşımlı odada "kota değişmedi"). (M.U)
+- **HATA-153 belgesi (Dev2 incelemesi):** iş günü ve sonrasında çıkış yapmış misafirin gecesi satış sayılmaz (koordinatörün "bugün ve
+  sonrası aynen" kuralı). Paralel dönemde RS iş günü Fidelio'nun gerisindeyken yapılan çıkışta RS iş gününden sonraki kalınmış gece de
+  sayılmaz; bu bilinçlidir, belgeye yazıldı. Belge: docs/03. (M.U)
+- **HATA-153 — Müsaitlik yeniden hesabı geçmiş günde çıkış yapmış misafirin gecesini satıştan düşürmez:** iş gününden önceki günlerde
+  `checked_out` rezervasyonun çıkış tarihinden önceki, iptal olmayan gecesi kesin satış sayılır (ör. 22.12 YMF 3 → 1 olmaz; geceler
+  faturalanmış). Bugün ve sonrası değişmez: erken çıkışın kalan gecesi boşalır, aynı gün çıkan oda satılabilir. No-show istatistikteki gibi
+  satış değildir; blok kotası, paylaşımlı oda (tek oda) ve overbooking denetimi aynı. Belge: docs/03. Test: `AvailabilityAndSequenceTest`. (M.U)
 - **Profilde boşaltılan adres silinir (SORU-39):** adresin alanları boşaltılıp kaydedilince boşalır, hepsi boşsa adres silinir; önceden ülke
   seçili kalınca eski sokak ve şehir sessizce duruyordu. Eski hâli değişiklik kaydında kalır, Fidelio aktarımı geri getirmez. (M.U)
 - **"Fidelio kaydı" ekranı bütün view'ları gösterir (SORU-38):** profilde kimlik bildirimi, bağlı profiller ve üyelik kartları, rezervasyonda ek

@@ -61,7 +61,11 @@ class AvailabilityService
             ->get(['r.room_type_id', 'o.type', 'o.date_from', 'o.date_to']);
 
         // Satış: kesin (düşen tip, kesin durum), opsiyon = düşen tipte opsiyon durumu + düşmeyen tipte her açık durum. Paylaşımlı oda tek oda.
+        // HATA-153: iş gününden önceki günlerde çıkış yapmış misafirin gerçekten kalınan gecesi de satıştır (in_house gibi; çıkış tarihinden
+        // önce, iptal olmayan). Bugün ve sonrası eskisi gibi: erken çıkışın kalan gecesi boşalır, aynı gün çıkan oda satılabilir. No-show satış
+        // sayılmaz (istatistikteki kural: rooms_sold yalnız in_house / checked_out).
         $sold = [];
+        $bd = substr((string) DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date'), 0, 10);
         $definite = "'".implode("','", self::DEFINITE)."'";
         $tentative = "'".implode("','", self::TENTATIVE)."'";
         DB::table('pms_reservation_nights as n')
@@ -69,9 +73,10 @@ class AvailabilityService
             ->join('pms_reservation_types as t', 't.id', '=', 'r.reservation_type_id')
             ->whereIn('n.room_type_id', $roomTypes)->whereBetween('n.stay_date', [$f, $t])->where('n.status', '<>', 'cancelled')   // HATA-102
             ->where('r.is_day_use', false)   // EKSIK-105: günübirlik oda gece satışından düşmez (raporlardaki gibi)
-            ->whereIn('r.status', array_merge(self::DEFINITE, self::TENTATIVE))
+            ->where(fn ($q) => $q->whereIn('r.status', array_merge(self::DEFINITE, self::TENTATIVE))
+                ->orWhere(fn ($q) => $q->where('r.status', 'checked_out')->where('n.stay_date', '<', $bd)->whereColumn('n.stay_date', '<', 'r.departure_date')))
             ->groupBy('n.room_type_id', 'n.stay_date', 'g')
-            ->selectRaw("n.room_type_id, n.stay_date, CASE WHEN t.deducts_inventory = 0 THEN 'tn' WHEN r.status IN ($definite) THEN 'def' WHEN r.status IN ($tentative) THEN 'td' END AS g,
+            ->selectRaw("n.room_type_id, n.stay_date, CASE WHEN t.deducts_inventory = 0 THEN 'tn' WHEN r.status IN ($definite) OR r.status = 'checked_out' THEN 'def' WHEN r.status IN ($tentative) THEN 'td' END AS g,
                 COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS c")
             ->get()->each(function ($row) use (&$sold, $day) {
                 $sold[(int) $row->room_type_id][$day($row->stay_date)][$row->g] = (int) $row->c;
