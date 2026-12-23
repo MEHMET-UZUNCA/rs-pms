@@ -581,6 +581,21 @@ class FidelioSyncService
     /** Bir partinin kesin süre sınırı (sn): ayrı süreç bu sürede bitmezse durdurulur. pdo_odbc sorgu zaman aşımını uygulamaz (docs/06). */
     public const HARD_SECONDS = 900;
 
+    /**
+     * Yavaş view okuma bütçesi (sn): partinin başından bu süre dolduktan sonra yeni bir konaklama özeti sorgusu (PRO_ISV_RESERVATIONREVENUE,
+     * otelde sorgu başına ~53 sn, 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti) başlatılmaz; parti okunan yerde güvenle bölünür (kalan rezervasyonlar sonraki partide, imleç onların
+     * önünde kalır). Kesin sınırın yarısı: yazmaya ve öteki okumalara pay kalır, parti kesin sınırda öldürülüp yeniden denenmez.
+     */
+    public const READ_BUDGET_SECONDS = 450;
+
+    /** Testte gerçek beklemeden süre: milisaniye döndüren saat (null: hrtime) */
+    public static ?\Closure $clock = null;
+
+    public static function clockMs(): float
+    {
+        return self::$clock !== null ? (float) (self::$clock)() : hrtime(true) / 1_000_000;
+    }
+
     /** Kilit süresi her zaman kesin sınırdan uzun: çocuk süreç yaşadıkça kilit düşmez (Y5) */
     public const LOCK_SECONDS = self::HARD_SECONDS + 300;
 
@@ -750,7 +765,8 @@ class FidelioSyncService
     /**
      * Uyarlanır parti büyüklüğü (docs/06 §6.6). Varsayılan (Suite8): hızlı (hedef süreden kısa) ve dolu partiden sonra adım kadar büyür,
      * okuma hedefin yarısından kısaysa ikiye katlanır (üst sınıra dek; küçülmüş parti başlangıç büyüklüğüne dek de ikiye katlanır); hedefi aşınca ×0,75; yavaş parti sınırını aşınca ya da hata olunca yarıya; hiçbir zaman alt sınırın altına inmez.
-     * Uyarlama kapalıyken büyüklük sabittir; yalnız yavaş parti sınırı yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
+     * Uyarlama kapalıyken büyüklük sabittir: başarılı parti süre yüzünden küçülmez (yavaş parti sınırı yalnız uyarlamada); yalnız tekrarlayan
+     * hata (ikinci hatada) yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
      * hızlı partilerde aralık bir dakika kısalır (en kısa aralığa dek).
      *
      * @return array<string, mixed> imleç güncellemesi
@@ -767,7 +783,7 @@ class FidelioSyncService
         $every = (int) $c->every_minutes;
         $to = $n;
         // Hata: ilk seferde aynı büyüklükle yeniden denenir, tekrarında yarıya (satır tavanı / zaman aşımı küçük partide geçer)
-        if ((! $ok && $failures >= 2) || $ms > (int) $c->slow_seconds * 1000) {
+        if ((! $ok && $failures >= 2) || ($adaptive && $ms > (int) $c->slow_seconds * 1000)) {
             $to = intdiv($n, 2);
         } elseif ($adaptive && $read > $target) {
             $to = (int) round($n * 0.75);
@@ -948,12 +964,15 @@ class FidelioSyncService
         }
 
         $started = hrtime(true);
+        $clock = self::clockMs();
         $rows = [];
         foreach ($source->page($c->entity, $window, $limit) as $row) {
             $rows[] = $row;
         }
         $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
         $this->readMs += $windowMs;
+        // Yavaş view bütçesi: konaklama özeti okunan yerde parti bölünür (kalan rezervasyonlar sonraki partide)
+        [$rows, $late, $cut] = $c->entity === 'reservations' ? $this->budgetLateStays($propertyId, $source, $rows, $this->cursorOrder($rows, $phase), $clock) : [$rows, null, false];
         $this->range = $this->idRange($c->entity, $rows);
         $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
@@ -963,7 +982,7 @@ class FidelioSyncService
         // parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
         [$stats, $details] = match ($c->entity) {
             'profiles' => $this->writePlan($propertyId, $this->reading(fn () => $this->readProfilePage($propertyId, $source, $rows)), $label, $userId),
-            'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
+            'reservations' => $this->importRows($propertyId, $rows, $label, $userId, $late['cutoff'] ?? null, [], $late['stays'] ?? null),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
@@ -981,7 +1000,8 @@ class FidelioSyncService
             $update['last_key'] = $meta['oldest'];
         }
 
-        $full = $source->windowRows() >= $limit;   // satırla (ayrık kimlikle değil): tavana değen pencere hep dolu sayılır
+        // satırla (ayrık kimlikle değil): tavana değen pencere hep dolu sayılır; bütçeyle bölünen parti de dolu (imleç okunan en eskide)
+        $full = $cut || $source->windowRows() >= $limit;
         $slowWindow = $windowMs > (int) $c->target_seconds * 1000;
         $next = $phase === 'dated' && $c->entity === 'profiles' ? 'undated' : null;
 
@@ -1047,15 +1067,21 @@ class FidelioSyncService
         $rest = array_values(array_filter($ids, fn ($id) => $c->last_id === null || (int) $id < (int) $c->last_id));
         $take = array_slice($rest, 0, $limit);
         $rows = [];
+        $clock = self::clockMs();
         $this->reading(function () use ($take, $source, &$rows) {
             foreach ($take ? $source->rowsByIds('reservations', $take) : [] as $row) {
                 $rows[] = $row;
             }
         });
+        [$rows, $late, $cut] = $this->budgetLateStays($propertyId, $source, $rows, array_map('strval', $take), $clock);
+        if ($cut) {   // kalan liste sonraki partide: yalnız konaklama özeti okunanlar yazılır
+            $kept = array_flip(array_map(fn ($r) => trim((string) ($r['RESERVATION_ID'] ?? '')), $rows));
+            $take = array_values(array_filter($take, fn ($id) => isset($kept[(string) $id])));
+        }
         $this->range = $this->idRange('reservations', $rows);
         $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
         $this->beginWrite($propertyId, $c, $rows);
-        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
+        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId, $late['cutoff'] ?? null, [], $late['stays'] ?? null);   // okuma, sonra kısa yazma işlemleri
         $stats = $this->endWrite($c, $rows, $stats);
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
             'double_booked' => $stats['double_booked'] ?? 0]);   // aynı oda / aynı gece iki konaklayan: uyarı, liste mutabakatta
@@ -1065,7 +1091,7 @@ class FidelioSyncService
             'skipped' => (int) $c->skipped + (int) ($stats['skipped'] ?? 0), 'failed' => (int) $c->failed + (int) ($stats['failed'] ?? 0),
             'last_batch_id' => $stats['batch_id'] ?? null, 'details' => $details ? json_encode($details) : null];
 
-        return count($rest) > $limit
+        return $cut || count($rest) > $limit
             ? ['last_id' => (string) end($take)] + $update
             : ['phase' => self::firstPhase('profiles', (string) $c->strategy), 'last_id' => null, 'last_key' => null, 'in_house_ids' => null] + $update;
     }
@@ -1387,11 +1413,12 @@ class FidelioSyncService
      * (işlem dışında), sonra kısa yazma işlemleri (inceleme Y1).
      *
      * @param  list<array<string, mixed>>  $rows
+     * @param  ?list<array<string, mixed>>  $lateStays  önceden (bütçeyle) okunmuş konaklama özeti; null: burada okunur
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} sonuç ve ayrıntı
      */
-    public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = []): array
+    public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = [], ?array $lateStays = null): array
     {
-        $plan = $this->reading(fn () => $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep));
+        $plan = $this->reading(fn () => $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep, $lateStays));
         [$stats, $details] = $this->writePlan($propertyId, $plan, $label, $userId);
         $details['nights'] = $stats['nights'] ?? 0;
         $details['cutoff'] = $plan['cutoff'];
@@ -1406,7 +1433,7 @@ class FidelioSyncService
      * @param  array<string, list<string>>  $keep
      * @return array{steps: list<array<string, mixed>>, notes: array<string, mixed>, cutoff: string}
      */
-    private function readReservations(int $propertyId, FidelioSource $source, array $rows, ?string $cutoff, array $keep): array
+    private function readReservations(int $propertyId, FidelioSource $source, array $rows, ?string $cutoff, array $keep, ?array $lateStays = null): array
     {
         $settings = $this->settings($propertyId);
         // Profil özetiyle aynı kesim (inceleme Y8): özet kesimden önce ayrılanları sayar, rezervasyon geçişi kesimden sonrakileri getirir
@@ -1435,13 +1462,99 @@ class FidelioSyncService
             });
         }
         // Kesimden sonra Fidelio'da çıkış yapmış, RS PMS'e gelmemiş konaklamalar: profil özetine eklenir (kaybolmaz, çift sayılmaz)
-        if ($late = $this->lateStayIds($propertyId, $rows, $cutoff)) {
+        if ($lateStays !== null) {   // partinin başında bütçeyle okundu (budgetLateStays)
+            $steps[] = ['late', 'late_stays', $lateStays];
+        } elseif ($late = $this->lateStayIds($propertyId, $rows, $cutoff)) {
             $this->readPart($propertyId, 'stats', $notes, function () use (&$steps, $source, $late) {
                 $steps[] = ['late', 'late_stays', $source->stayStats($late)];
             });
         }
 
         return ['steps' => $steps, 'notes' => $notes, 'cutoff' => $cutoff];
+    }
+
+    /**
+     * Rezervasyon partisinin konaklama özeti (PRO_ISV_RESERVATIONREVENUE, yavaş view) partinin başında, imleç sırasıyla 100'er kimlikle okunur.
+     * Bütçe (READ_BUDGET_SECONDS, partinin başından) bir sonraki sorguya yetmeyecekse durulur ve parti okunan yerde bölünür: okunmamış ilk
+     * konaklamanın rezervasyonu ve imleçte ondan sonrakiler bu partiden çıkar (sonraki partide okunur; imleç yalnız yazılanların ardına
+     * ilerler, veri eksilmez). İlk sorgu her zaman okunur (parti ilerler). View yoksa (ORA-00942) eski yol (readReservations notu).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $order  rezervasyon kimlikleri imleç sırasıyla
+     * @return array{0: list<array<string, mixed>>, 1: ?array{cutoff: string, stays: list<array<string, mixed>>}, 2: bool}
+     */
+    private function budgetLateStays(int $propertyId, FidelioSource $source, array $rows, array $order, float $clock): array
+    {
+        if (! $rows) {
+            return [$rows, null, false];
+        }
+        $cutoff = $this->reading(function () use ($propertyId, $source) {
+            $this->cutoff($propertyId, $source);   // Fidelio'nun son kapanan günü ekranda güncel kalsın (kesim değişmez)
+
+            return $this->statsCutoff($propertyId, $source);
+        });
+        $position = array_flip($order);
+        $late = $this->lateStayIds($propertyId, $rows, $cutoff);
+        if ($late === []) {
+            return [$rows, ['cutoff' => $cutoff, 'stays' => []], false];
+        }
+        $budget = $order !== [] && ! array_diff($late, $order);   // sıra kurulamıyorsa bölünmez, hepsi okunur
+        usort($late, fn ($a, $b) => ($position[$a] ?? PHP_INT_MAX) <=> ($position[$b] ?? PHP_INT_MAX));
+        $stays = [];
+        $slowest = 0.0;
+        $stop = null;
+        foreach (array_chunk($late, OdbcFidelioSource::IDS_PER_QUERY) as $i => $part) {
+            if ($budget && $i > 0 && self::clockMs() - $clock + $slowest > self::READ_BUDGET_SECONDS * 1000) {
+                $stop = $part[0];
+                break;
+            }
+            $began = self::clockMs();
+            try {
+                array_push($stays, ...$this->reading(fn () => $source->stayStats($part)));
+            } catch (Throwable $e) {
+                if (str_contains($e->getMessage(), 'ORA-00942')) {
+                    return [$rows, ['cutoff' => $cutoff, 'stays' => null], false];   // view yok: eski yol notu yazar
+                }
+                throw $e;
+            }
+            $slowest = max($slowest, self::clockMs() - $began);
+        }
+        if ($stop === null) {
+            return [$rows, ['cutoff' => $cutoff, 'stays' => $stays], false];
+        }
+        $kept = array_flip(array_slice($order, 0, $position[$stop]));
+        $rows = array_values(array_filter($rows, fn ($r) => isset($kept[trim((string) ($r['RESERVATION_ID'] ?? ''))])));
+        Log::notice('Fidelio aktarımı: rezervasyon partisi konaklama özeti bütçesinde bölündü ('.count($kept).' / '.count($order).' rezervasyon).');
+
+        return [$rows, ['cutoff' => $cutoff, 'stays' => $stays], true];
+    }
+
+    /**
+     * Rezervasyon kimlikleri imleç sırasıyla (sayfa sorgusunun ORDER BY'ı): kimlik aşamasında kimlik büyükten küçüğe, tarih aşamasında
+     * (geliş, kimlik) yeniden eskiye. Tarihi boş satır varsa sıra kurulamaz: boş liste (parti bölünmez).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<string>
+     */
+    private function cursorOrder(array $rows, string $phase): array
+    {
+        $keys = [];
+        foreach ($rows as $r) {
+            $id = trim((string) ($r['RESERVATION_ID'] ?? ''));
+            if ($id !== '' && ctype_digit($id)) {
+                $keys[$id] = FidelioImporter::dateTime((string) ($r['ARRIVALDATE'] ?? ''));
+            }
+        }
+        if ($phase === 'dated') {
+            if (in_array(null, $keys, true)) {
+                return [];
+            }
+            uksort($keys, fn ($a, $b) => [$keys[$b], (int) $b] <=> [$keys[$a], (int) $a]);
+        } else {
+            uksort($keys, fn ($a, $b) => (int) $b <=> (int) $a);
+        }
+
+        return array_map('strval', array_keys($keys));
     }
 
     /**

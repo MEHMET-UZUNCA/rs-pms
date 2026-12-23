@@ -526,6 +526,31 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
   - Rezervasyonlar baştan alınınca arşivin duraklaması hata değildir: istek listesinde *Bitti*, kartta tek satır neden; rezervasyon bitince *Sürdür*.
   - Arşiv profil / rezervasyon partisine ve canlı eşitlemeye yol verir; o işler sürerken arşiv bekler (beklenen davranış).
 
+### Yavaş Fidelio view'ı: önerilen ayarlar ve süre
+
+Otel ölçümü: `PRO_ISV_RESERVATIONREVENUE` sorgu başına **~53 sn** (62–100 kimlikte aynı; 1000'de ölçülmedi, 1000 profillik aralık sorgusu 70 sn'de bitmemişti, durduruldu); `PRO_ISV_PROFILEINFO` penceresi ~1,3 sn,
+`PRO_GIYKIMBIL` 0,5 sn, `PRO_ISV_MEMBERCARDINFO` 29 ms. Kesin parti sınırı 900 sn, okuma bütçesi 450 sn (kesin sınırın yarısı), JDBC sorgu
+zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere güvenle bölünür; kayıtlı ayar, imleç ve sayaçlar değişmez.
+
+| İş | Önerilen ayar | Yavaş view'a giden sorgu | Bir parti / pencere | Süre tahmini |
+|---|---|---|---|---|
+| Profiller | parti 100, uyarlama kapalı, aralık 1 dk, yavaş parti sınırı 900 (canlıdaki) | profil başına konaklama özeti (100'de bir sorgu, değişmedi) | ~1 dk | P / 100 dk |
+| Rezervasyonlar | parti 500, **uyarlama kapalı** (yavaş parti sınırı kapalıyken partiyi küçültmez), aralık 5 dk | yalnız geç konaklamalar: ⌈geç / 100⌉, partide en çok 8 | geç konaklamasız parti birkaç sn; özetli parti en çok ~7,5 dk | R / 500 × 5 dk + ⌈G / 100⌉ × 53 sn (G: profil kesiminden sonra çıkış yapmış konaklama) |
+| Tamamlama | parti 1000 (varsayılan) | yok (özet view'ını okumaz) | profil aşaması 3 view × 10 sorgu, ölçümle ~5 sn (bağ, promosyon, sanal numara view'ları ölçülmedi) | P / 1000 dk + R / 1000 dk + geçmiş + envanter (adım 5) |
+| Folyo arşivi | `--batch=700` | gelir aşamalarında pencere başına 1 + ⌈pencere / 100⌉ | 700 kimlik: 8 sorgu ≈ 7 dk (bütçe içinde) | hareketler: adım 6; gelir: ⌈K / 700⌉ × 7 dk (K: gelir kimliği) |
+
+- **Rezervasyon örneği:** 100 bin rezervasyon, 500'lük parti, 5 dk aralık → ~17 saat. Profil aktarımı 5 gün sürdüyse ve günde ~100 çıkış
+  varsa G ≈ 500: ilk partilerde ~5 özet sorgusu (~4,5 dk) eklenir. 1000'lik partide G ≥ 800 olursa parti bütçede bölünür (8 sorgu), kalan
+  rezervasyonlar sonraki partide gelir.
+- **Folyo arşivi örneği:** 150 bin rezervasyon geliri kimliği → 215 pencere × 7 dk ≈ **25 saat**; rezervasyonsuz hesap geliri kimliği için aynı
+  hesap. 1000'lik pencere 11 sorgu ≈ 9,7 dk sürer, bütçeyi aşar: arşiv pencereyi kendisi ~700'e indirir (birkaç pencerede). Hareket
+  view'ı (`PRO_ISV_POSTINGS`) ölçülmedi; yavaşsa aynı kural uygulanır.
+- **Ne izlenir:** son 20 parti tablosunda rezervasyon partisinin süresi (450 sn'nin üstünde kalıcıysa geliştiriciye), kartta *Yarım kaldı*
+  (900 sn) satırı olmamalı; folyo arşivinde son çalıştırmanın süresi ve dakikalık hızı.
+- **Öneri (geliştirme, ölçümden sonra):** sorgu süresi 62–100 kimlikte aynı (1000'de ölçülmedi, 70 sn'de bitmemişti). Kimlik listesini
+  büyütmenin (100 yerine 1000) ya da özeti tarih (`DDATE`) penceresiyle okumanın ne kazandıracağı ölçülürse belli olur; Oracle'ın `IN` listesi sınırı 1000. Önce otelde 1000'lik listeyle
+  bir sorgunun süresi ölçülmeli.
+
 ### Paralel dönem
 
 §28.7 adım 11–12. Profil ve rezervasyon imleçleri *Bitti*'dedir; yeni kayıtlar canlı eşitlemeyle gelir. Gerekirse rezervasyonlarda

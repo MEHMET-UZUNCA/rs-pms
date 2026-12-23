@@ -1489,7 +1489,7 @@ Kaya, Ayşe
         'adaptive_off' => 'sabit büyüklük',
         'every_n' => ':minutes dakikada bir',
         'adaptive' => 'Uyarlanır parti büyüklüğü (hızlıysa büyür, yavaşsa küçülür)',
-        'adaptive_hint' => 'Düşük başlayın: hedef süreden kısa süren her dolu partiden sonra parti adım kadar büyür (üst sınıra dek; küçülmüş parti başlangıç büyüklüğüne dek her seferinde ikiye katlanır); hedefi aşınca ×0,75, yavaş parti sınırını aşınca ya da hata olunca yarıya iner, alt sınırın altına inmez. Üst sınırda art arda üç hızlı partide aralık en kısa aralığa dek bir dakika kısalır.',
+        'adaptive_hint' => 'Düşük başlayın: hedef süreden kısa süren her dolu partiden sonra parti adım kadar büyür (üst sınıra dek; küçülmüş parti başlangıç büyüklüğüne dek her seferinde ikiye katlanır); hedefi aşınca ×0,75, yavaş parti sınırını aşınca ya da hata olunca yarıya iner, alt sınırın altına inmez. Üst sınırda art arda üç hızlı partide aralık en kısa aralığa dek bir dakika kısalır. Uyarlama kapalıyken parti sabittir: süre yüzünden küçülmez, yalnız tekrarlayan hatada yarıya iner.',
         'start_batch' => 'Parti büyüklüğü (başlangıç)',
         'step' => 'Artış adımı',
         'min_batch' => 'En küçük parti',

@@ -2,6 +2,20 @@
 
 ## Geliştirme
 
+- **Fidelio folyo arşivi ve tamamlama: yavaş view'da pencere / parti süre bütçesine sığar:** kimlik aşamalarında 450 sn'yi aşan pencere
+  (parti) sonrası o aşamanın büyüklüğü orantılı küçülür (100 kimlikten aşağı değil: yavaş view'da sorgu süresi 62–100 kimlikte
+  aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti), hızlı biten sonrası ikiye katlanarak ekrandaki değere döner; yarıda kalan (öldürülen) pencere / partiden sonra yarıya iner.
+  Üst sınır durumda aşama başına (`cap`); kayıtlı parti, konum ve sayaçlar değişmez, göç yok. Gelir penceresi 1000 kimlikte 11 sorgu
+  (~9,7 dk) sürüyordu. docs/28'e yavaş view için önerilen ayar tablosu ve süre tahmini (rezervasyon, tamamlama, folyo arşivi); docs/06.
+  Test: `FidelioFolioArchiveTest`, `FidelioCompletionTest` (sahte saatle). (M.U)
+- **Fidelio aktarımı: yavaş konaklama özeti view'ında rezervasyon partisi süre bütçesinde bölünür:** `PRO_ISV_RESERVATIONREVENUE` otelde
+  sorgu başına ~53 sn. Rezervasyon partisi geç konaklamaların özetini 100'er kimlikle, imleç sırasıyla partinin başında okur; 450 sn'lik
+  bütçe (kesin sınırın yarısı) sıradaki sorguya yetmeyecekse durur, parti okunan yerde bölünür (kalan rezervasyonlar sonraki partide,
+  imleç yalnız yazılanların ardına ilerler). Kesin sınırda öldürme / yeniden deneme döngüsü yok, konaklama atlanmaz ya da iki kez okunmaz,
+  kayıtlı parti değişmez; bir partide en çok 8 özet sorgusu (~7 dk). Test (sahte saatle, beklemeden): `FidelioSlowViewTest`. docs/06. (M.U)
+- **Fidelio aktarımı: uyarlama kapalıyken parti süre yüzünden küçülmez:** yavaş parti sınırı yalnız uyarlama açıkken partiyi yarıya
+  indiriyordu sanılıyordu, kapalıyken de indiriyordu (canlıda yavaş view yüzünden 500 → 62). Artık uyarlama kapalıyken başarılı parti
+  sabit kalır; tekrarlayan hatada (ikinci hata) yarıya inme korunur. Ekran notu (EN + TR) ve docs/06 buna göre. Test: `FidelioSyncTest`. (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.

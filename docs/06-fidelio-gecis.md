@@ -319,8 +319,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     partide **~8 sn** yazılır, yeniden okuma (güncelleme, 2 × 500) ~7,5 sn; SQLite'ta ~4 sn. 1000'lik parti yavaş parti sınırının (60 sn)
     çok altında kalır;
   - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
-    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
-    süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
+    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı; yalnız
+    uyarlama açıkken) toplam süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
   - aralık tek yerden: Geçiş Merkezi'ndeki aktarım aralığı (varsayılan 5 dk) bütün varlıklara yazılır; en kısa aralık profilde 5 dk
     (aralık kısalmaz), öteki varlıklarda 2 dk. Aralık partinin **başından** sayılır: aralıktan uzun süren parti sürerken ikincisi
     başlamaz (kilit), bitince sıradaki dakikada başlar;
@@ -339,7 +339,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
   - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 1000 → 750 (toplam 31 sn, Fidelio okuma 24 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
-  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı ve tekrarlayan hata koruma için yarıya indirir.
+  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir: başarılı parti süre yüzünden küçülmez (yavaş parti sınırı yalnız uyarlamada
+    geçerlidir; canlıda yavaş view yüzünden 500'lük parti 62'ye inmişti); yalnız tekrarlayan hata (ikinci hatada) koruma için yarıya indirir.
   - *En yeniden başla* büyüklüğü başlangıca döndürür.
 - **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
   Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).
@@ -436,6 +437,14 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller. Konaklama
     sonradan RS PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan
     rezervasyonun geç satırı sayılmaz (RS PMS'te bir kez sayılır).
+  - **Yavaş özet view'ı (okuma bütçesi):** `PRO_ISV_RESERVATIONREVENUE` otelde sorgu başına ~53 sn sürer (62–100 kimlikte
+    aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti). Rezervasyon partisi geç konaklamaları 100'er kimlikle, imleç sırasıyla (kimlik aşamasında büyükten küçüğe, tarih aşamasında
+    geliş + kimlik yeniden eskiye) partinin başında okur: bir partide en çok ⌈geç konaklama / 100⌉ sorgu. Partinin başından 450 sn
+    (kesin sınırın yarısı) dolmuşsa ya da sıradaki sorgu (en yavaş sorgu kadar sürerse) bunu aşacaksa yeni sorgu başlatılmaz; parti okunan
+    yerde bölünür: özeti okunmamış ilk konaklamanın rezervasyonu ve imleçte ondan sonrakiler bu partide yazılmaz, imleç yalnız yazılanların
+    ardına ilerler (parti dolu sayılır), kalanlar sonraki partide okunur. İlk sorgu her zaman gider (parti hep ilerler). Böylece parti 900
+    sn'de öldürülüp aynı büyüklükle yeniden denenmez, hiçbir konaklama atlanmaz ya da iki kez okunmaz, kayıtlı parti büyüklüğü değişmez.
+    53 sn'lik sorguda bir parti en çok 8 özet sorgusu (~7 dk) gönderir. İçerideki misafir partisinde geç konaklama olmaz (durum 2, 3, 4, 8).
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
@@ -849,6 +858,11 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
   imleç duraklar. Süreç parti bitmeden sonlanırsa (çökme, süre sınırı, bellek) bu da hata sayılır: parti başlamadan önce durum satırına
   işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
   View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
+- **Yavaş view (süre bütçesi):** yarıda kalan partiden sonra o aşamanın partisi yarıya iner; 450 sn'yi (aktarımın okuma bütçesi, kesin
+  sınırın yarısı) aşan partiden sonra orantılı küçülür (100 kimlikten, yani bir sorgudan aşağı değil: yavaş view'da sorgu süresi 62–100
+  kimlikte aynı, 1000'de ölçülmedi, 70 sn'de bitmemişti; 100'ün altına küçülmek süre kazandırmaz); bütçenin yarısında biten partiden sonra ikiye katlanarak ekrandaki partiye döner.
+  Üst sınır aşama başına durum satırında (`cap`) durur; ekrandaki / kayıtlı parti büyüklüğü, konum ve sayaçlar değişmez. Tamamlama
+  `PRO_ISV_RESERVATIONREVENUE`'yu okumaz; otel ölçümünde kimlik bildirimi 0,5 sn, kartlar 29 ms (100 kimlik): 1000'lik parti sınırın çok altında.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* hiçbir kaydı
   silmez ve bütün aşamaları yeniden çalıştırır (profiller, rezervasyonlar, geçmiş konaklamalar, envanter en eski güne dek). Profilde yalnız
   boş alan dolar, eksik bağ / kart eklenir (elle girilen değer ezilmez); gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü
@@ -904,7 +918,11 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
 - Sahipsiz gelir: önce ileri tarihli satırlar (yarından 2100'e tek pencere), sonra yarından 1990'a tarih pencereleri (ilk 31 gün; yarıdan az satırda iki katı, en çok 366 gün). Pencere parti tavanına
   değerse yazılmaz, gün sayısı yarıya iner; tek günde tavan aşılırsa 5000'lik partiyle okunur, o da aşılırsa hata (veri kesilmez, üç
   denemede duraklar). Son pencere 1990'dan eski ve tarihsiz sahipsiz satırları okur (turda bir kez).
-- Pencere başına en çok 1000 (50–5000, `--batch`) hareket ya da gelir kimliği. Pencere genişliği aktarım imleciyle aynı kurala uyar: dolu
+- Pencere başına en çok 1000 (50–5000, `--batch`) hareket ya da gelir kimliği. **Yavaş view:** kimlik aşamalarında (hareket, rezervasyon
+  geliri, hesap geliri) pencere 450 sn'yi (aktarımın okuma bütçesi, kesin sınırın yarısı) aşarsa o aşamanın penceresi orantılı küçülür (100
+  kimlikten aşağı değil), bütçenin yarısında biten pencereden sonra ikiye katlanarak `--batch` değerine döner; yarıda kalan (öldürülen)
+  pencereden sonra yarıya iner. Üst sınır durumda (`cap`) aşama başına durur; kayıtlı parti (`batch`), konum ve sayaçlar değişmez. Gelir
+  penceresi 1 sayfa sorgusu + 100 kimlikte bir satır sorgusudur: otelde sorgu başına ~53 sn ile 1000 kimlik ≈ 11 sorgu ≈ 9,7 dk. Pencere genişliği aktarım imleciyle aynı kurala uyar: dolu
   pencerede sonraki üst sınır okunan en küçük kimliktir ve genişlik görülen sıklığa (okunan aralığın iki katı) iner; yarıdan az satırlı
   pencerede genişlik ikiye katlanır (en çok 5 milyon).
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Bittikten sonra *Başlat* bütün view'ları
@@ -921,6 +939,8 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
 - **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
   sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
   tutmaz, panelin hızı izlenir, `--batch` büyütülebilir). Eski kural (dakikada bir pencere) 1 milyon satırı en az 17 saatte bitirirdi.
+  Gelir view'ı yavaşsa (otel: sorgu başına ~53 sn) gelir aşamaları bu tahmine uymaz: süre ≈ ⌈kimlik / pencere⌉ × (1 + ⌈pencere / 100⌉) × 53 sn
+  (öneri ve örnek: §28.8 *Yavaş Fidelio view'ı*).
 - **Eşzamanlılık:** ekrandan *Baştan* sürüm numarasını artırır; süren pencere bitince sürüm değiştiyse kendi konumunu yazmaz (yeni konum ve
   parti büyüklüğü kalır). Durum satır kilidiyle (`lockForUpdate`) okunup yazılır.
 - **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta

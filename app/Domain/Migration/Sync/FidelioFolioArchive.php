@@ -115,6 +115,48 @@ class FidelioFolioArchive
         return $s;
     }
 
+    /** Kimlikle okunan aşamalar: pencere = sayfa sorgusu + 100 kimlikte bir satır sorgusu; yavaş view'da süre kimlik sayısıyla büyür */
+    private const CAPPED = ['postings' => true, 'revenue' => true, 'revenue_fa' => true];
+
+    /**
+     * Aşamanın pencere büyüklüğü: ekrandaki parti, süre bütçesine sığmadıysa öğrenilen üst sınır (cap). Kayıtlı parti değişmez.
+     *
+     * @param  array<string, mixed>  $s
+     */
+    private static function limit(array $s, string $phase): int
+    {
+        $cap = $s['cap'][$phase] ?? null;
+
+        return max(self::MIN_BATCH, min((int) $s['batch'], $cap !== null ? (int) $cap : PHP_INT_MAX));
+    }
+
+    /**
+     * Pencerenin süresine göre aşamanın üst sınırı (yavaş view; otel ölçümü PRO_ISV_RESERVATIONREVENUE sorgu başına ~53 sn): bütçeyi
+     * (FidelioSyncService::READ_BUDGET_SECONDS) aşan pencereden sonra orantılı küçülür, bütçenin yarısında biten pencereden sonra ikiye
+     * katlanarak ekrandaki partiye döner. Pencere kesin süre sınırında öldürülüp aynı büyüklükle yeniden denenmez.
+     *
+     * @param  array<string, mixed>  $s
+     * @return array<string, mixed>
+     */
+    private static function fit(array $s, string $phase, int $limit, float $ms): array
+    {
+        if (! isset(self::CAPPED[$phase])) {
+            return $s;
+        }
+        $budget = FidelioSyncService::READ_BUDGET_SECONDS * 1000;
+        $cap = $s['cap'][$phase] ?? null;
+        if ($ms > $budget) {
+            // 100 kimlikten (bir sorgu) aşağı inmez: yavaş view'da sorgu süresi 62–100 kimlikte aynı; 1000'de ölçülmedi, 70 sn'de bitmemişti; 100'ün altına küçülmek süre kazandırmaz
+            $floor = max(self::MIN_BATCH, min((int) $s['batch'], OdbcFidelioSource::IDS_PER_QUERY));
+            $s['cap'][$phase] = max($floor, min($limit - 1, (int) floor($limit * $budget / $ms)));
+            Log::notice('Fidelio folyo arşivi: '.$phase.' penceresi '.round($ms / 1000).' sn; pencere '.$limit.' → '.$s['cap'][$phase]);
+        } elseif ($cap !== null && $ms * 2 < $budget) {
+            $s['cap'][$phase] = min((int) $s['batch'], (int) $cap * 2) >= (int) $s['batch'] ? null : (int) $cap * 2;
+        }
+
+        return $s;
+    }
+
     /** @return array<string, mixed> en baştan konum */
     private static function fresh(): array
     {
@@ -283,6 +325,9 @@ class FidelioFolioArchive
             }
             if ($s['pending_since'] !== null) {
                 $s['last_error'] = MigrationNote::make('pms.fidelio_folio.interrupted', ['at' => (string) $s['pending_since']]);
+                if (isset(self::CAPPED[(string) $s['phase']])) {   // yarıda kaldı (çoğu kez kesin süre sınırı): bu aşamanın penceresi yarıya
+                    $s['cap'][(string) $s['phase']] = max(self::MIN_BATCH, intdiv(self::limit($s, (string) $s['phase']), 2));
+                }
             }
             if ((int) $s['failures'] >= self::MAX_FAILURES) {
                 return ['status' => 'paused', 'pending_since' => null] + $s;
@@ -294,9 +339,13 @@ class FidelioFolioArchive
             return $s;
         }
         $version = (int) $s['version'];
+        $phase = (string) $s['phase'];
+        $limit = self::limit($s, $phase);
+        $began = FidelioSyncService::clockMs();
         try {
             $s = $this->step($propertyId, $s);
             $s = ['failures' => 0, 'last_error' => null] + $s;
+            $s = self::fit($s, $phase, $limit, FidelioSyncService::clockMs() - $began);
         } catch (Throwable $e) {
             $s = ['last_error' => Str::limit(SafeError::of($e), 490, ''), 'last_rows' => 0,
                 'status' => (int) $s['failures'] >= self::MAX_FAILURES ? 'paused' : 'running'] + $s;
@@ -332,7 +381,7 @@ class FidelioFolioArchive
             return ['status' => 'done', 'phase' => 'done', 'last_rows' => 0, 'finished_at' => now()->toDateTimeString()] + $s;
         }
         $source = $this->sync->source($propertyId);
-        $batch = (int) $s['batch'];
+        $batch = $phase === self::DATED ? (int) $s['batch'] : self::limit($s, $phase);   // kimlik aşamalarında süre bütçesine sığan pencere
         $s['last_rows'] = 0;
         try {
             if ($phase === self::DATED) {
