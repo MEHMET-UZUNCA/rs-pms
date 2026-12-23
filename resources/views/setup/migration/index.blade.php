@@ -167,7 +167,11 @@
                         {{-- Önceden aktarılmış kayıtlar: açılan / tanımlanan kodla boş VIP / kanal alanı ham kayıttan (zamanlayıcı, parti parti) --}}
                         <div class="flex items-start gap-2 text-[12px] mt-1" data-missing-backfill data-state="{{ $backfill['status'] }}">
                             <span class="min-w-0 break-words">
-                                @if ($backfill['status'] === 'running')
+                                @if ($backfill['status'] === 'running' && $backfill['waiting_since'])
+                                    {{-- Hata değil: aktarım partileri kilidi tutuyor; boşlukta (en geç aktarım bitince) sürer --}}
+                                    <span data-missing-backfill-waiting>{{ __('pms.migration.missing.backfill.waiting', ['since' => $dt($backfill['waiting_since']), 'phase' => $m['missing']['backfill']['phases'][$backfill['phase']],
+                                        'profiles' => $backfill['filled']['profiles'], 'reservations' => $backfill['filled']['reservations']]) }}</span>
+                                @elseif ($backfill['status'] === 'running')
                                     {{ __('pms.migration.missing.backfill.running', ['phase' => $m['missing']['backfill']['phases'][$backfill['phase']], 'profiles' => $backfill['filled']['profiles'],
                                         'reservations' => $backfill['filled']['reservations'], 'kept' => $backfill['kept']['profiles'] + $backfill['kept']['reservations']]) }}
                                 @elseif ($backfill['status'] === 'done')

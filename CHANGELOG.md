@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
+  artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /
+  boşaltılmış, anonim ya da RS PMS'te birleştirilmiş profile yazılmaz. Aktarım partileri kilidi tutarken ekranda "Sırada: aktarımın
+  boşluğunu bekliyor, hata değil" yazar (en geç aktarım bitince tamamlanır). docs/06. Test: `LegacyCodeBackfillTest`. (M.U)
 - **Geçiş Merkezi: Kurulacak bileşenler tablosunda uzun metin kendi sütununda kırılır:** Fidelio bağlantısı satırının uzun metni (1366
   genişlik, EN) sağdaki kontrol listesinin üstüne taşıyordu (tablo hücresi satır kırmıyordu, ızgara sütunu içeriğe göre genişliyordu).
   Test: `FidelioConnectionTest`. (M.U)

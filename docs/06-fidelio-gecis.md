@@ -182,8 +182,9 @@ yazılmaz, aktarım yeniden dener; rezervasyon tipi boşsa varsayılan tip yazı
   *Hepsini aç*, elle tanım, bu düzeltmeden önce açılmış kod). *Tanımı aç* turu hemen başlatır, öteki yollar zamanlayıcıda bir dakika içinde.
   Yeni kod gelince tur baştan başlar (geçilmiş kayıtlar da); tur bitince kodlar işlendi sayılır. Ekranda *Önceki kayıtları yeniden tara*
   (ya da `--restart`) bütün çözülmüş kodlarla baştan tarar.
-- **Yalnız boş alan.** Aktarımın koruma kuralı: profil RS PMS'te elle değiştirilmiş, RS PMS'te birleştirilmiş ya da anonimse yazılmaz;
-  rezervasyon RS PMS'te işlem görmüş (aktarım dışı folyo kaydı), durumu elle değişmiş ya da alanı elle değiştirilmişse (boşaltılmışsa)
+- **Yalnız boş alan, alan bazında koruma:** profilin VIP'ini personel değiştirmiş ya da boşaltmışsa, profil anonimse ya da RS PMS'te
+  birleştirilmişse yazılmaz; başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i yazılır (elle yazılan hiçbir şey ezilmez, aktarımın
+  o profildeki elle değişiklik koruması aynı kalır); rezervasyon RS PMS'te işlem görmüş (aktarım dışı folyo kaydı), durumu elle değişmiş ya da alanı elle değiştirilmişse (boşaltılmışsa)
   yazılmaz. Bunlar "korundu" sayılır. Yazılan her kayıt için denetim izi (`updated`, eski değer boş, kaynak `fidelio_import`): aktarımın
   "RS PMS'te elle değişti" kuralını tetiklemez. Kod çevirisi: eksik kod satırı Fidelio kodunu (`source_code`) RS PMS koduna çeviriyorsa
   (`eslesme.json`) o kullanılır.
@@ -193,6 +194,9 @@ yazılmaz, aktarım yeniden dener; rezervasyon tipi boşsa varsayılan tip yazı
   başında okunan kod listesi eski kalıp doldurulan alanı ezemez). 217 bin profil ≈ 435 parti; partide ~0,5 sn ile dakikada ~30 parti, yaklaşık 15–30 dk (otelde ölçülmedi). Kod, tur sürerken
   açılan partide okunan eski kod listesiyle boş yazılırsa da tur aktarım partisinden sonra çalıştığı için doldurulur.
   Durum `pms_settings` (`fidelio_code_backfill`): tur, aşama, konum, doldurulan / korunan sayısı; Eksik kodlar bölümünde bir satır.
+- **Sırada (hata değil):** aktarım partileri kilidi tutuyorsa (ör. 1 dakikalık aralıkla ~55 sn süren profil partileri) tamamlama kilidi
+  alamaz ya da yol verir; ekranda "Sırada (…'den beri): aktarımın boşluğunu bekliyor, hata değil" yazar (`waiting_since`), her dakika yeniden
+  denenir ve en geç aktarım bitince tamamlanır. Bir parti işlenince satır yeniden "tamamlanıyor" olur.
 
 Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
 güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, gece sayısı ve oda geliri toplamı, Fidelio bakiye toplamı ile aktarılan

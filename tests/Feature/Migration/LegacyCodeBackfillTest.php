@@ -82,7 +82,7 @@ class LegacyCodeBackfillTest extends DomainTestCase
     {
         $importer = app(FidelioImporter::class);
         $importer->importFrom('profiles', $this->property, [self::profile('1001', '16'), self::profile('1002', '16'), self::profile('1003', '2'),
-            self::profile('1004', null), self::profile('1005', '15')], 'test:profiles');
+            self::profile('1004', null), self::profile('1005', '15'), self::profile('1006', '16')], 'test:profiles');
         $importer->importFrom('reservations', $this->property, array_merge($this->fidelioRows('901', '16', 'XC'), $this->fidelioRows('902', '16', null, 2),
             $this->fidelioRows('903', '16', null)), 'test', ['from' => $this->d(-60)]);
         // Ham kayıt Fidelio'nun değerini saklar (VIPCODE, CHANNELCODE); alan boş kaldı
@@ -92,10 +92,13 @@ class LegacyCodeBackfillTest extends DomainTestCase
         $pending = LegacyMissingCodes::pending($this->property)->keyBy(fn ($m) => $m->kind.':'.$m->code);
         $this->assertEqualsCanonicalizing(['vip_levels:16', 'vip_levels:15', 'channel_codes:XC'], $pending->keys()->all());
 
-        // Personel 1002'yi RS PMS'te değiştirdi (aktarım bu profile yazmaz); 903'ün VIP'ini elle boşalttı
+        // Personel 1002'nin telefonunu değiştirdi (aktarım bu profile artık yazmaz; boş VIP yine dolar), 1006'nın VIP'ini ve 903'ünkini elle boşalttı
         $res = fn (string $legacy) => DB::table('pms_reservations')->where('property_id', $this->property)->where('legacy_id', $legacy)->first();
+        $pid = fn (string $legacy) => (int) DB::table('pms_profiles')->where('property_id', $this->property)->where('legacy_id', $legacy)->value('id');
         DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'user_id' => $this->admin->id, 'auditable_type' => 'profile', 'source' => 'manual',
-            'auditable_id' => DB::table('pms_profiles')->where('legacy_id', '1002')->value('id'), 'action' => 'updated', 'new_values' => '{"email":"x@y.test"}', 'created_at' => now()]);
+            'auditable_id' => $pid('1002'), 'action' => 'updated', 'old_values' => '{"phone":"+90 532 000 00 01"}', 'new_values' => '{"phone":"+90 532 000 00 02"}', 'created_at' => now()]);
+        DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'user_id' => $this->admin->id, 'auditable_type' => 'profile', 'source' => 'manual',
+            'auditable_id' => $pid('1006'), 'action' => 'updated', 'old_values' => '{"vip_level_id":3}', 'new_values' => '{"vip_level_id":null}', 'created_at' => now()]);
         DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'user_id' => $this->admin->id, 'auditable_type' => 'reservation', 'source' => 'manual',
             'auditable_id' => $res('903')->id, 'action' => 'updated', 'old_values' => '{"vip_level_id":5}', 'new_values' => '{"vip_level_id":null}', 'created_at' => now()]);
         $cursors = DB::table('pms_fidelio_sync_cursors')->orderBy('id')->get()->toArray();
@@ -105,20 +108,26 @@ class LegacyCodeBackfillTest extends DomainTestCase
         $this->assertSame(['running', 0, null], [LegacyCodeBackfill::state($this->property)['status'], LegacyCodeBackfill::state($this->property)['last_id'], $this->profileVip('1001')]);
         $this->actingAs($this->admin)->get(route('setup.migration'))->assertOk()->assertSee('data-missing-backfill data-state="running"', false);
 
-        // Aktarım kilidi meşgulse okumaz, yazmaz
+        // Aktarım kilidi meşgulse okumaz, yazmaz; ekranda "sırada" (hata değil), bir parti işlenince kalkar
         $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 60);
         $lock->get();
         $this->assertNull(app(LegacyCodeBackfill::class)->run($this->property));
         $lock->release();
         $this->assertNull($this->profileVip('1001'));
+        $this->assertNotNull(LegacyCodeBackfill::state($this->property)['waiting_since']);
+        $page = $this->actingAs($this->admin)->get(route('setup.migration'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/<div[^>]*data-missing-backfill data-state="running">.*?<\/form>/s', $page, $block));
+        $this->assertStringContainsString('data-missing-backfill-waiting', $block[0]);
+        $this->assertStringNotContainsString('text-danger', $block[0], 'bekleme hata gibi görünmez');
 
         $s = $this->runUntilDone();
         $this->assertSame('done', $s['status'], (string) $s['last_error']);
-        $this->assertSame(['16', null, '2', null, null], array_map(fn ($l) => $this->profileVip($l), ['1001', '1002', '1003', '1004', '1005']));
+        $this->assertNull(LegacyCodeBackfill::state($this->property)['waiting_since']);
+        $this->assertSame(['16', '16', '2', null, null, null], array_map(fn ($l) => $this->profileVip($l), ['1001', '1002', '1003', '1004', '1005', '1006']));
         $this->assertSame(['16', '16', '16', null], [$this->vip($res('901')->vip_level_id), $this->vip($res('902')->vip_level_id), $this->vip($res('902-2')->vip_level_id),
             $this->vip($res('903')->vip_level_id)]);
         $this->assertNull($res('901')->channel_code_id, 'kanal kodu henüz yok');
-        $this->assertSame([['profiles' => 1, 'reservations' => 3], ['profiles' => 1, 'reservations' => 1]], [$s['filled'], $s['kept']]);
+        $this->assertSame([['profiles' => 2, 'reservations' => 3], ['profiles' => 1, 'reservations' => 1]], [$s['filled'], $s['kept']]);
         // Denetim izi aktarım kaynaklı: aktarımın "RS PMS'te elle değişti" kuralını tetiklemez, yeniden okuma profile yazar
         $log = DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', DB::table('pms_profiles')->where('legacy_id', '1001')->value('id'))
             ->where('action', 'updated')->first();
@@ -127,6 +136,10 @@ class LegacyCodeBackfillTest extends DomainTestCase
         $stats = $importer->importFrom('profiles', $this->property, [self::profile('1001', '16', ['NAME2' => 'YENI'])], 'test:profiles');
         $this->assertSame(0, $stats['skipped'], json_encode($stats));
         $this->assertSame('16', $this->profileVip('1001'));
+        // 1002'de aktarımın elle değişiklik koruması aynı: yeniden okuma yine yazmaz (telefon ve VIP kalır)
+        $stats = $importer->importFrom('profiles', $this->property, [self::profile('1002', null, ['TELEPHONE' => '+90 532 000 00 09'])], 'test:profiles');
+        $this->assertSame(1, $stats['skipped_reasons']['changed_in_rs_pms'] ?? 0, json_encode($stats));
+        $this->assertSame('16', $this->profileVip('1002'));
         $this->assertEquals($cursors, DB::table('pms_fidelio_sync_cursors')->orderBy('id')->get()->toArray(), 'aktarım imleci ve sayaçları değişmez');
 
         // Elle tanımlanan kanal kodu (Ayarlar → Kod tabloları) ve bu düzeltmeden önce açılmış VIP 15: zamanlayıcı görür, tur yeniden
@@ -142,8 +155,8 @@ class LegacyCodeBackfillTest extends DomainTestCase
         $this->actingAs($this->admin)->post(route('setup.migration.missing.backfill'))->assertSessionHas('status', __('pms.migration.missing.backfill.queued'));
         $s = $this->runUntilDone();
         $this->assertSame([0, 0], [$s['filled']['profiles'], $s['filled']['reservations']]);
-        // Her doldurulan kayıt için bir denetim kaydı (4 + 2), korunanlara ve dolu alana yok
-        $this->assertSame(6, DB::table('pms_audit_logs')->where('source', 'fidelio_import')->where('note', __('pms.migration.missing.backfill.audit'))->count());
+        // Her doldurulan kayıt için bir denetim kaydı (5 + 2), korunanlara ve dolu alana yok
+        $this->assertSame(7, DB::table('pms_audit_logs')->where('source', 'fidelio_import')->where('note', __('pms.migration.missing.backfill.audit'))->count());
     }
 
     /** eslesme.json ile çevrilmiş kod: eksik kod satırı Fidelio kodunu (17) RS PMS koduna (V17) çeviriyor; ham kayıttaki 17 V17 olur. */

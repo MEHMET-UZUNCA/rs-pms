@@ -19,11 +19,12 @@ use Throwable;
  *
  * - Tetik: türün tablosunda artık var olan, bu tamamlamanın henüz işlemediği eksik kod satırı (açılış yolundan bağımsız; bu düzeltmeden
  *   önce açılmış kod da). Yeni kod gelince tur baştan başlar; tur bitince kodlar işlendi sayılır.
- * - Yalnız boş alan doldurulur. Aktarımın koruma kuralı: profil RS PMS'te elle değiştirilmiş / birleştirilmiş ya da anonimse yazılmaz;
- *   rezervasyon RS PMS'te işlem görmüş (aktarım dışı folyo kaydı), durumu elle değişmiş ya da alan elle değiştirilmişse yazılmaz (korunan).
+ * - Yalnız boş alan doldurulur, alan bazında koruma: profilin alanı personel değiştirmiş / boşaltmışsa, profil anonim ya da RS PMS'te
+ *   birleştirilmişse yazılmaz (başka alanı elle değişmiş profilin boş alanı yazılır); rezervasyon RS PMS'te işlem görmüş (aktarım dışı folyo kaydı), durumu elle değişmiş ya da alan elle değiştirilmişse yazılmaz (korunan).
  * - Kod çevirisi: eksik kod satırı Fidelio kodunu (source_code) RS PMS koduna (code) çeviriyorsa (eslesme.json) o kullanılır.
  * - Zamanlayıcı her dakika, aktarım kilidi alınabilirse ve sırada aktarım partisi / istek yoksa, ~15 sn boyunca 500'lük kimlik partileri
  *   işler (kimlik sırasıyla, dizinli; istek içinde tarama yok). Her parti kısa bir işlem: satır kilidi, yeniden denetim, yazma, denetim izi.
+ *   Kilit alınamazsa "aktarımın boşluğunu bekliyor" (waiting_since; hata değil): sık ve uzun aktarım partilerinde aktarım bitince tamamlanır.
  */
 final class LegacyCodeBackfill
 {
@@ -54,7 +55,7 @@ final class LegacyCodeBackfill
 
         return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'round' => 0, 'codes' => [], 'done_codes' => [],
             'filled' => ['profiles' => 0, 'reservations' => 0], 'kept' => ['profiles' => 0, 'reservations' => 0], 'checked' => ['profiles' => 0, 'reservations' => 0],
-            'started_at' => null, 'finished_at' => null, 'last_run_at' => null, 'last_error' => null], (array) json_decode((string) $raw, true));
+            'started_at' => null, 'finished_at' => null, 'last_run_at' => null, 'last_error' => null, 'waiting_since' => null], (array) json_decode((string) $raw, true));
     }
 
     /**
@@ -93,21 +94,43 @@ final class LegacyCodeBackfill
         }
         $lock = Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::LOCK_SECONDS);
         if (! $lock->get()) {
+            self::waiting($propertyId, true);   // hata değil: aktarım partisi sürüyor, sonraki dakika yeniden denenir
+
             return null;
         }
         try {
             $began = microtime(true);
+            $batches = 0;
             do {
                 if ($this->othersWaiting($propertyId)) {
                     break;
                 }
                 $s = $this->batch($propertyId);
+                $batches++;
             } while ($s['status'] === 'running' && $s['last_error'] === null && microtime(true) - $began < self::$budgetSeconds);
 
-            return $s;
+            return self::waiting($propertyId, $batches === 0);
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Aktarımın boşluğunu bekliyor mu (kilit meşgul ya da sırada aktarım partisi / istek): ekranda "sırada" (hata değil). Bekleme başladığı an
+     * kalır; bir parti işlenince kalkar.
+     *
+     * @return array<string, mixed>
+     */
+    private static function waiting(int $propertyId, bool $waiting): array
+    {
+        return self::mutate($propertyId, function (array $s) use ($waiting) {
+            if ($s['status'] !== 'running' && ! $s['waiting_since']) {
+                return null;
+            }
+            $since = $waiting && $s['status'] === 'running' ? ($s['waiting_since'] ?? now()->toDateTimeString()) : null;
+
+            return $since === $s['waiting_since'] ? null : ['waiting_since' => $since] + $s;
+        });
     }
 
     /** Sırası gelmiş aktarım imleci ya da sırada bekleyen istek (canlı eşitleme, ekran): yol verilir */
@@ -275,8 +298,8 @@ final class LegacyCodeBackfill
     /** @param list<string> $manual elle değişen kolonlar ('*': elle değişiklik var) @param list<string> $columns */
     private function protected(string $entity, object $row, bool $mergedInFidelio, array $manual, array $columns): bool
     {
-        if ($entity === 'profiles') {   // FidelioImporter::changedInPms ile aynı: elle değişmiş profil yazılmaz
-            return $row->anonymized_at !== null || $manual !== [] || (! $mergedInFidelio && $row->merged_into_id !== null);
+        if ($entity === 'profiles') {   // alan bazında: başka alanı elle değişmiş profilin boş VIP'i yazılır (elle yazılan hiçbir şey ezilmez)
+            return $row->anonymized_at !== null || (! $mergedInFidelio && $row->merged_into_id !== null) || array_intersect($columns, $manual) !== [];
         }
         if (DB::table('pms_postings')->where('reservation_id', $row->id)->where('source', '<>', 'import')->exists()) {
             return true;   // RS PMS'te işlem görmüş: aktarım üzerine yazmaz
