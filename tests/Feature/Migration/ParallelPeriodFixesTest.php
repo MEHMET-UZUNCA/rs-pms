@@ -9,6 +9,7 @@ use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\DoubleOccupancy;
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
@@ -230,6 +231,30 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame([$first[2][1]], array_column($logs['row_deleted']['pms_reservation_nights'], 'legacy_id'));
         $this->assertEquals([245], array_column($logs['row_deleted']['pms_reservation_night_promotions'], 'amount'));
         $this->assertNotContains(true, app(LiveSyncService::class)->manual($r->fresh()), 'iz elle değişiklik sayılmaz');
+    }
+
+    /** QA ay: toplu aktarımın sildiği gecenin izi "Fidelio aktarımı" kaynaklıdır (elle değil), ekranda öyle görünür; eşitlemeninki "Fidelio eşitlemesi". */
+    public function test_nights_removed_by_the_transfer_are_traced_with_the_transfer_as_source(): void
+    {
+        $import = fn (array $rows) => app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows, 'test', ['from' => $this->d(-30)]);
+        $this->source->live = $this->rows('8853', $this->d(2), $this->d(5), 0);   // profil ve rezervasyon RS PMS'e gelir
+        $this->sync();
+        $r = $this->res('8853');
+        $import($this->rows('8853', $this->d(2), $this->d(5), 0));
+        $import($this->rows('8853', $this->d(2), $this->d(4), 0));   // son gece Fidelio'da kalktı
+        $this->assertSame(2, DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->count());
+        $log = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'row_deleted')->first();
+        $this->assertSame([FidelioImporter::AUDIT_SOURCE, null], [$log->source, $log->user_id]);
+        $this->assertNotContains(true, app(LiveSyncService::class)->manual($r->fresh()), 'aktarımın izi elle değişiklik sayılmaz');
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($this->user)->get(route('reservations.edit', $r))->assertOk()->assertSee('<td class="w-24">'.__('pms.audit_log.sources.fidelio_import').'</td>', false);
+        $this->actingAs($this->user)->get(route('setup.audit', ['record' => $r->id]))->assertOk()->assertSee('<td>'.__('pms.audit_log.sources.fidelio_import').'</td>', false);
+
+        $this->source->live = $this->rows('8853', $this->d(2), $this->d(3), 0);   // canlı eşitleme kendi kaynağını yazar
+        $this->sync();
+        $this->assertSame(['fidelio_import', 'fidelio_sync'], DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)
+            ->where('action', 'row_deleted')->orderBy('id')->pluck('source')->all());
+        $this->assertSame('manual', \App\Support\Audit\Audit::source(), 'aktarımın dışında personel işlemi');
     }
 
     public function test_manual_pax_is_kept_while_dates_follow_fidelio(): void

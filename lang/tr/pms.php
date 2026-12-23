@@ -738,6 +738,7 @@ Kaya, Ayşe
     ],
     'audit_log' => [
         'title' => 'Değişiklik Kaydı', 'type' => 'Kayıt türü', 'record' => 'Kayıt no', 'action' => 'İşlem', 'changes' => 'Değişiklikler', 'all' => 'Hepsi', 'system' => 'sistem',
+        'sources' => ['fidelio_import' => 'Fidelio aktarımı', 'fidelio_sync' => 'Fidelio eşitlemesi'],
         'card_title' => 'Değişiklikler', 'hint' => 'Kim, neyi, ne zaman değiştirdi: rezervasyonlar, profiller, fiyatlar, folyolar, bloklar, kullanıcı ve roller, ayarlar, overbooking.',
         'types' => [
             'commission_code' => 'Komisyon kodu', 'rebate_code' => 'İndirim kodu', 'tax_exemption' => 'Vergi muafiyeti', 'checklist_template' => 'Kontrol listesi',

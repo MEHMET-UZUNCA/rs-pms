@@ -738,6 +738,7 @@ Müller, Anna
     ],
     'audit_log' => [
         'title' => 'Audit Log', 'type' => 'Record type', 'record' => 'Record no.', 'action' => 'Action', 'changes' => 'Changes', 'all' => 'All', 'system' => 'system',
+        'sources' => ['fidelio_import' => 'Fidelio import', 'fidelio_sync' => 'Fidelio sync'],
         'card_title' => 'Changes', 'hint' => 'Who changed what and when: reservations, profiles, rates, folios, blocks, users and roles, settings, overbooking.',
         'types' => [
             'commission_code' => 'Commission code', 'rebate_code' => 'Rebate code', 'tax_exemption' => 'Tax exemption', 'checklist_template' => 'Checklist',

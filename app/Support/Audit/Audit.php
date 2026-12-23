@@ -21,6 +21,35 @@ class Audit
     /** Silinen satırın izine de yazılmayan alanlar: parola, erişim anahtarı ve garanti kartı (pms_payment_tokens) bilgileri. */
     public const SECRET = ['password', 'remember_token', 'token', 'token_hash', 'pin_hash', 'brand', 'last4', 'expiry_month', 'expiry_year', 'holder_name'];
 
+    /** Toplu aktarımın kaynağı (Audit::withSource): yalnız kaydın "kaynak" sütununa yazılır, eşitleme kurallarını (SyncContext) gevşetmez. */
+    private static ?string $as = null;
+
+    /**
+     * Callback içinde yazılan kayıtların kaynağı (ör. Fidelio aktarımı: "fidelio_import"); personel işlemi "manual" sayılmaz (QA ay).
+     * Canlı eşitleme (SyncContext) içindeyse onun kaynağı geçerlidir.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $callback
+     * @return T
+     */
+    public static function withSource(string $source, \Closure $callback): mixed
+    {
+        $previous = self::$as;
+        self::$as = $source;
+        try {
+            return $callback();
+        } finally {
+            self::$as = $previous;
+        }
+    }
+
+    /** Yazılacak kaynak: açık verilen, canlı eşitleme, toplu aktarım, yoksa "manual". */
+    public static function source(): string
+    {
+        return SyncContext::syncing() ? SyncContext::source() : (self::$as ?? SyncContext::source());
+    }
+
     /**
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
@@ -49,7 +78,7 @@ class Audit
         $request = app()->runningInConsole() ? null : request();
         $json = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
         DB::table('pms_audit_logs')->insert([
-            'property_id' => $property, 'user_id' => auth()->id(), 'auditable_type' => $type, 'auditable_id' => $id, 'action' => $action, 'source' => $source ?? SyncContext::source(),
+            'property_id' => $property, 'user_id' => auth()->id(), 'auditable_type' => $type, 'auditable_id' => $id, 'action' => $action, 'source' => $source ?? self::source(),
             'old_values' => $old ? json_encode($old, $json) : null, 'new_values' => $new ? json_encode($new, $json) : null,
             'note' => $note ? mb_substr($note, 0, 500) : null,
             'business_date' => $property ? DB::table('pms_properties')->where('id', $property)->value('current_business_date') : null,

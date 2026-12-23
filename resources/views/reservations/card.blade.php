@@ -414,7 +414,7 @@
             @if ($changes->isNotEmpty())
                 <div class="lg:col-span-2"><div class="field-label">{{ __('pms.audit_log.card_title') }}</div>
                     <table class="grid-table" data-card-changes><tbody>
-                        @foreach ($changes as $log)<tr class="align-top"><td class="tabular-nums w-32">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td class="w-24">{{ $log->username ?? __('pms.audit_log.system') }}</td>
+                        @foreach ($changes as $log)<tr class="align-top"><td class="tabular-nums w-32">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td class="w-24">{{ \App\Support\Audit\AuditText::who($log) }}</td>
                             <td class="text-[12.5px]">@include('partials.audit-changes', ['log' => $log])</td></tr>@endforeach
                     </tbody></table></div>
             @endif
