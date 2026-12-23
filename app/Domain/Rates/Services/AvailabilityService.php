@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Günlük müsaitliği (pms_inventory_daily) kaynak tablolardan yeniden hesaplar:
  * fiziksel oda − arızalı (OOO) − kesin satış − kesin blokta kalan = müsait. OOS ve opsiyonlar bilgi amaçlıdır.
- * Rezervasyon, blok ya da arıza değiştiğinde ilgili aralık için çağrılır; `pms:rebuild-inventory` tüm aralığı yeniden kurar.
+ * Rezervasyon, blok ya da arıza değiştiğinde ilgili aralık için çağrılır; Rezervasyon → Müsaitlik ekranındaki *Yeniden hesapla*
+ * gösterilen aralığı yeniden kurar (Fidelio'nun yazdığı geçmiş günün oda / OOO / OOS sayısı korunur).
  */
 class AvailabilityService
 {

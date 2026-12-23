@@ -548,7 +548,7 @@ legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fide
 updated_at
 UQ(property_id, room_type_id, date)
 ```
-Rezervasyon/blok/arıza her değiştiğinde aynı işlem içinde güncellenir; `pms:rebuild-inventory` komutu sıfırdan hesaplar.
+Rezervasyon/blok/arıza her değiştiğinde aynı işlem içinde güncellenir; Rezervasyon → Müsaitlik ekranındaki *Yeniden hesapla* (Alt+R) gösterilen aralığı kaynak tablolardan yeniden hesaplar (Fidelio tamamlamasının yazdığı geçmiş günün oda / OOO / OOS sayısı korunur, yalnız satış ve blok kolonları yeniden yazılır).
 
 ### pms_cancellation_policies / pms_deposit_policies
 ```
