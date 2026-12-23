@@ -16,7 +16,11 @@
             in_array('clean', $report['filters'], true) && $filters['clean'] ? __('pms.reports.clean_only') : null,
         ]);
     @endphp
-    <style>@page { @bottom-right { content: "{{ __('pms.reports.page') }} " counter(page) " / " counter(pages); font-size: 8pt; color: #555; } }</style>
+    <style>@page { @bottom-right { content: "{{ __('pms.reports.page') }} " counter(page) " / " counter(pages); font-size: 8pt; color: #555; } }
+        tr { break-inside: avoid; } tbody tr:nth-child(even) td { background: #f6f6f6; }   /* Suite8: zebra satırlar */
+        tr.report-group td { padding-top: 7px; border-bottom: 1px solid #111; font-weight: 700; background: #fff !important; break-after: avoid; }
+        tr.report-subtotal td { border-top: 1px solid #888; border-bottom: 0; font-weight: 600; background: #fff !important; }
+        tfoot td { border-top: 2px solid #111; font-weight: 700; }</style>
     @if ($params)<p class="small" style="margin:0 0 6px" data-report-params><span class="muted">{{ __('pms.reports.params') }}:</span> {{ implode(' · ', $params) }}</p>@endif
     @if (! empty($report['landscape']))<style>@page { size: A4 landscape; } .page { width: 297mm; } table { font-size: 8.5pt; }</style>@endif
     @include('reports._table', ['class' => ''])

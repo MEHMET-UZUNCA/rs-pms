@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Raporlarda gruplu düzen (Suite8 gibi grup başlığı, ara toplam, genel toplam): departman kodu toplamları türe göre (gelir, ödeme, paid-out …), kasa raporu kasiyere göre, fiyat koduna göre rapor para birimine göre gruplu; ara toplam ekranda ve baskıda. Baskıda zebra satır, grup çizgisi ve kalın genel toplam. CSV düz kalıyor (docs/10 §10.3).
 - Raporlarda Fidelio rapor numarası (Suite8 gibi numara önde): ağaç, başlık, zamanlanmış görevler ve e-posta konusu "P4001 İçerideki misafirler" gösteriyor; aramaya numara yazılabiliyor; CSV adında numara var. Numaralar yalnız otelin Fidelio ekranından (17 rapor), uydurulmadı (docs/10 §10.6). Basılı raporda parametre satırı (tarih, oda tipi, kullanıcı, işaretler) ve sağ altta "Sayfa n / m" var.
 - **2.1 — blok kotasını aşan üyenin geri alınması reddedilmez, uyarır:** kota doluyken iptal / no-show üyeyi geri almak ya da erken çıkışı
   aynı gün geri almak artık "kota aşılıyor" diye reddedilmiyor; SORU-42 gibi sarı uyarıyla (kota yetmeyen / blok dışı geceler) kaydediliyor.
