@@ -234,7 +234,7 @@ class NavigatorController extends Controller
             });
         }, 'pms.res.reinstated', route('reservations.reinstate', [$reservation] + ($live->isNotEmpty()   // low c: "yine de" ceza kararını korur
             ? array_filter(['penalty_decision' => 1, 'reverse_penalty' => $reverse ? 1 : null, 'reason_code_id' => $data['reason_code_id'] ?? null, 'penalty_note' => $note ?: null])
-            : [])));
+            : [])), $service);
     }
 
     /** HATA-123: bekleme listesinden kesinleştir; yer yoksa overbooking yetkilisine "yine de" (kartla aynı kural). */
@@ -278,11 +278,11 @@ class NavigatorController extends Controller
             ? __('pms.res.check_out_undone_restored', $name + ['date' => $reservation->departure_date->format('d.m')])
             : __('pms.res.check_out_undone', $name);
 
-        return back()->with('status', $message)->with('selected', $reservation->id);
+        return back()->with('status', $message)->with('warning', $service->takeWarnings())->with('selected', $reservation->id);   // 2.1: blok kotası
     }
 
     /** $overbookRetry: overbooking reddinde yetkiliye "yine de" düğmesi bu adrese overbook=1 ile gönderir (low c — ileti bunu vaat ediyordu). */
-    private function act(Reservation $reservation, \Closure $action, string $message, ?string $overbookRetry = null): RedirectResponse
+    private function act(Reservation $reservation, \Closure $action, string $message, ?string $overbookRetry = null, ?ReservationService $service = null): RedirectResponse
     {
         $this->authorizeProperty($reservation->property_id);
         try {
@@ -294,7 +294,8 @@ class NavigatorController extends Controller
             return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
         }
 
-        return back()->with('status', __($message, ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))->with('selected', $reservation->id);
+        return back()->with('status', __($message, ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))
+            ->with('warning', $service?->takeWarnings() ?? [])->with('selected', $reservation->id);   // 2.1: blok kotası uyarısı (geri alma)
     }
 
     /** Rezervasyon iptali (Fidelio Cancel): neden zorunlu; iptal numarası verilir, oda ve geceler boşalır, durum geçmişine yazılır. */

@@ -186,43 +186,105 @@ class BlockScenarioTest extends DomainTestCase
         $this->assertSame('Blokta açık 3 rezervasyon var; önce onları iptal edin ya da bloktan çıkarın.', __('pms.err.block_open_members', ['count' => 3]));
     }
 
-    /** HATA-107: alınanı kotanın üstüne çıkaran değişiklik 500 vermez, iletiyle reddedilir (kota düşürme, iptal geri alma, oda tipi). */
-    public function test_changes_over_allotment_are_refused_with_message(): void
+    /**
+     * HATA-107: kotayı alınanın altına elle düşürmek ve üyenin oda tipini dolu kotaya taşımak iletiyle reddedilir. 2.1 (SORU-42 gibi): iptal /
+     * no-show üyenin geri alınması kotayı aşarsa reddedilmez; sarı uyarıyla kaydedilir, alınan kotanın üstüne çıkar.
+     */
+    public function test_allotment_cannot_be_lowered_but_member_changes_over_allotment_warn_and_save(): void
     {
-        $block = $this->block();
         $ymf = $this->id('pms_room_types', 'YMF');
         $esu = $this->id('pms_room_types', 'ESU');
+        $block = $this->block(3, ['rooms' => [$ymf => 4, $esu => 1]]);
         $this->pick($block, 2);
         $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'DEF', 'profile_id' => $block->profile_id,
             'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
             'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id];
+        $over = fn (int $nights) => __('pms.block.stay_over', ['block' => 'QAB', 'dates' => collect(range(0, $nights - 1))
+            ->map(fn ($i) => $this->bd->copy()->addDays($i)->format('d.m.Y'))->implode(', ')]);
 
-        // 1) kota alınanın altına
-        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$ymf => 1, $esu => 2]])->assertStatus(302)
+        // 1) kota alınanın altına: reddedilir (kalır)
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$ymf => 1, $esu => 1]])->assertStatus(302)
             ->assertSessionHas('error', fn ($m) => str_contains($m, 'rooms are already picked up'));
         $this->assertSame(4, (int) $this->inv($block, 1)->allotted);
 
-        // 2) kota doluyken iptal edilen üyenin geri alınması
+        // 2) kota doluyken iptal edilen üyenin geri alınması: uyarı + kayıt
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1;
         $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
-        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        app(ReservationService::class)->cancel($r, $reason, $this->user->id);
         $this->pick($block, 3);   // 4/4
-        $this->actingAs($this->user)->post("/reservations/{$r->id}/reinstate")->assertStatus(302)
-            ->assertSessionHas('error', fn ($m) => str_contains($m, 'would exceed the block allotment (4)'));
-        $this->assertSame(['cancelled', 4], [$r->fresh()->status, (int) $this->inv($block, 1)->picked_up]);
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/reinstate")->assertStatus(302)->assertSessionMissing('error')
+            ->assertSessionHas('warning', [$over(3)]);
+        $this->assertSame(['confirmed', 5], [$r->fresh()->status, (int) $this->inv($block, 1)->picked_up]);
 
-        // 3) üyenin oda tipi dolu tipe
-        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $esu, 'count' => 2, 'adults' => 2,
+        // 3) no-show geri alma: aynı kural
+        $service = app(ReservationService::class);
+        $service->noShow($r->fresh(), $this->user->id);   // 4/4
+        $this->assertSame(4, (int) $this->inv($block, 1)->picked_up);
+        $service->reinstate($r->fresh(), $this->user->id);
+        $this->assertSame([[$over(3)], 'confirmed', 5], [$service->takeWarnings(), $r->fresh()->status, (int) $this->inv($block, 1)->picked_up]);
+
+        // 4) üyenin oda tipi dolu tipe: reddedilir (kalır, HATA-107)
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $esu, 'count' => 1, 'adults' => 2,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays(3)->format('d.m.Y')]);
         $this->assertNull(session('error'), (string) session('error'));
-        $m = Reservation::where('block_id', $block->id)->where('room_type_id', $ymf)->where('status', '<>', 'cancelled')->firstOrFail();
+        $m = Reservation::where('block_id', $block->id)->where('room_type_id', $ymf)->where('status', '<>', 'cancelled')->orderBy('id')->firstOrFail();
         try {
-            app(ReservationService::class)->update($m, ['room_type_id' => $esu], $this->user->id);
+            $service->update($m, ['room_type_id' => $esu], $this->user->id);
             $this->fail('dolu oda tipine geçiş reddedilmeli');
         } catch (\App\Domain\Reservations\Exceptions\ReservationException $e) {
             $this->assertStringContainsString('ESU', $e->getMessage());
         }
-        $this->assertSame([$ymf, 4], [(int) $m->fresh()->room_type_id, (int) $this->inv($block, 1)->picked_up]);
+        $this->assertSame([$ymf, 5], [(int) $m->fresh()->room_type_id, (int) $this->inv($block, 1)->picked_up]);
         $this->actingAs($this->user)->get("/blocks/{$block->id}/edit")->assertOk();
+        // Kayıt kendiliğinden değişmez: sonraki ilgisiz değişiklik yeniden uyarmaz, reddedilmez
+        $service->update($r->fresh(), ['adults' => 2], $this->user->id);
+        $this->assertSame([], $service->takeWarnings());
+    }
+
+    /** 2.1: geri almada otelin overbooking kuralı değişmez: kota aşılırken otelde yer de yoksa reddedilir. */
+    public function test_reinstate_over_allotment_still_refused_when_the_hotel_is_full(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 1);
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        $this->pick($block, 4);   // 4/4
+        // otelin YMF odaları dolu: kalan odalar bireysel kesin rezervasyonlarla satıldı
+        $range = [$this->bd->toImmutable(), $this->bd->copy()->addDays(3)->toImmutable()];
+        app(\App\Domain\Rates\Services\AvailabilityService::class)->rebuild($this->property, ...$range);
+        for ($i = max(0, ...array_map(fn ($d) => $this->available($d), [0, 1, 2])); $i > 0; $i--) {
+            $this->reservation($this->id('pms_room_types', 'YMF'), $this->id('pms_rate_codes', 'BAR'), $this->bd->toDateString(), 3, 'confirmed');
+        }
+        app(\App\Domain\Rates\Services\AvailabilityService::class)->rebuild($this->property, ...$range);
+        $this->assertLessThanOrEqual(0, $this->available(1), 'otel dolu');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/reinstate")->assertStatus(302)
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Overbooking'));
+        $this->assertSame(['cancelled', 4], [$r->fresh()->status, (int) $this->inv($block, 1)->picked_up]);
+    }
+
+    /** 2.1: kota doluyken erken çıkışın aynı gün geri alınması reddedilmez; geri gelen gecelerde kota uyarısıyla kaydedilir. */
+    public function test_undo_early_check_out_over_allotment_warns_and_saves(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 4);   // 4/4
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        $room = (int) DB::table('pms_rooms')->where('property_id', $this->property)->where('room_type_id', $this->id('pms_room_types', 'YMF'))
+            ->whereNotIn('id', DB::table('pms_reservations')->whereNotNull('room_id')->whereIn('status', ['in_house', 'confirmed', 'tentative'])->pluck('room_id'))->value('id');
+        $yesterday = $this->bd->copy()->subDay()->toDateString();
+        // dün gelmiş (blok öncesi gece kotaya girmez), içeride
+        DB::table('pms_reservation_nights')->insert(DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->limit(1)
+            ->get()->map(fn ($n) => array_merge((array) $n, ['id' => null, 'stay_date' => $yesterday]))->all());
+        DB::table('pms_reservations')->where('id', $r->id)->update(['arrival_date' => $yesterday, 'nights' => 4, 'status' => 'in_house', 'room_id' => $room, 'check_in_business_date' => $yesterday]);
+        DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->update(['room_id' => $room]);
+        DB::table('pms_rooms')->where('id', $room)->update(['fo_status' => 'occupied', 'current_reservation_id' => $r->id]);
+        $service = app(ReservationService::class);
+        $service->checkOut($r->fresh(), $this->user->id);   // erken çıkış: bugünden sonraki geceler kotaya döner
+        $this->assertSame(3, (int) $this->inv($block, 1)->picked_up);
+        $this->pick($block, 1);   // 4/4
+
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/undo-check-out")->assertStatus(302)->assertSessionMissing('error')
+            ->assertSessionHas('warning', [__('pms.block.stay_over', ['block' => 'QAB', 'dates' => collect([0, 1, 2])->map(fn ($i) => $this->bd->copy()->addDays($i)->format('d.m.Y'))->implode(', ')])]);
+        $this->assertSame(['in_house', $this->bd->copy()->addDays(3)->toDateString(), 5], [$r->fresh()->status, $r->fresh()->departure_date->toDateString(), (int) $this->inv($block, 1)->picked_up]);
     }
 
     /** HATA-109: blok kesinleşince önceden alınmış kesin olmayan üyeler kesinleşir ve müsaitlikten kesin düşülür; veri göçü eski satırları düzeltir. */

@@ -535,6 +535,7 @@ class ReservationService
             $bands = $reservation->childBands();
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta, replaced: $replaced);
             $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
+            $this->recountStay($reservation->fresh(), []);   // 2.1: dönen bütün geceler eklenen sayılır; kota yetmezse uyarır, kaydeder
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
@@ -1020,6 +1021,7 @@ class ReservationService
             // Oda bu arada başka rezervasyona verilmiş ya da arızaya alınmışsa çıkış geri alınamaz (bugün: misafir odaya döner)
             $this->assertRoomFreeOn($reservation->fresh(), $oldDates, $bd);
             if ($restore) {
+                $this->recountStay($reservation->fresh(), $oldDates);   // 2.1: geri gelen gecelerde kota yetmezse uyarır, kaydeder
                 $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
                 app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
             }
@@ -1385,7 +1387,8 @@ class ReservationService
     }
 
     /**
-     * Blok üyesinin tarihi değişti: eklenen gecede kota yetmezse ya da gece blok tarihinin dışındaysa uyarır, kaydeder (HATA-149, SORU-42).
+     * Blok üyesinin tarihi değişti ya da üye geri geldi (iptal / no-show / erken çıkış geri alma, 2.1): eklenen gecede kota yetmezse ya da gece
+     * blok tarihinin dışındaysa uyarır, kaydeder (HATA-149, SORU-42). Tek yer; kotadan alım, kota düşürme ve oda tipi değişikliği reddedilir.
      *
      * @param  list<string>  $oldDates  değişiklikten önceki geceler
      */
