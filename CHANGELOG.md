@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Geçiş Merkezi → Eksik kodlar: sonradan açılan kod önceden aktarılmış kayıtlara da yazılır:** VIP kodu (canlıda 16, 15, 12, 14) açılınca
+  yalnız sonraki profiller VIP alıyordu. Artık kod açılınca, elle tanımlanınca ya da bu düzeltmeden önce açılmışsa, profilin VIP'i ve
+  rezervasyonun VIP / kanal alanı Fidelio'ya gitmeden ham kayıttan (VIPCODE, CHANNELCODE) doldurulur: yalnız boş alan, aktarımın koruma
+  kuralı (elle değişmiş / birleştirilmiş / anonim profil; işlem görmüş, durumu ya da alanı elle değişmiş rezervasyon) korunur, denetim izi
+  aktarım kaynaklı, eslesme.json çevirisi uyulur. Zamanlayıcı (`pms:fidelio-code-backfill`) aktarım kilidiyle, sırada aktarım partisi yoksa,
+  500'lük partilerle; istekte tarama yok, aktarım imleci değişmez. Bölümde durum satırı ve *Önceki kayıtları yeniden tara*. docs/06, docs/28.
+  Test: `LegacyCodeBackfillTest`. (M.U)
 - Ayarlar araması yeni eş sözcüklerle buluyor: "user rights" → Roller, "neden kodu" → Kod tabloları, "bekleme" / "waitlist" → Genel ayarlar. Türkçe arayüzde kat hizmetleri işaret adları (Bagaj yok, Odada kalmadı, Servis istemiyor, Çift kilit, Rahatsız etmeyin) durum düğmeleriyle aynı kuralla Türkçe (otelin adı korunur); Hızlı Rezervasyon ve kartta "Other CA" sütunu "Diğer çocuk" (docs/07, docs/03). (M.U)
 - Misafir istekleri / trace: onay no ile kapanmış (iptal, no-show, çıkış yapmış) rezervasyona ve iş gününden önceki tarihe yeni kayıt anlaşılır iletiyle reddediliyor; var olan kayıtlar ve Fidelio'dan gelenler etkilenmiyor (docs/07). (M.U)
 - P4329 fiyat farkı ayrıntılı: genel ve ara toplamda kod fiyatı, fiyat ve fark yalnız kod fiyatı olan gecelerden toplanıyor (Fiyat − Kod fiyatı = Fark); kod fiyatı olmayan geceler için altta "Kod fiyatı olmayan n gece toplama girmedi" notu (docs/10 RT5). (M.U)

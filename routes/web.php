@@ -329,6 +329,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/changes', [MigrationCenterController::class, 'changes'])->name('.changes');
         Route::post('/negotiated-rates', [MigrationCenterController::class, 'negotiatedRates'])->name('.negotiated');
         Route::post('/missing-codes/open-all', [MigrationCenterController::class, 'openAllMissing'])->name('.missing.open-all');
+        Route::post('/missing-codes/backfill', [MigrationCenterController::class, 'backfillMissing'])->name('.missing.backfill');
         Route::post('/missing-codes/{id}', [MigrationCenterController::class, 'openMissing'])->whereNumber('id')->name('.missing.open');
     });
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');

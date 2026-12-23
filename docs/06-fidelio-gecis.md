@@ -171,7 +171,30 @@ personelin tarih değişikliği yetkili onayı ister) ve fiyatsızdır (tutar sa
 "eski PMS fiyatı" olarak yazılır, fiyat motoru yeniden hesaplamaz (uzatmada yeni gece aynı tutarla). Kodun para birimi ilk görüldüğü
 rezervasyonunki. Eksik kod varken Fidelio aktarımı ekranında rezervasyon kartının üstünde açık uyarı durur (bu kodlu rezervasyonlar
 aktarılmaz). Otelin bilinen eksikleri: fiyat 27AGY/B, 27IND/B, MEUR, DAV CASINO, 26PROM, AGYNY26, INDNY26, 26BOOKING, IHLAMUR, BRIANKATZ,
-DAVOY, 26COMP, 26HUSE, BB TRY, 26AGY; kaynak AGT, CAS, INT. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
+DAVOY, 26COMP, 26HUSE, BB TRY, 26AGY; kaynak AGT, CAS, INT; VIP 16, 15, 12, 14 (canlı, profil aktarımında).
+
+**Önceden aktarılmış kayıtların tamamlanması** (`LegacyCodeBackfill`, `pms:fidelio-code-backfill`). Zorunlu olmayan kod (profilde VIP;
+rezervasyonda VIP ve kanal) eksikken kayıt yazılır, alan boş kalır; Fidelio değeri ham kayıtta durur (`pms_legacy_raw_records`, `VIPCODE`,
+`CHANNELCODE`; profil sorgusu `SELECT *`). Kod sonradan açılınca ya da elle tanımlanınca (Ayarlar → Kod tabloları) bu alanlar Fidelio'ya
+gitmeden ham kayıttan doldurulur; kayıt yeniden okunmayı beklemez. Zorunlu kodu (oda tipi, fiyat, pazar, kaynak) eksik rezervasyon zaten
+yazılmaz, aktarım yeniden dener; rezervasyon tipi boşsa varsayılan tip yazıldığı için tamamlanmaz.
+- **Tetik:** türün tablosunda artık var olan ama tamamlamanın henüz işlemediği eksik kod satırı (açılış yolundan bağımsız: *Tanımı aç*,
+  *Hepsini aç*, elle tanım, bu düzeltmeden önce açılmış kod). *Tanımı aç* turu hemen başlatır, öteki yollar zamanlayıcıda bir dakika içinde.
+  Yeni kod gelince tur baştan başlar (geçilmiş kayıtlar da); tur bitince kodlar işlendi sayılır. Ekranda *Önceki kayıtları yeniden tara*
+  (ya da `--restart`) bütün çözülmüş kodlarla baştan tarar.
+- **Yalnız boş alan.** Aktarımın koruma kuralı: profil RS PMS'te elle değiştirilmiş, RS PMS'te birleştirilmiş ya da anonimse yazılmaz;
+  rezervasyon RS PMS'te işlem görmüş (aktarım dışı folyo kaydı), durumu elle değişmiş ya da alanı elle değiştirilmişse (boşaltılmışsa)
+  yazılmaz. Bunlar "korundu" sayılır. Yazılan her kayıt için denetim izi (`updated`, eski değer boş, kaynak `fidelio_import`): aktarımın
+  "RS PMS'te elle değişti" kuralını tetiklemez. Kod çevirisi: eksik kod satırı Fidelio kodunu (`source_code`) RS PMS koduna çeviriyorsa
+  (`eslesme.json`) o kullanılır.
+- **Parti parti, kilitle:** zamanlayıcı her dakika (10 sn geç), aktarım kilidi alınabilirse ve sırası gelmiş aktarım partisi ya da sırada
+  istek yoksa ~15 sn boyunca 500'lük kimlik partileri işler (önce profiller, sonra rezervasyonlar; kimlik sırasıyla, dizinli okuma, ham kayıt
+  anahtarla). Web isteğinde tarama yok. Aktarımın imleci, sayaçları ve ayarları değişmez; aktarım partisiyle aynı anda yazmaz (parti
+  başında okunan kod listesi eski kalıp doldurulan alanı ezemez). 217 bin profil ≈ 435 parti; partide ~0,5 sn ile dakikada ~30 parti, yaklaşık 15–30 dk (otelde ölçülmedi). Kod, tur sürerken
+  açılan partide okunan eski kod listesiyle boş yazılırsa da tur aktarım partisinden sonra çalıştığı için doldurulur.
+  Durum `pms_settings` (`fidelio_code_backfill`): tur, aşama, konum, doldurulan / korunan sayısı; Eksik kodlar bölümünde bir satır.
+
+Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
 güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, gece sayısı ve oda geliri toplamı, Fidelio bakiye toplamı ile aktarılan
 bakiye toplamı, RS PMS'te bulunmayan kodlar (kaç kayıtta), ilk 50 hata. Her bölüm `pms_legacy_import_batches`'e, hatalar `pms_legacy_import_errors`'a yazılır.
 

@@ -365,7 +365,7 @@ mutabakat, iki kez; toplamlar değişmez).
 | 1 | `bash scripts/guncelle.sh` | Migration'lar biter; Fidelio köprüsü "kaynakla aynı" ya da yeniden derlendi | Güncelleme hata verdi |
 | 2 | Ayarlar → Fidelio aktarımı → Bağlantı → *Bağlantıyı dene* | Yeşil; köprü cevabında `tz` UTC | Bağlantı yok |
 | 3 | Para birimleri: TRY, EUR, USD, EUP, USP, CHF, CAD tanımlı; kur kuralında EUP → EUR, USP → USD | Ayarlar → Döviz | Fidelio'nun kullandığı bir birim eksik (bilinmeyen birimli rezervasyon aktarılmaz) |
-| 4 | Geçiş Merkezi → Ön koşullar → **Eksik kodlar** | Profil aktarımının gördüğü eksikler; fiyat / kaynak / pazar / VIP için *Hepsini aç* | Eksik **oda tipi** var (elle tanımlanır; tanımlanmadan o tipteki rezervasyonlar gelmez) |
+| 4 | Geçiş Merkezi → Ön koşullar → **Eksik kodlar** | Profil aktarımının gördüğü eksikler; fiyat / kaynak / pazar / VIP için *Hepsini aç*. Önceden aktarılmış kayıtların VIP / kanal alanı ham kayıttan kendiliğinden dolar (bölümde "tamamlanıyor / tamamlandı" satırı, docs/06) | Eksik **oda tipi** var (elle tanımlanır; tanımlanmadan o tipteki rezervasyonlar gelmez) |
 | 5 | Fidelio'da paylaşım denetimi (SQL, okuma; 22.12.2026'da yapıldı, sonuç temiz): son 90 günün gece satırlarında `COUNT(SHARENUMBER)` ve oda-gece başına kayıt sayısı. SHARENUMBER gece başınadır (oda-gecesi kimliği), aynı numara o gecenin ortak kayıtlarında | Numara yalnız gerçek ortak odaların gecelerinde (22.12: 8323 satırda 12, 6 numara). Numarasız aynı oda-gecede birden çok kayıt yalnız günübirlikte ("Day use history") | Konaklayan iki misafir numarasız aynı oda-gecede: liste geliştiriciye; canlı eşitleme sonra geleni "oda dolu" diye bekletir (docs/06) |
 
 ### İlk gün (aktarım açık, gölge kip)

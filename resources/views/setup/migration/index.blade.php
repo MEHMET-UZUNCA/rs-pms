@@ -162,6 +162,25 @@
                         @endif
                     </div>
                     <p class="text-[12px] text-muted">{{ $m['missing']['help'] }}</p>
+                    @if ($backfill)
+                        {{-- Önceden aktarılmış kayıtlar: açılan / tanımlanan kodla boş VIP / kanal alanı ham kayıttan (zamanlayıcı, parti parti) --}}
+                        <div class="flex items-start gap-2 text-[12px] mt-1" data-missing-backfill data-state="{{ $backfill['status'] }}">
+                            <span class="min-w-0 break-words">
+                                @if ($backfill['status'] === 'running')
+                                    {{ __('pms.migration.missing.backfill.running', ['phase' => $m['missing']['backfill']['phases'][$backfill['phase']], 'profiles' => $backfill['filled']['profiles'],
+                                        'reservations' => $backfill['filled']['reservations'], 'kept' => $backfill['kept']['profiles'] + $backfill['kept']['reservations']]) }}
+                                @elseif ($backfill['status'] === 'done')
+                                    {{ __('pms.migration.missing.backfill.done', ['at' => $dt($backfill['finished_at']), 'profiles' => $backfill['filled']['profiles'],
+                                        'reservations' => $backfill['filled']['reservations'], 'kept' => $backfill['kept']['profiles'] + $backfill['kept']['reservations']]) }}
+                                @else
+                                    <span class="text-muted">{{ $m['missing']['backfill']['idle'] }}</span>
+                                @endif
+                                @if ($backfill['last_error'])<span class="text-danger"> — {{ $backfill['last_error'] }}</span>@endif
+                            </span>
+                            <form method="POST" action="{{ route('setup.migration.missing.backfill') }}" class="ml-auto shrink-0">@csrf
+                                <button class="btn !h-6 !px-2" data-missing-backfill-run @disabled($backfill['status'] === 'running')>{{ $m['missing']['backfill']['rescan'] }}</button></form>
+                        </div>
+                    @endif
                     @if ($missingCodes->isEmpty())
                         <p class="text-[12px] text-ok" data-missing-none>{{ $m['missing']['none'] }}</p>
                     @else
