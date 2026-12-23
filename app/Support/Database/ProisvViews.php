@@ -515,7 +515,8 @@ class ProisvViews
             np.amount AS LOCAL_AMOUNT, np.foreign_amount AS FOREIGN_AMOUNT
         FROM pms_reservation_night_promotions np
         JOIN pms_reservation_nights n ON n.id = np.reservation_night_id
-        JOIN pms_promotions pm ON pm.id = np.promotion_id";
+        JOIN pms_promotions pm ON pm.id = np.promotion_id".
+            (Schema::hasColumn('pms_reservation_night_promotions', 'removed_at') ? ' WHERE np.removed_at IS NULL' : '');   // Fidelio'da artık yok: toplama girmez
     }
 
     private function guestRegistration(): string

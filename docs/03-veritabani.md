@@ -573,6 +573,8 @@ pms_promotions:                   id, property_id, code VARCHAR(20), name,
 pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
                                   amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null,
                                   rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
+                                  legacy_system VARCHAR(20) null — 'fidelio': tamamlama imleci yazdı (elle girilen satırda null)
+                                  removed_at TIMESTAMP null — Fidelio'da artık yok (silinmez, toplama ve PROISV view'ına girmez; geri gelirse null)
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›
