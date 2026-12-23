@@ -169,7 +169,7 @@ class SetupCatalogTest extends DomainTestCase
         $this->assertSame(5, substr_count($html, 'menu-group-title'));
         $this->assertStringContainsString('data-menu-search', $html);
         $this->assertStringContainsString(__('pms.exchange.title', [], 'tr'), SetupMenu::searchText('pms.setup.cashiering', 'pms.exchange.title'));
-        $this->assertStringContainsString('aria-current="page">'.__('pms.menu.taxes'), $html);
+        $this->assertMatchesRegularExpression('#aria-current="page"\s*>'.preg_quote(__('pms.menu.taxes'), '#').'<#', $html);
 
         $role = DB::table('pms_roles')->insertGetId(['code' => 'TXO', 'name' => 'Vergi']);
         DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'setup.transaction_codes')->value('id')]);

@@ -649,14 +649,14 @@ class FidelioSyncTest extends DomainTestCase
     {
         $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
-        $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee(__('pms.menu.fidelio_import'))->assertSee(route('setup.fidelio-sync'), false);
+        $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee(__('pms.fidelio_sync.title'))->assertSee(route('setup.fidelio-sync'), false);
         $this->get(route('setup.fidelio-sync'))->assertOk();
 
         $acc = User::create(['username' => 'ACC1', 'name' => 'Muhasebe', 'email' => 'acc1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $acc->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'ACC')->value('id')]);
         $this->actingAs($acc)->get(route('setup.fidelio-sync'))->assertForbidden();
         $this->post(route('setup.fidelio-sync.master', 'auto_on'))->assertForbidden();
-        $this->get(route('home'))->assertDontSee(__('pms.menu.fidelio_import'));
+        $this->get(route('home'))->assertDontSee(route('setup.fidelio-sync'), false);
     }
 
     public function test_every_oracle_query_is_windowed_and_capped_and_never_sorts_the_whole_view(): void
