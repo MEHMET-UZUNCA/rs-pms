@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: yavaş konaklama özeti view'ında rezervasyon partisi süre bütçesinde bölünür:** `PRO_ISV_RESERVATIONREVENUE` otelde
+  sorgu başına ~53 sn. Rezervasyon partisi geç konaklamaların özetini 100'er kimlikle, imleç sırasıyla partinin başında okur; 450 sn'lik
+  bütçe (kesin sınırın yarısı) sıradaki sorguya yetmeyecekse durur, parti okunan yerde bölünür (kalan rezervasyonlar sonraki partide,
+  imleç yalnız yazılanların ardına ilerler). Kesin sınırda öldürme / yeniden deneme döngüsü yok, konaklama atlanmaz ya da iki kez okunmaz,
+  kayıtlı parti değişmez; bir partide en çok 8 özet sorgusu (~7 dk). Test (sahte saatle, beklemeden): `FidelioSlowViewTest`. docs/06. (M.U)
 - **Fidelio aktarımı: uyarlama kapalıyken parti süre yüzünden küçülmez:** yavaş parti sınırı yalnız uyarlama açıkken partiyi yarıya
   indiriyordu sanılıyordu, kapalıyken de indiriyordu (canlıda yavaş view yüzünden 500 → 62). Artık uyarlama kapalıyken başarılı parti
   sabit kalır; tekrarlayan hatada (ikinci hata) yarıya inme korunur. Ekran notu (EN + TR) ve docs/06 buna göre. Test: `FidelioSyncTest`. (M.U)

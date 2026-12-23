@@ -437,6 +437,14 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller. Konaklama
     sonradan RS PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan
     rezervasyonun geç satırı sayılmaz (RS PMS'te bir kez sayılır).
+  - **Yavaş özet view'ı (okuma bütçesi):** `PRO_ISV_RESERVATIONREVENUE` otelde sorgu başına ~53 sn sürer (100 kimlik de 62 kimlik de
+    aynı). Rezervasyon partisi geç konaklamaları 100'er kimlikle, imleç sırasıyla (kimlik aşamasında büyükten küçüğe, tarih aşamasında
+    geliş + kimlik yeniden eskiye) partinin başında okur: bir partide en çok ⌈geç konaklama / 100⌉ sorgu. Partinin başından 450 sn
+    (kesin sınırın yarısı) dolmuşsa ya da sıradaki sorgu (en yavaş sorgu kadar sürerse) bunu aşacaksa yeni sorgu başlatılmaz; parti okunan
+    yerde bölünür: özeti okunmamış ilk konaklamanın rezervasyonu ve imleçte ondan sonrakiler bu partide yazılmaz, imleç yalnız yazılanların
+    ardına ilerler (parti dolu sayılır), kalanlar sonraki partide okunur. İlk sorgu her zaman gider (parti hep ilerler). Böylece parti 900
+    sn'de öldürülüp aynı büyüklükle yeniden denenmez, hiçbir konaklama atlanmaz ya da iki kez okunmaz, kayıtlı parti büyüklüğü değişmez.
+    53 sn'lik sorguda bir parti en çok 8 özet sorgusu (~7 dk) gönderir. İçerideki misafir partisinde geç konaklama olmaz (durum 2, 3, 4, 8).
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
