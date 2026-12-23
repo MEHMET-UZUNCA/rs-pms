@@ -54,6 +54,8 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FO6 | No Show Report | Gelişi seçili günde olup no-show olanlar: rez. no, ad, geliş-çıkış, gece, oda tipi, kişi, fiyat kodu, rezervasyon tipi (garanti), acenta / şirket, gece kapanışının yazdığı no-show cezası (çevrilmemiş), folyo bakiyesi (depozito eksi, ceza artı), oda geliri. Gece kapanışı paketinde saklanır (A1) | Tarih |
 | FO7 | Pending Arrivals / Departures | Kalan geliş / çıkış: o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ içeride olan rezervasyonlar; tür, oda, ad, tarihler, oda tipi, kişi, fiyat kodu, acenta / şirket, durum, bakiye. Gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete girer, sonra değişmez (A2). İş gününden sonraki tarih (HATA-157): yalnız o günün beklenen gelişleri ve o gün çıkması beklenenler (içeride ya da henüz gelmemiş); bugünün geciken çıkışları oraya yazılmaz; başlıkta "Beklenen" | Tarih |
 | FO8 | Room & Rate Check | O gece konaklayan (içeride / çıkmış) rezervasyonların gece satırlarından dikkat isteyenler: fiyat 0 (ücretsiz / HU değilken), fiyat kodu yok, elle fiyat, ücretsiz (comp), otel kullanımı (HU). Ücretsiz / HU SORU-5 bayraklarıyla (gece işareti ya da fiyat kodunun Complimentary tipi). Sorunsuz geceler listelenmez. Gece kapanışı paketinde (A3) | Tarih, oda tipi |
+| FO9 | Oluşturma tarihine göre rezervasyonlar (numarasız; kaynak yok) | Günün aldığı rezervasyonlar (`reservations_created`): kaydın oluşturulma zamanı aralıkta (takvim günü; sonradan iptal edilen de durumuyla) — oluşturma saati, onay no, misafir, geliş, çıkış, gece, oda tipi, fiyat kodu, durum, acenta / şirket, kaydeden, oda tutarı (otel para birimi). Toplam: rezervasyon, gece, tutar. Varsayılan tek gün (iş günü) | Tarih aralığı |
+| FO10 | Bekleme listesi (numarasız) | Reservation → Waitlist ekranının raporu (`waitlist`): aynı sıra (geliş, öncelik 1–9, öncelik boş en sonda, kayıt sırası) ve aynı boş oda (kalıştaki en az boş oda, müsaitlik tablosundan) — geliş, çıkış, gece, misafir, onay no, acenta / şirket, oda tipi, kişi, fiyat kodu, öncelik, neden (bekleme listesi neden kodu), boş | Geliş tarihi aralığı, oda tipi |
 | FO5 | Guest list by nationality | Uyruğa göre içerideki misafir ve kişi sayısı | Tarih |
 
 ### Odalar ve Kat Hizmetleri (Rooms / Housekeeping)
@@ -78,6 +80,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 |---|---|---|---|
 | FI1 | Department Code Totals (C4700) | Departman kodu bazında adet, net, vergi, brüt, grup ara toplamları | Tarih aralığı, kod grubu |
 | FI15 | P4556 Department code totals by not yet printed invoices (daily) with tax group | `department_totals_tax`: günün gelir kayıtları departman koduna göre, kodun **vergi grubunda** (Ayarlar → Departman kodlarındaki vergiler; birden çok vergili kod "KDV 10 + Konaklama vergisi" grubunda, vergisiz kod "Vergi grubu yok" en sonda) gruplu: kod, açıklama, adet, miktar, net, vergi, brüt; grup başına ara toplam, genel toplam gelir toplamı. Seçim "Faturası basılmamış" (varsayılan): henüz faturaya girmemiş kayıtlar (`invoice_id` boş; iptal edilen faturanın kayıtları yeniden açıktır); "Tüm kayıtlar": bütün gelir kayıtları | Tarih, seçim |
+| FI16 | Vadesi gelen depozitolar (numarasız) | `deposits_due`: vadesi seçilen günde ya da önce olan, tam ödenmemiş bekleyen depozito istekleri (açık rezervasyonlar: kesin, opsiyon, bekleme, içeride) — para birimi, vade, gecikme günü, onay no, misafir, acenta / şirket, geliş, durum, istenen, ödenen, kalan. Para birimine göre gruplu, ara toplam; genel toplam tek para biriminde, karışıkta para birimi başına not. Navigator "Depozito" hızlı süzgecinin tutarlı, basılabilir hali | Tarih |
 | FI2 | Daily Revenue | Gün gün gelir (oda, yiyecek, içecek, diğer), toplam | Tarih aralığı |
 | FI3 | Revenue by Room | Oda bazında: her oda için gün gün oda geliri ve ekstra harcamalar | Tarih aralığı, oda tipi, kat |
 | FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kaynak (dil dosyasından: Gece kapanışı, İptal cezası, Ön fatura, Giriş … — `pms.reports.posting_sources`; tanımsız kaynak ham yazılır), kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
@@ -161,10 +164,12 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Cari yaşlandırma 30, hesap türüne göre | ar_aging_by_type | 4609 | Suite8 Cashier Manual s.289 (`FCR_PMS_4609_AR_AGING_REPORT_30_BY_TYPE`): aynı dönemler, türe göre gruplu, tür başına toplam |
 | Basit komisyon (FI14) | commission | 4589 | Suite8 Miscellaneous Manual s.103–105 (`FCR_PMS_4589_SIMPLE_COMMISS`): acenta / kaynak / şirket adı, rezervasyonlar, acenta başına toplam |
 | Kat hizmetleri arama sonucu (HK6) | housekeeping_search | 4415 | Suite8 Rooms Management Manual s.39, Setup Manual s.416 (`FCR_PMS_4415_HSK_ROOMS_PER_SEARCH`): Housekeeping ekranındaki aramanın yazdırılması |
-
 | P4556 faturası basılmamış departman toplamları, vergi grubuyla (FI15) | department_totals_tax | P4556 | Otel, docs/fidelio/eslesme.md (25.11.2026) |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil).
+
+Kaynağı olmayan raporlar numarasızdır (numara uydurulmaz): oluşturma tarihine göre rezervasyonlar (FO9), bekleme listesi (FO10), vadesi
+gelen depozitolar (FI16).
 
 **Seçim kipi:** bazı raporlarda süzgeç satırında "Seçim" listesi vardır (RT3 P4333, RT4 P4324, RT5 P4329, FI15 P4556). İlk kip
 varsayılandır; gece kapanışı paketi ve zamanlanmış görevler varsayılan kiple çalışır, eski çıktı değişmez. Seçilen kip basılı raporun

@@ -12,10 +12,12 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\QueueService;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ShareRoom;
+use App\Http\Controllers\Reservations\WaitlistController;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -1106,6 +1108,77 @@ class ReportBuilder
 
         return $this->result([['time', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['field', 'text'], ['old', 'text'], ['new', 'text'], ['user', 'text']],
             $rows, ['time' => __('pms.reports.total'), 'guest' => count($rows)]);
+    }
+
+    // ------------------------------------------------------------ Rezervasyon listeleri (kaynaksız; numarasız)
+
+    /**
+     * Oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar): kaydın oluşturulma zamanı (takvim günü) aralıkta; durumu ne olursa
+     * olsun (sonradan iptal edilen de durumuyla). Tutar konaklamanın oda toplamı, otel para biriminde (geliş günü kuru).
+     */
+    private function reservationsCreated(): array
+    {
+        $rows = fn () => $this->reservations()->whereBetween('r.created_at', [$this->f['from']->startOfDay()->toDateTimeString(), $this->f['to']->endOfDay()->toDateTimeString()]);
+        $this->noteMissingRates($rows(), true);
+        $data = $rows()->leftJoin('pms_users as u', 'u.id', '=', 'r.created_by')->orderBy('r.created_at')->orderBy('r.id')
+            ->selectRaw('r.created_at, r.confirmation_number, p.display_name AS guest, r.arrival_date, r.departure_date, r.nights, rt.code AS room_type, rc.code AS rate_code,
+                r.status, COALESCE(ag.display_name, co.display_name) AS firm, u.username, '.$this->stayRevenue().' AS revenue')->get();
+
+        return $this->result([['created', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'],
+            ['room_type', 'text'], ['rate_code', 'text'], ['status', 'text'], ['agent_company', 'text'], ['user', 'text'], ['revenue', 'money']],
+            $data->map(fn ($r) => ['created' => CarbonImmutable::parse($r->created_at)->format('d.m.Y H:i'), 'confirmation' => $r->confirmation_number, 'guest' => $r->guest,
+                'arrival' => $r->arrival_date, 'departure' => $r->departure_date, 'nights' => (int) $r->nights, 'room_type' => $r->room_type, 'rate_code' => $r->rate_code,
+                'status' => __('pms.res.statuses.'.$r->status), 'agent_company' => $r->firm, 'user' => $r->username, 'revenue' => round((float) $r->revenue, 2)]),
+            ['created' => __('pms.reports.total'), 'confirmation' => $data->count(), 'nights' => (int) $data->sum('nights'), 'revenue' => round((float) $data->sum('revenue'), 2)]);
+    }
+
+    /**
+     * Bekleme listesi: Reservation → Waitlist ekranıyla aynı liste ve sıra (geliş, öncelik — boş en sonda —, kayıt sırası) ve aynı boş oda
+     * hesabı (WaitlistController::available: kalıştaki en az boş oda, müsaitlik tablosundan). Gelişi aralıkta olanlar.
+     */
+    private function waitlist(): array
+    {
+        $rows = Reservation::query()->where('property_id', $this->property->id)->where('status', 'waitlist')
+            ->with(['profile:id,display_name', 'roomType:id,code', 'rateCode:id,code'])
+            ->whereBetween('arrival_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
+            ->when($this->f['room_type'], fn ($q, $t) => $q->where('room_type_id', $t))
+            ->orderBy('arrival_date')->orderByRaw('CASE WHEN waitlist_priority IS NULL THEN 1 ELSE 0 END')->orderBy('waitlist_priority')->orderBy('id')->get();
+        WaitlistController::available($rows, $this->property->id, $this->property->current_business_date->toDateString());
+        $reasons = DB::table('pms_reason_codes')->whereIn('id', $rows->pluck('waitlist_reason_code_id')->filter()->unique())->get(['id', 'code', 'name'])->keyBy('id');
+        $firms = DB::table('pms_profiles')->whereIn('id', $rows->pluck('agent_profile_id')->merge($rows->pluck('company_profile_id'))->filter()->unique())->pluck('display_name', 'id');
+
+        return $this->result([['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['guest', 'text'], ['confirmation', 'text'], ['agent_company', 'text'],
+            ['room_type', 'text'], ['persons', 'text'], ['rate_code', 'text'], ['priority', 'int'], ['reason', 'text'], ['free', 'int']],
+            $rows->map(fn ($r) => ['arrival' => $r->arrival_date->toDateString(), 'departure' => $r->departure_date->toDateString(), 'nights' => (int) $r->nights,
+                'guest' => $r->profile?->display_name, 'confirmation' => $r->confirmation_number, 'agent_company' => $firms[$r->agent_profile_id] ?? $firms[$r->company_profile_id] ?? '',
+                'room_type' => $r->roomType?->code, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rateCode?->code,
+                'priority' => $r->waitlist_priority === null ? null : (int) $r->waitlist_priority,
+                'reason' => ($x = $reasons[$r->waitlist_reason_code_id] ?? null) ? $x->code.' '.$x->name : '', 'free' => $r->free]),
+            ['arrival' => __('pms.reports.total'), 'nights' => (int) $rows->sum('nights'), 'guest' => $rows->count(), 'persons' => $rows->sum('adults').'+'.$rows->sum('children')]);
+    }
+
+    /**
+     * Vadesi gelen depozitolar: vadesi tarihte ya da önce olan, tam ödenmemiş (bekleyen) depozito istekleri — açık rezervasyonlarınki. İstenen,
+     * ödenen ve kalan tutar isteğin para biriminde; ara toplam para birimine göre, genel toplam tek para biriminde (karışıkta para birimi başına not).
+     */
+    private function depositsDue(): array
+    {
+        $day = $this->f['from']->toDateString();
+        $rows = DB::table('pms_deposit_requests as d')->join('pms_reservations as r', 'r.id', '=', 'd.reservation_id')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->leftJoin('pms_profiles as ag', 'ag.id', '=', 'r.agent_profile_id')->leftJoin('pms_profiles as co', 'co.id', '=', 'r.company_profile_id')
+            ->where('r.property_id', $this->property->id)->whereIn('r.status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
+            ->where('d.status', 'pending')->where('d.due_date', '<=', $day)->whereColumn('d.paid_amount', '<', 'd.amount')
+            ->orderBy('d.currency_code')->orderBy('d.due_date')->orderBy('r.arrival_date')
+            ->get(['d.due_date', 'd.amount', 'd.paid_amount', 'd.currency_code', 'r.confirmation_number', 'p.display_name AS guest', 'r.arrival_date', 'r.status',
+                DB::raw('COALESCE(ag.display_name, co.display_name) AS firm')]);
+        $data = $rows->map(fn ($r) => ['currency' => $r->currency_code, 'due_date' => substr((string) $r->due_date, 0, 10), 'overdue' => (int) CarbonImmutable::parse($r->due_date)->diffInDays($this->f['from']),
+            'confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'agent_company' => $r->firm, 'arrival' => $r->arrival_date, 'status' => __('pms.res.statuses.'.$r->status),
+            'requested' => round((float) $r->amount, 2), 'paid' => round((float) $r->paid_amount, 2), 'open' => round((float) $r->amount - (float) $r->paid_amount, 2)]);
+
+        return $this->result([['currency', 'text'], ['due_date', 'date'], ['overdue', 'int'], ['confirmation', 'text'], ['guest', 'text'], ['agent_company', 'text'], ['arrival', 'date'],
+            ['status', 'text'], ['requested', 'money'], ['paid', 'money'], ['open', 'money']],
+            $data, ['currency' => __('pms.reports.total'), 'confirmation' => $data->count()] + $this->currencyTotals($data, ['requested', 'paid', 'open']),
+            ['by' => 'currency', 'sum' => ['requested', 'paid', 'open']]);
     }
 
     /**

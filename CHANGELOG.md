@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Yeni numarasız raporlar: oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar), bekleme listesi (Waitlist ekranıyla aynı sıra, öncelik, neden, boş oda) ve vadesi gelen depozitolar (istenen / ödenen / kalan, para birimine göre ara toplam) (M.U)
 - P4556 Faturası basılmamış departman kodu toplamları (günlük), vergi grubuyla: günün gelir kayıtları kodun vergi grubuna göre gruplu, ara toplamlı; seçim "faturası basılmamış" (varsayılan) / "tüm kayıtlar" (M.U)
 - Raporlarda seçim kipi: P4333 geliş / çıkış tarihi, P4324 konaklama aralığı / içeridekiler (bugün) / oluşturma tarihi, P4329 konaklama aralığı / içeridekiler / geliş / çıkış; P4039 tarih aralığı (geçmiş geceler konaklayanlar, iş günü içeridekiler, sonraki geceler beklenen); P4375'e cut-off tarihi. Varsayılan kip ve gece kapanışı paketi eskisi gibi; kip basılı raporda ve favoride (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)

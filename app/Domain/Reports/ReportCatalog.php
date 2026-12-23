@@ -24,6 +24,8 @@ class ReportCatalog
         'in_house' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'inHouse', 'landscape' => true],
         'cancellations' => ['group' => 'front_office', 'filters' => ['range'], 'method' => 'cancellations'],
         'room_rate_check' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'roomRateCheck', 'landscape' => true],   // A3
+        'reservations_created' => ['group' => 'front_office', 'filters' => ['range'], 'default_days' => 0, 'method' => 'reservationsCreated', 'landscape' => true],   // günün aldığı rezervasyonlar
+        'waitlist' => ['group' => 'front_office', 'filters' => ['range', 'room_type'], 'method' => 'waitlist', 'landscape' => true],   // Reservation → Waitlist ekranının raporu
         'pending_movements' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'pendingMovements', 'landscape' => true],   // A2
         'no_shows' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'noShows', 'landscape' => true],   // A1: Suite8 No Show Report
         'nationality' => ['group' => 'front_office', 'filters' => [], 'method' => 'nationality'],
@@ -49,6 +51,7 @@ class ReportCatalog
         'invoice_journal' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'invoiceJournal', 'landscape' => true],   // Suite8 Invoice Journal
         'tax' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'tax'],
         'department_totals_tax' => ['group' => 'finance', 'filters' => ['date'], 'modes' => ['unbilled', 'all'], 'method' => 'departmentTotalsByTax'],   // P4556
+        'deposits_due' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'depositsDue', 'landscape' => true],   // vadesi gelen depozito istekleri
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
         'revenue_by_room' => ['group' => 'finance', 'filters' => ['range', 'room_type'], 'method' => 'revenueByRoom'],
         'forecast_segment' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'forecastSegment', 'landscape' => true],

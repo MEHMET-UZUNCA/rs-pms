@@ -36,7 +36,7 @@ class WaitlistController extends Controller
             ->when($request->query('reason'), fn ($q, $reason) => $q->where('waitlist_reason_code_id', (int) $reason))
             ->orderBy('arrival_date')->orderByRaw('CASE WHEN waitlist_priority IS NULL THEN 1 ELSE 0 END')->orderBy('waitlist_priority')->orderBy('id')
             ->limit(500)->get();
-        $this->available($rows, $p->id, $bd->toDateString());
+        self::available($rows, $p->id, $bd->toDateString());
 
         return view('reservations.waitlist', [
             'rows' => $rows, 'businessDate' => $bd, 'from' => $from, 'to' => $to, 'filters' => $request->query(),
@@ -87,8 +87,8 @@ class WaitlistController extends Controller
             ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $keep))->orderBy('code')->get(['id', 'code', 'name', 'is_active']);
     }
 
-    /** Her satıra kalıştaki en az boş oda (free); günlerden biri müsaitlik tablosunda yoksa ya da geliş geçmişse null. */
-    private function available(Collection $rows, int $propertyId, string $bd): void
+    /** Her satıra kalıştaki en az boş oda (free); günlerden biri müsaitlik tablosunda yoksa ya da geliş geçmişse null. Bekleme listesi raporu da kullanır. */
+    public static function available(Collection $rows, int $propertyId, string $bd): void
     {
         $open = $rows->filter(fn ($r) => $r->arrival_date->toDateString() >= $bd);
         $days = $open->isEmpty() ? collect() : DB::table('pms_inventory_daily')->where('property_id', $propertyId)->whereIn('room_type_id', $open->pluck('room_type_id')->unique())

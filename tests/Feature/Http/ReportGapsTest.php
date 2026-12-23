@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reservations\Models\Reservation;
@@ -15,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
- * Rapor eksikleri: P4556 (faturası basılmamış, vergi grubuyla) ve süzgeç kipleri (P4039 tarih aralığı, P4333 geliş / çıkış, P4324 / P4329 kipleri). Toplamlar bağımsız SQL ile karşılaştırılır;
+ * Rapor eksikleri: oluşturma tarihine göre rezervasyonlar, bekleme listesi, vadesi gelen depozitolar, P4556 (faturası basılmamış, vergi
+ * grubuyla) ve süzgeç kipleri (P4039 tarih aralığı, P4333 geliş / çıkış, P4324 / P4329 kipleri). Toplamlar bağımsız SQL ile karşılaştırılır;
  * varsayılan kip eski davranışla aynı.
  */
 class ReportGapsTest extends DomainTestCase
@@ -37,6 +39,82 @@ class ReportGapsTest extends DomainTestCase
     private function report(string $key, string $from, ?string $to = null, ?string $mode = null, array $more = []): array
     {
         return app(ReportBuilder::class)->run($key, $this->p, ['from' => CarbonImmutable::parse($from), 'to' => CarbonImmutable::parse($to ?? $from), 'mode' => $mode] + $more);
+    }
+
+    public function test_reservations_by_creation_date(): void
+    {
+        $res = Reservation::query()->where('property_id', $this->property)->orderBy('id')->limit(5)->get();
+        $stamps = ['2026-11-20 00:00:00', '2026-11-20 10:00:00', '2026-11-21 23:59:59', '2026-11-22 00:00:00', '2026-11-19 23:59:59'];
+        foreach ($res as $i => $r) {
+            DB::table('pms_reservations')->where('id', $r->id)->update(['created_at' => $stamps[$i]]);
+        }
+        $result = $this->report('reservations_created', '2026-11-20', '2026-11-21');
+        $sql = DB::table('pms_reservations')->where('property_id', $this->property)->whereBetween('created_at', ['2026-11-20 00:00:00', '2026-11-21 23:59:59']);
+        $this->assertSame(3, (clone $sql)->count());
+        $this->assertCount(3, $result['rows']);
+        $this->assertSame((clone $sql)->count(), $result['totals']['confirmation']);
+        $this->assertSame((int) (clone $sql)->sum('nights'), $result['totals']['nights']);
+        $this->assertSame(['20.11.2026 00:00', '20.11.2026 10:00', '21.11.2026 23:59'], array_column($result['rows'], 'created'), 'oluşturma sırası');
+        $base = (clone $sql)->where(fn ($q) => $q->whereNull('currency_code')->orWhere('currency_code', $this->p->base_currency))->sum('total_room_amount');
+        if ((clone $sql)->whereNotNull('currency_code')->where('currency_code', '<>', $this->p->base_currency)->doesntExist()) {
+            $this->assertSame(round((float) $base, 2), $result['totals']['revenue']);
+        }
+        // Varsayılan: tek gün (iş günü)
+        $this->actingAs($this->user)->get('/reports?r=reservations_created')->assertOk()->assertSee('name="to" value="01.12.2026"', false);
+    }
+
+    public function test_waitlist_report_matches_the_waitlist_screen_order_and_free_rooms(): void
+    {
+        $future = Reservation::query()->where('property_id', $this->property)->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->orderBy('id')->limit(3)->get();
+        $this->assertCount(3, $future);
+        $reason = DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'waitlist', 'code' => 'WLF', 'name' => 'Dolu', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now()]);
+        foreach ($future as $i => $r) {
+            DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'waitlist', 'room_id' => null, 'arrival_date' => '2026-12-05', 'departure_date' => '2026-12-07', 'nights' => 2,
+                'waitlist_priority' => [null, 2, 1][$i] ?? null, 'waitlist_reason_code_id' => $i === 1 ? $reason : null]);
+        }
+        app(AvailabilityService::class)->rebuild($this->property, CarbonImmutable::parse('2026-12-01'), CarbonImmutable::parse('2026-12-10'));
+        $result = $this->report('waitlist', '2026-12-01', '2026-12-14');
+        $sql = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'waitlist')->whereBetween('arrival_date', ['2026-12-01', '2026-12-14']);
+        $this->assertCount((clone $sql)->count(), $result['rows']);
+        $this->assertSame((int) (clone $sql)->sum('nights'), $result['totals']['nights']);
+        $this->assertSame([1, 2, null], array_slice(array_column($result['rows'], 'priority'), 0, 3), 'öncelik 1 önce, boş en sonda');
+        $this->assertSame('WLF Dolu', $result['rows'][1]['reason']);
+        $free = DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $future[1]->room_type_id)->whereBetween('date', ['2026-12-05', '2026-12-06'])->min('available');
+        $row = collect($result['rows'])->firstWhere('confirmation', $future[1]->confirmation_number);
+        $this->assertSame((int) $free, $row['free'], 'kalıştaki en az boş oda (müsaitlik tablosu)');
+        // Ekranla aynı sıra
+        $this->actingAs($this->user)->get('/waitlist?from=01.12.2026&to=14.12.2026')->assertOk()
+            ->assertSeeInOrder(array_slice(array_column($result['rows'], 'confirmation'), 0, 3));
+    }
+
+    public function test_deposits_due_with_currency_totals(): void
+    {
+        $open = Reservation::query()->where('property_id', $this->property)->whereIn('status', ['confirmed', 'in_house'])->orderBy('id')->limit(3)->get();
+        $closed = Reservation::query()->where('property_id', $this->property)->where('status', 'checked_out')->first()
+            ?? tap($open[2])->update(['status' => 'cancelled']);
+        $add = fn ($res, $due, $amount, $paid, $cur = 'TRY', $status = 'pending') => DB::table('pms_deposit_requests')->insert(['reservation_id' => $res->id, 'due_date' => $due,
+            'amount' => $amount, 'paid_amount' => $paid, 'currency_code' => $cur, 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
+        $add($open[0], '2026-11-28', 1000, 200);
+        $add($open[1], '2026-12-01', 500, 0);
+        $add($open[1], '2026-12-05', 700, 0);           // vadesi gelmedi
+        $add($open[0], '2026-11-25', 300, 300, 'TRY', 'paid');
+        $add($closed, '2026-11-25', 900, 0);            // kapanmış rezervasyon
+        $result = $this->report('deposits_due', '2026-12-01');
+        $sql = DB::table('pms_deposit_requests as d')->join('pms_reservations as r', 'r.id', '=', 'd.reservation_id')->where('r.property_id', $this->property)
+            ->whereIn('r.status', ['confirmed', 'tentative', 'waitlist', 'in_house'])->where('d.status', 'pending')->where('d.due_date', '<=', '2026-12-01')->whereColumn('d.paid_amount', '<', 'd.amount');
+        $this->assertSame((clone $sql)->count(), $result['totals']['confirmation']);
+        $this->assertSame(round((float) (clone $sql)->sum('d.amount'), 2), $result['totals']['requested']);
+        $this->assertSame(round((float) (clone $sql)->sum(DB::raw('d.amount - d.paid_amount')), 2), $result['totals']['open']);
+        $this->assertSame(1300.0, $result['totals']['open']);
+        $this->assertSame(3, collect($result['rows'])->firstWhere('due_date', '2026-11-28')['overdue']);
+        // İki para birimi: genel toplam boş, para birimi başına not; ara toplam para birimi içinde
+        $add($open[1], '2026-11-30', 100, 0, 'EUR');
+        $mixed = $this->report('deposits_due', '2026-12-01');
+        $this->assertArrayNotHasKey('requested', $mixed['totals']);
+        $this->assertStringContainsString('EUR: ', $mixed['note']);
+        $html = view('reports._table', ['result' => $mixed])->render();
+        $this->assertMatchesRegularExpression('/data-report-subtotal="TRY">.*1\.300,00/s', $html);
     }
 
     public function test_p4556_unbilled_department_totals_by_tax_group(): void
@@ -143,12 +221,14 @@ class ReportGapsTest extends DomainTestCase
         $this->actingAs($this->user)->get('/reports?r=blocks_by_type&format=print&from=01.12.2026&to=14.12.2026')->assertOk()->assertSee('02.12.2026');
     }
 
-    /** Yetki: finans raporu (P4556) ön büro rolüne kapalı; fiyat raporları açık. */
+    /** Yetki: finans raporları (P4556, vadesi gelen depozitolar) ön büro rolüne kapalı; ön büro raporları açık. */
     public function test_permissions_follow_the_report_group(): void
     {
         $u = User::create(['username' => 'FOA1', 'name' => 'Ön', 'email' => 'foa1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($u)->get('/reports?r=department_totals_tax')->assertForbidden();
-        $this->actingAs($u)->get('/reports?r=rate_discrepancy_detailed&show=1&mode=in_house')->assertOk();
+        $this->actingAs($u)->get('/reports?r=deposits_due')->assertForbidden();
+        $this->actingAs($u)->get('/reports?r=reservations_created&show=1')->assertOk();
+        $this->actingAs($u)->get('/reports?r=waitlist&show=1')->assertOk();
     }
 }
