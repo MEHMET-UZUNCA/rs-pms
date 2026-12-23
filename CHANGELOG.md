@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **2.1 — blok kotasını aşan üyenin geri alınması reddedilmez, uyarır:** kota doluyken iptal / no-show üyeyi geri almak ya da erken çıkışı
+  aynı gün geri almak artık "kota aşılıyor" diye reddedilmiyor; SORU-42 gibi sarı uyarıyla (kota yetmeyen / blok dışı geceler) kaydediliyor.
+  Kural tek yerde (`recountStay`); uyarı Navigatör'de görünür. Kotayı elle düşürme, kotadan yeni alım ve oda tipi değişikliği reddedilmeye
+  devam eder; otelin overbooking kuralı değişmedi. Belge: docs/03. Test: `BlockScenarioTest`. (M.U)
 - Test: 1. yayından (bdf18bdb) kalan kullanıcısız `manual` değişiklik izi profili "RS PMS'te elle değişmiş" yapmıyor; yükseltmeden sonra Fidelio güncellemesi sürüyor. Profil koruması yalnız kullanıcılı izle (personel) çalışıyor (docs/06).
 - Fidelio aktarımının (dilim ve CSV) yazdığı değişiklik kaydı artık *elle* (`manual`) değil, `fidelio_import` kaynaklı (QA ay). Örnek: Fidelio'da kalkan gecenin silinme izi. Değişiklik kaydı ekranı ve rezervasyon kartının *Değişiklikler* listesi kullanıcısız kayıtta "sistem" yerine *Fidelio aktarımı* ya da *Fidelio eşitlemesi* yazıyor. Aktarımın izi elle değişiklik sayılmıyor; eşitleme kuralları değişmedi (docs/03).
 - Rezervasyon Navigatörü'nün alt özetinde (*Folyolar* satırı) Fidelio rezervasyonunun *Folyo hareketleri* bağlantısı var (QA aw). Görme + folyo yetkisi olan (ör. muhasebe) rezervasyonun folyo arşivi sayfasını artık açabildiği bir ekrandan buluyor; *Fidelio kaydı* ekranı düzenleme yetkisi istiyor. Folyo yetkisi yoksa, arşivde satır yoksa ya da misafir anonimse bağlantı görünmüyor.

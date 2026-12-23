@@ -838,8 +838,13 @@ Kurallar (Suite8 davranışı):
   kapasite yeniden denetlenmez, kalan kota denetlenir.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
-  kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini dolu kotaya taşımak iletiyle reddedilir; işlem geri
+  kotadan yeni alım, üyenin oda tipini dolu kotaya taşımak ve paylaşımdan ayrılan üyenin ikinci odası iletiyle reddedilir; işlem geri
   alınır. Aşılmış kota artırılabilir. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
+- **Üyenin geri alınması kotayı aşarsa uyarır, kaydeder (2.1, SORU-42 kuralı, tek yer `ReservationService::recountStay` →
+  `BlockService::recountStay`):** iptal ya da no-show üyeyi geri almak (reinstate: dönen bütün geceler "eklenen" sayılır) ve erken çıkışı
+  aynı gün geri almak (geri gelen geceler) reddedilmez. Eklenen gecede kota yetmezse alınan kotayı aşar, gece blok tarihinin dışındaysa
+  kotaya yazılmaz; ikisinde de sarı uyarı çıkar. Kota sayısı kendiliğinden artmaz, sonraki ilgisiz değişiklik yeniden uyarmaz. Otel toplamı
+  overbooking kuralıyla ayrıca denetlenir (değişmedi: otelde yer yoksa reddedilir, yetkili "yine de" ile geçer).
 - **Bloğa bağla / bloktan çıkar (var olan rezervasyon, kartta "Blok" satırı, `BlockService::attach` / `detach`, yetki `reservations.edit`):**
   - Listelenen bloklar: iptal olmayan, durum kodu alıma açık, tarihleri konaklamayı kapsayan ve oda tipinin her gecesinde kota satırı olan.
     Opsiyon, kesin ve içerideki rezervasyon bağlanır; bekleme listesi ve günübirlik bağlanamaz. Başka bloktaki önce oradan çıkarılır.

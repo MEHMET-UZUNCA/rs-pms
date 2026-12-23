@@ -311,8 +311,9 @@ class BlockService
         };
         foreach (DB::table('pms_block_inventory')->where('block_id', $blockId)->get() as $row) {
             $p = (int) ($picked[$row->room_type_id.'|'.substr((string) $row->date, 0, 10)]->c ?? 0);
-            // HATA-107: alınan kota üstüne çıkamaz (Varsayılan (Suite8): reddedilir). Kota düşürme, iptal geri alma, oda tipi değişikliği
-            // hepsi buradan geçer; çağıran işlem (transaction) geri alınır. Zaten fazla olan eski veri azaltılırken engellenmez.
+            // HATA-107: alınan kota üstüne çıkamaz (Varsayılan (Suite8): reddedilir). Kota düşürme, kotadan alım, oda tipi değişikliği
+            // buradan geçer; çağıran işlem (transaction) geri alınır. Üyenin tarih değişikliği ve geri alınması (iptal / no-show / erken çıkış)
+            // eklenen gecelerde recountStay ile uyarıyla geçer (SORU-42, 2.1). Zaten fazla olan eski veri azaltılırken engellenmez.
             if (! $allowOver && ! SyncContext::syncing() && ! in_array(substr((string) $row->date, 0, 10), $overDates, true) && $p > (int) $row->allotted && $p > (int) $row->picked_up) {
                 throw new ReservationException(__('pms.err.block_over_allotment', ['date' => CarbonImmutable::parse($row->date)->format('d.m.Y'),
                     'type' => (string) DB::table('pms_room_types')->where('id', $row->room_type_id)->value('code'), 'allotted' => (int) $row->allotted, 'picked' => $p]));
