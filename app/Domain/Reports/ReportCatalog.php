@@ -36,6 +36,7 @@ class ReportCatalog
         'open_balances' => ['group' => 'finance', 'filters' => [], 'method' => 'openBalances'],
         'credit_limit' => ['group' => 'finance', 'filters' => [], 'method' => 'creditLimit'],   // A4
         'ar_aging' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAging', 'landscape' => true],
+        'commission' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'commission', 'landscape' => true],   // Suite8 4589 Simple Commission
         'ar_aging_by_type' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAgingByType', 'landscape' => true],   // Suite8 4609
         'trial_balance' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'trialBalance'],   // Suite8 Trial Balance
         'adjustments' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'adjustments', 'landscape' => true],   // Suite8 Adjustment Report
@@ -70,7 +71,7 @@ class ReportCatalog
         'manager' => ['C8900', 'P4706'], 'department_totals' => ['C4700'], 'daily_revenue' => ['P4520'], 'cashier' => ['C4504'],
         'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'], 'rate_discrepancy_detailed' => ['P4329'],
         'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
-        'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'],
+        'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'], 'commission' => ['4589'],
     ];
 
     /** Raporun Fidelio numarası ("C8900 / P4706"); yoksa null. */

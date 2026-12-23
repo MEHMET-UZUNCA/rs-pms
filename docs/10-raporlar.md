@@ -88,6 +88,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI12 | Fatura listesi (Invoice Journal) | Suite8 Invoice Journal: aralıkta kesilen faturalar ve iade faturaları (proforma hariç) — tarih, numara (iade faturasında ← asıl fatura no), tür, durum (kesildi / iptal), oda / hesap, folyo, faturalanan, net, vergi, toplam, para birimi, kesen. Gece kapanışı paketinde | Tarih aralığı, kullanıcı |
 | FI8 | Credit Limit Report | Kredi limitini aşan açık hesaplar, en çok aşan önce: oda, ad, rez. no, folyo, limitin kaynağı (folyo / rezervasyon / Genel Ayarlar varsayılanı), limit, bakiye, aşım. Limit ve bakiye kapsamı `CreditLimitService`'ten (kasadaki uyarı ve aşım listesiyle aynı). Gece kapanışı paketinde, oda ücretleri yazıldıktan sonraki haliyle (A4) | — |
 | FI13 | A/R Aging 30 (4610 alfabetik, 4609 hesap türüne göre) | Cari hesap başına açık bakiye: vadesi gelmemiş, 1–30, 31–60, 61–90, 90+, dağıtılmamış tahsilat, toplam, kredi limiti. Geçmiş tarih seçilirse o günkü hal. 4609 hesap türüne göre gruplu (tür başına ara toplam; türsüz hesaplar sonda). 4610 gece kapanışı paketinde | Tarih |
+| FI14 | Basit komisyon (Suite8 4589 Simple Commission) | Acentaya göre gruplu: onay no, misafir, giriş, çıkış, gece, oda, komisyon %, komisyon esası, komisyon, durum; acenta başına esas, komisyon ve oda gecesi ara toplamı, en altta genel toplam. Kaynak acenta komisyonları (Komisyonlar ekranı, çıkışta hesaplanan; elle değiştirilen tutar yazılır), iptal edilen satır hariç. Suite8'de rapor şirket / kaynak için de alınır; bizde komisyon yalnız acentada. Suite8 istatistik dosyasından (SHIS) çalışır, bizde komisyon satırından | Çıkış tarihi aralığı |
 
 ### Fiyat (Rates) — Fidelio'da kullanılan raporlardan (26.11.2026)
 | # | Fidelio raporu | RS PMS karşılığı | Veri |
@@ -149,6 +150,7 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | RT1–RT9 | by_rate_code, forecast_segment, acg_summary, rate_discrepancy, rate_discrepancy_detailed, rate_changes, rate_distribution, discounts, blocks_by_type | C4330, P4473 / C4473, P4333, P4324, P4329, P4341, P4039, P4326, P4375 | Otel, fiyat raporları (26.11.2026) |
 | Cari yaşlandırma 30, alfabetik | ar_aging | 4610 | Suite8 Cashier Manual s.289 (`FCR_PMS_4610_AR_AGING_REPORT_30_ALPHA`): 30 günlük dönemler, hesaplar alfabetik |
 | Cari yaşlandırma 30, hesap türüne göre | ar_aging_by_type | 4609 | Suite8 Cashier Manual s.289 (`FCR_PMS_4609_AR_AGING_REPORT_30_BY_TYPE`): aynı dönemler, türe göre gruplu, tür başına toplam |
+| Basit komisyon (FI14) | commission | 4589 | Suite8 Miscellaneous Manual s.103–105 (`FCR_PMS_4589_SIMPLE_COMMISS`): acenta / kaynak / şirket adı, rezervasyonlar, acenta başına toplam |
 
 Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
 departman toplamları; bizde ayrı rapor değil).

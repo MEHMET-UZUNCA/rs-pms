@@ -1085,7 +1085,7 @@ Müller, Anna
             'nationality' => 'In House by Nationality', 'free_rooms' => 'Free Rooms', 'room_status' => 'Room Status by Floor', 'out_of_order' => 'Out of Order / Out of Service',
             'forecast' => 'Occupancy Forecast', 'manager' => 'Manager Report', 'department_totals' => 'Department Code Totals', 'daily_revenue' => 'Daily Revenue',
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
-            'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
+            'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)', 'rate_discrepancy_detailed' => 'Rate Discrepancy Detailed', 'commission' => 'Simple commission (travel agents)',
             'discrepant_rooms' => 'Discrepant Rooms',   // Parti 7
             'room_rate_check' => 'Room & Rate Check',   // A3
             'pending_movements' => 'Pending Arrivals / Departures',   // A2
@@ -1097,7 +1097,7 @@ Müller, Anna
             'deposit_ledger' => 'Deposit ledger',
             'invoice_journal' => 'Invoice journal',
         ],
-        'col' => ['reservation' => 'Reservation', 'rate_code_amount' => 'Rate code price', 'difference' => 'Difference', 'account_type' => 'Account type', 'day_budget' => 'Day budget', 'mtd_budget' => 'MTD budget', 'ytd_budget' => 'YTD budget', 'actual_value' => 'Actual', 'budget_value' => 'Budget', 'variance' => 'Variance', 'variance_pct' => 'Variance %', 'last_year' => 'Last year', 'ly_variance_pct' => 'vs LY %', 'recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
+        'col' => ['agent' => 'Travel agent', 'commission_pct' => 'Commission %', 'commission_base' => 'Commissionable', 'commission' => 'Commission', 'reservation' => 'Reservation', 'rate_code_amount' => 'Rate code price', 'difference' => 'Difference', 'account_type' => 'Account type', 'day_budget' => 'Day budget', 'mtd_budget' => 'MTD budget', 'ytd_budget' => 'YTD budget', 'actual_value' => 'Actual', 'budget_value' => 'Budget', 'variance' => 'Variance', 'variance_pct' => 'Variance %', 'last_year' => 'Last year', 'ly_variance_pct' => 'vs LY %', 'recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
             'block' => 'Block', 'allotted' => 'Allotted', 'picked_up' => 'Picked up', 'released' => 'Released', 'remaining' => 'Remaining', 'field' => 'Field', 'old' => 'Old', 'new' => 'New', 'room' => 'Room', 'guest' => 'Guest', 'confirmation' => 'Conf. no', 'eta' => 'ETA', 'nights' => 'Nights', 'room_type' => 'Room type', 'persons' => 'Pax',
             'rate_code' => 'Rate code', 'rate' => 'Rate', 'currency' => 'Cur.', 'agent_company' => 'Agent / company', 'status' => 'Status', 'comment' => 'Comment',

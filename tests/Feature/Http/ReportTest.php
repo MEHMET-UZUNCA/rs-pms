@@ -33,6 +33,7 @@ class ReportTest extends DomainTestCase
         $this->actingAs($this->user)->get('/reports')->assertOk()->assertSee('data-report-tree', false)->assertSee('Department Code Totals');
         foreach (array_keys(ReportCatalog::REPORTS) as $key) {
             $filters = ['r' => $key, 'show' => 1, 'from' => '01.11.2026', 'to' => '15.12.2026'];
+            $this->assertTrue(\Illuminate\Support\Facades\Lang::has('pms.reports.r.'.$key, 'tr') && \Illuminate\Support\Facades\Lang::has('pms.reports.r.'.$key, 'en'), $key.': rapor adı iki dilde');
             $this->actingAs($this->user)->get('/reports?'.http_build_query($filters))->assertOk()->assertSee('data-report-table', false);
             $this->actingAs($this->user)->get('/reports?'.http_build_query(['format' => 'print'] + $filters))->assertOk()->assertSee(__('pms.reports.r.'.$key));
             $csv = $this->actingAs($this->user)->get('/reports?'.http_build_query(['format' => 'csv'] + $filters));
@@ -135,6 +136,41 @@ class ReportTest extends DomainTestCase
             ->assertOk()->assertSee('P4329 '.__('pms.reports.r.rate_discrepancy_detailed'))->getContent();
         preg_match('/data-report-subtotal="'.preg_quote(e($mine[0]['reservation']), '/').'">(.*?)<\/tr>/s', $html, $m);
         $this->assertStringContainsString('-30,00', $m[1] ?? '', 'rezervasyon ara toplamı: fark −10 −20');
+    }
+
+    /** Suite8 4589 Simple Commission: acentaya göre gruplu; rezervasyon satırı, acenta başına esas, komisyon ve gece toplamı; iptal edilen satır yok. */
+    public function test_simple_commission_report_groups_by_agent(): void
+    {
+        $code = DB::table('pms_commission_codes')->insertGetId(['property_id' => $this->property, 'code' => 'TA10', 'name' => 'Acenta %10', 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
+        $agent = fn (string $name) => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'company_name' => $name, 'display_name' => $name,
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        [$alfa, $zeta] = [$agent('Alfa Travel'), $agent('Zeta Tours')];
+        $res = Reservation::query()->where('property_id', $this->property)->orderBy('id')->limit(4)->get();
+        $this->assertCount(4, $res);
+        $add = function (Reservation $r, int $agentId, string $departure, float $base, float $amount, string $status = 'calculated') use ($code) {
+            $r->forceFill(['agent_profile_id' => $agentId, 'departure_date' => $departure])->saveQuietly();
+            DB::table('pms_commissions')->insert(['property_id' => $this->property, 'reservation_id' => $r->id, 'agent_profile_id' => $agentId, 'commission_code_id' => $code,
+                'basis' => 'room_net', 'percent' => 10, 'nights' => 2, 'base_amount' => $base, 'commission_amount' => $amount, 'calculated_amount' => $amount,
+                'currency_code' => 'TRY', 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
+        };
+        $add($res[0], $zeta, '2026-12-05', 1000, 100);
+        $add($res[1], $alfa, '2026-12-06', 2000, 200, 'paid');
+        $add($res[2], $alfa, '2026-12-07', 3000, 300);
+        $add($res[3], $alfa, '2026-12-08', 9000, 900, 'cancelled');   // iptal: rapora girmez
+
+        $property = Property::query()->findOrFail($this->property);
+        $result = app(ReportBuilder::class)->run('commission', $property, ['from' => \Carbon\CarbonImmutable::parse('2026-12-01'), 'to' => \Carbon\CarbonImmutable::parse('2026-12-31')]);
+        $this->assertSame(['Alfa Travel', 'Alfa Travel', 'Zeta Tours'], collect($result['rows'])->pluck('agent')->all());
+        $this->assertSame([10.0, 2, 6000.0, 600.0], [$result['rows'][0]['commission_pct'], $result['rows'][0]['nights'], $result['totals']['commission_base'], $result['totals']['commission']]);
+        $this->assertSame(6, $result['totals']['nights']);
+
+        $html = $this->actingAs($this->user)->get('/reports?r=commission&show=1&from=01.12.2026&to=31.12.2026')->assertOk()
+            ->assertSee('4589 '.__('pms.reports.r.commission'))->assertSee('data-report-group="Alfa Travel"', false)->getContent();
+        preg_match('/data-report-subtotal="Alfa Travel">(.*?)<\/tr>/s', $html, $m);
+        $this->assertStringContainsString('5.000,00', $m[1] ?? '', 'Alfa esas toplamı');
+        $this->assertStringContainsString('500,00', $m[1] ?? '', 'Alfa komisyon toplamı');
+        $this->assertStringNotContainsString('9.000,00', $html);
+        $this->actingAs($this->user)->get('/reports?r=commission&format=print&from=01.12.2026&to=31.12.2026')->assertOk()->assertSee('<span data-report-number>4589</span>', false);
     }
 
     public function test_in_house_and_forecast_match_reservations(): void

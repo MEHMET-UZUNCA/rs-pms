@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Yeni rapor 4589 Basit komisyon (Suite8 Simple Commission): acentaya göre gruplu; rezervasyon başına onay no, misafir, tarihler, gece, oda, komisyon %, esas ve komisyon; acenta başına ara toplam. Kaynak Komisyonlar ekranındaki acenta komisyonları; iptal edilen yok. P4329 raporunun adı dil dosyasına eklendi; her raporun adı iki dilde var mı testte (docs/10 FI14).
 - Yeni rapor P4329 Fiyat farkı ayrıntılı: elle fiyatlı geceler rezervasyona göre gruplu, gece gece fiyat kodunun o geceki fiyatı, yazılan fiyat, fark, elle fiyatın kaynağı ve neden; rezervasyon başına ara toplam (docs/10 RT5).
 - Cari yaşlandırma Suite8 numarasıyla: 4610 (hesaplar alfabetik) ve yeni 4609 (hesap türüne göre gruplu, tür başına ara toplam; Cashier Manual). 4501 Trial Balance Sep VAT bağlanmadı: İsrail'e özel KDV ayrımlı rapor, bizim defter dengesiyle içerik uymuyor (docs/10 §10.6).
 - Raporlarda gruplu düzen (Suite8 gibi grup başlığı, ara toplam, genel toplam): departman kodu toplamları türe göre (gelir, ödeme, paid-out …), kasa raporu kasiyere göre, fiyat koduna göre rapor para birimine göre gruplu; ara toplam ekranda ve baskıda. Baskıda zebra satır, grup çizgisi ve kalın genel toplam. CSV düz kalıyor (docs/10 §10.3).
