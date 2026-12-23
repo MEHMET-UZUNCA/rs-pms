@@ -326,7 +326,7 @@ return [
         'bar' => ['to_sell' => 'Satılabilir', 'exp_arr' => 'Bekl. giriş', 'act_arr' => 'Giriş', 'exp_dep' => 'Bekl. çıkış', 'act_dep' => 'Çıkış', 'room_move' => 'Oda değ.', 'curr_occ' => 'Dolu', 'curr_occ_pct' => 'Doluluk %', 'avl_ton' => 'Bu gece boş', 'inh_ton' => 'Bu gece içeride'],
         'title' => 'Kat Hizmetleri', 'floor' => 'Kat', 'fo' => 'Ön büro durumu', 'hk' => 'Temizlik', 'flag' => 'İşaret', 'service' => 'OOO / OOS',
         'today' => 'Bugün', 'changed' => 'Değişti', 'arrival' => 'Giriş', 'departure' => 'Çıkış', 'all_blocks' => 'Tüm bloklar',
-        'outage_type' => 'Tür', 'outage_reason' => 'Sebep', 'set_status' => 'Seçili odalara durum ver', 'set_flag' => 'İşaret', 'clear_flag' => 'Temizle', 'release' => 'Kaldır',
+        'outage_type' => 'Tür', 'outage_reason' => 'Sebep', 'set_status' => 'Seçili odalara durum ver', 'set_flag' => 'İşaret', 'clear_flag' => 'İşareti kaldır', 'release' => 'Kaldır',
         'from' => 'Başlangıç', 'to' => 'Bitiş', 'note' => 'Not', 'save_outage' => 'Arızalı / hizmet dışı yap', 'select_rooms' => 'En az bir oda seçin.',
         'updated' => ':count oda güncellendi.', 'outage_saved' => ':count oda arızalı / hizmet dışı yapıldı.', 'released' => 'Oda hizmete açıldı.',
         'queue' => 'Kuyruk', 'queue_title' => 'Misafir resepsiyonda bekliyor (kuyruğa alındı :time, :conf) — önce temizlenir', 'queue_hint' => 'Misafir resepsiyonda bekliyor — önce temizlenir',   // HATA-143

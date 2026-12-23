@@ -84,14 +84,14 @@
             @if ($canStatus)
                 <div class="text-[12px] text-muted">{{ __('pms.hkscreen.set_status') }}</div>
                 @foreach ($codes->where('kind', 'status')->reject(fn ($c) => $c->maps_to === 'inspected' && ! $canInspect) as $c)
-                    <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn btn-side">{{ $c->code }} · {{ $c->name }}</button>
+                    <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn btn-side" data-status-button="{{ $c->code }}">{{ $c->code }} · {{ \App\Domain\Housekeeping\Support\HkCodeName::label($c) }}</button>
                 @endforeach
                 <div class="text-[12px] text-muted mt-2">{{ __('pms.hkscreen.set_flag') }}</div>
                 <div class="grid grid-cols-2 gap-1">
                     @foreach ($codes->where('kind', 'flag') as $c)
                         <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn !px-2" title="{{ $c->name }}">{{ $c->code }}</button>
                     @endforeach
-                    <button name="code" value="CLEAR" formaction="{{ route('housekeeping.status') }}" class="btn !px-2">{{ __('pms.hkscreen.clear_flag') }}</button>
+                    <button name="code" value="CLEAR" formaction="{{ route('housekeeping.status') }}" class="btn !px-2" data-clear-flag>{{ __('pms.hkscreen.clear_flag') }}</button>
                 </div>
             @endif
             @if ($canFlags)

@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Kat Hizmetleri: "Temizle" düğmesi "İşareti kaldır" (EN "Remove flag") oldu (temizlik durumu sanılıyordu). Türkçe arayüzde durum düğmeleri Türkçe ad gösteriyor ("CL · Temiz", "TU · Toparlanacak"); otelin elle verdiği ad korunuyor. Telefon ekranında da aynı (docs/07). (M.U)
 - Ayarlar menüsü araması eş sözcüklerle iki dilde buluyor: "rate code" / "fiyat kodu" → Fiyat kodları, "permission" / "yetki" → Roller, "night audit" → Genel ayarlar, "source" / "segment" → Kod tabloları, "parola" → Kullanıcılar …; Türkçe ek farkı (kodu / kodları) tolere ediliyor. Rapor ağacı araması da iki dilde ve ek toleranslı; "4415" yazınca Kat Hizmetleri ekranına götüren satır çıkıyor (docs/07, docs/10). (M.U)
 - P4329 fiyat farkı ayrıntılı: genel toplamda tek para birimiyse kod fiyatı, fiyat ve fark toplamı yazılıyor; karışık para biriminde toplam boş, para birimi başına toplamlar raporun altında. İki para birimli rezervasyonun ara toplamı karışık toplanmıyor (docs/10 RT5). (M.U)
 - **HATA-157 — gelecek tarihli içeridekiler ve kalan geliş / çıkış:** iş gününden sonraki tarih seçilince içeridekiler raporu bugünün misafirlerini o tarihle basıyordu; artık o gece konaklaması beklenen rezervasyonları (gece satırlarından, doluluk tahminiyle aynı kural; opsiyon işaretli) gösteriyor. Kalan geliş / çıkış yalnız o günün beklenen hareketlerini alıyor. Ekran başlığı, basılı başlık ve parametre satırı "Beklenen" diyor. Bugün ve geçmiş tarih değişmedi (docs/10 FO3, FO7). (M.U)
