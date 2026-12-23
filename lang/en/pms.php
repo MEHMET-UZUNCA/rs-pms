@@ -1486,7 +1486,7 @@ Müller, Anna
         'adaptive_off' => 'fixed size',
         'every_n' => 'every :minutes min',
         'adaptive' => 'Adaptive batch size (grows when fast, shrinks when slow)',
-        'adaptive_hint' => 'Start low: after every full batch faster than the target the batch grows by the step, up to the maximum (a batch that had shrunk doubles until it is back at the start size); slower than the target ×0.75, over the slow limit or on an error halved, never below the minimum. At the maximum and fast three times in a row, the interval shortens by a minute down to the shortest interval.',
+        'adaptive_hint' => 'Start low: after every full batch faster than the target the batch grows by the step, up to the maximum (a batch that had shrunk doubles until it is back at the start size); slower than the target ×0.75, over the slow limit or on an error halved, never below the minimum. At the maximum and fast three times in a row, the interval shortens by a minute down to the shortest interval. With adaptive sizing off the batch is fixed: it never shrinks because of its duration, only halves on a repeated error.',
         'start_batch' => 'Batch size (start)',
         'step' => 'Increase step',
         'min_batch' => 'Minimum batch',

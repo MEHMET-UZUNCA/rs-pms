@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: uyarlama kapalıyken parti süre yüzünden küçülmez:** yavaş parti sınırı yalnız uyarlama açıkken partiyi yarıya
+  indiriyordu sanılıyordu, kapalıyken de indiriyordu (canlıda yavaş view yüzünden 500 → 62). Artık uyarlama kapalıyken başarılı parti
+  sabit kalır; tekrarlayan hatada (ikinci hata) yarıya inme korunur. Ekran notu (EN + TR) ve docs/06 buna göre. Test: `FidelioSyncTest`. (M.U)
 - **Ayarlar menüsü gruplu:** üst menüdeki tek uzun liste yerine Kasa, Rezervasyon, Fiyat yönetimi, Arayüzler ve aktarım, Sistem sütunları;
   soldaki ayar ağacıyla aynı kaynak (`App\Support\SetupMenu`), daha önce yalnız ağaçta olan ekranlar da menüde. Uzun menüler ekrandan taşmaz.
   Üstte **arama kutusu** var: yazdıkça süzer (Türkçe / İngilizce ad, aksansız yazım da olur), Enter ilk sonucu açar.

@@ -319,8 +319,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     partide **~8 sn** yazılır, yeniden okuma (güncelleme, 2 × 500) ~7,5 sn; SQLite'ta ~4 sn. 1000'lik parti yavaş parti sınırının (60 sn)
     çok altında kalır;
   - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
-    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
-    süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
+    uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı; yalnız
+    uyarlama açıkken) toplam süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
   - aralık tek yerden: Geçiş Merkezi'ndeki aktarım aralığı (varsayılan 5 dk) bütün varlıklara yazılır; en kısa aralık profilde 5 dk
     (aralık kısalmaz), öteki varlıklarda 2 dk. Aralık partinin **başından** sayılır: aralıktan uzun süren parti sürerken ikincisi
     başlamaz (kilit), bitince sıradaki dakikada başlar;
@@ -339,7 +339,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
   - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 1000 → 750 (toplam 31 sn, Fidelio okuma 24 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
-  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı ve tekrarlayan hata koruma için yarıya indirir.
+  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir: başarılı parti süre yüzünden küçülmez (yavaş parti sınırı yalnız uyarlamada
+    geçerlidir; canlıda yavaş view yüzünden 500'lük parti 62'ye inmişti); yalnız tekrarlayan hata (ikinci hatada) koruma için yarıya indirir.
   - *En yeniden başla* büyüklüğü başlangıca döndürür.
 - **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
   Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).

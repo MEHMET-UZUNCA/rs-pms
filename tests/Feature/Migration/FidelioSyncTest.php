@@ -387,6 +387,16 @@ class FidelioSyncTest extends DomainTestCase
             $sizes[] = [(int) $c->last_rows, (int) $c->batch_size];
         }
         $this->assertSame([[100, 100], [100, 100]], $sizes);
+
+        // Uyarlama kapalı: yavaş parti sınırını aşan başarılı parti küçülmez (canlıda 500 → 62 olmuştu); hata tekrarında yine yarıya
+        $this->source->sleepMs = 2;
+        DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['slow_seconds' => 0, 'target_seconds' => 0]);
+        $c = $this->sync->runBatch($this->property, 'profiles');
+        $this->assertSame([100, 'same', 0], [(int) $c->batch_size, $c->trend, (int) $c->failures_in_row]);
+        $this->assertStringNotContainsString('→', (string) MigrationNote::render($c->last_note));
+        $this->source->failAfter = 0;
+        $this->assertSame([100, 1], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
+        $this->assertSame([50, 2], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
     }
 
     public function test_three_failures_in_a_row_pause_until_retry(): void

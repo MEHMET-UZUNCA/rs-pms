@@ -750,7 +750,8 @@ class FidelioSyncService
     /**
      * Uyarlanır parti büyüklüğü (docs/06 §6.6). Varsayılan (Suite8): hızlı (hedef süreden kısa) ve dolu partiden sonra adım kadar büyür,
      * okuma hedefin yarısından kısaysa ikiye katlanır (üst sınıra dek; küçülmüş parti başlangıç büyüklüğüne dek de ikiye katlanır); hedefi aşınca ×0,75; yavaş parti sınırını aşınca ya da hata olunca yarıya; hiçbir zaman alt sınırın altına inmez.
-     * Uyarlama kapalıyken büyüklük sabittir; yalnız yavaş parti sınırı yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
+     * Uyarlama kapalıyken büyüklük sabittir: başarılı parti süre yüzünden küçülmez (yavaş parti sınırı yalnız uyarlamada); yalnız tekrarlayan
+     * hata (ikinci hatada) yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
      * hızlı partilerde aralık bir dakika kısalır (en kısa aralığa dek).
      *
      * @return array<string, mixed> imleç güncellemesi
@@ -767,7 +768,7 @@ class FidelioSyncService
         $every = (int) $c->every_minutes;
         $to = $n;
         // Hata: ilk seferde aynı büyüklükle yeniden denenir, tekrarında yarıya (satır tavanı / zaman aşımı küçük partide geçer)
-        if ((! $ok && $failures >= 2) || $ms > (int) $c->slow_seconds * 1000) {
+        if ((! $ok && $failures >= 2) || ($adaptive && $ms > (int) $c->slow_seconds * 1000)) {
             $to = intdiv($n, 2);
         } elseif ($adaptive && $read > $target) {
             $to = (int) round($n * 0.75);
