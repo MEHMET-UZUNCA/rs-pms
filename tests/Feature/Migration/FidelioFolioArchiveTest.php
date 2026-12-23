@@ -215,6 +215,9 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->assertSame([null, null, null], [$odd->cashier_number, $odd->posting_date, $odd->posting_pcdate]);
         $this->assertSame(['CASHIER_NUMBER' => 'X9', 'POSTING_DATE' => '31.02.2025', 'POSTING_PCDATE' => '2025-02-30 10:00:00', 'YENIKOLON' => 'yeni değer'],
             json_decode((string) $odd->extra, true), 'hiçbir değer kaybolmaz');
+        // "24:00": gün kaybolmaz (o günün tarihi), ham değer ek alanda
+        [$midnight] = LegacyFolio::convert(self::posting(99, 7001, ['POSTING_PCDATE' => '2025-12-31 24:00:00']), LegacyFolio::POSTING_COLUMNS);
+        $this->assertSame(['2025-12-31 00:00:00', ['POSTING_PCDATE' => '2025-12-31 24:00:00']], [$midnight['posting_pcdate'], json_decode((string) $midnight['extra'], true)]);
         $this->assertNotEmpty(array_filter($s['notes'], fn ($n) => str_contains((string) $n, 'YENIKOLON')));
         $this->assertSame(8, DB::table(LegacyFolio::POSTINGS)->where('posting_fa_id', 501)->whereNull('posting_res_id')->count());
 

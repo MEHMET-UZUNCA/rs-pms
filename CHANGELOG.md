@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- Fidelio tarihlerinde iki inceleme notu kapandı (Dev4).
+  - İki haneli yıl (`01.02.25`) artık bugünün saati sanılmıyor; Oracle kuralıyla çözülüyor (00–69 → 20yy, 70–99 → 19yy).
+  - Doğum tarihinde yüzyıl belirsizse alan boş kalıyor, ham değer veri farkına düşüyor.
+  - Yalnız saat ya da yıl (`12:30`, `2025`) okunamaz sayılıyor.
+  - `24:00` saatli tarih o günün tarihi olarak okunuyor; gün kaybolmuyor, folyo arşivinde ham değer ek alanda kalıyor.
 - Fidelio folyo arşivi sayfası (salt okunur) artık görme ve folyo görme yetkisiyle açılıyor (SORU-44, SORU-45).
   - Gereken yetkiler: profiles.view ya da reservations.view, ayrıca cashiering.billing. Düzenleme yetkisi gerekmiyor; biri eksikse 403.
   - RS PMS'e alınmış Fidelio rezervasyonunun *Fidelio kaydı* ekranında da *Folyo hareketleri* bağlantısı var: `reservations.fidelio-folio`, arşivde satırı varsa görünür.

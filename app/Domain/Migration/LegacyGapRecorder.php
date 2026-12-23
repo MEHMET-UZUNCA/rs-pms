@@ -67,7 +67,7 @@ class LegacyGapRecorder
 
                 continue;
             }
-            if (preg_match('/DATE$/', $column) && FidelioImporter::date($v) === null) {
+            if (preg_match('/DATE$/', $column) && (str_contains($column, 'BIRTH') ? FidelioImporter::birthDate($v) : FidelioImporter::date($v)) === null) {
                 $now[$column.'|unparseable'] = $v;
             } elseif ((str_contains($column, 'EMAIL') && substr_count($v, '@') > 1)
                 || (preg_match('/PHONE|FAX/', $column) && preg_match('/[;,]|\s\/\s/', $v))) {

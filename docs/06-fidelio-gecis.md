@@ -102,9 +102,12 @@ Uzunluk: alanından uzun değer kaydı düşürmez; kolonun uzunluğuna kesilir 
 dahil, sessiz kısaltma yok). Üyelik kartında kod (3), ad (100), numara (100), IATA (20) ve vergi no (30) kesilirse partinin ayrıntısında
 "kart alanı kesildi" sayılır (kart numarası rapora yazılmaz).
 
-Tarih: Fidelio'nun bilinen biçimleri (`2024-05-02 21:14:05`, `02.05.2024`, `02/05/2024`, `02-MAY-24 21.14.05`) okunur. Okunamayan ya da
-takvimde olmayan tarih (`31.02.2025`) sonraki güne kaydırılmaz: alan boş kalır, ham değer veri farkına "okunamadı" olarak düşer (folyo
-arşivinde satırın `extra` kolonunda durur).
+Tarih: Fidelio'nun bilinen biçimleri (`2024-05-02 21:14:05`, `02.05.2024`, `02/05/2024`, `02-MAY-24 21.14.05`) okunur. İki haneli yıl
+(`01.02.25`, `02-MAY-24`) Oracle'ın kuralıyla çözülür: 00–69 → 20yy, 70–99 → 19yy. Doğum tarihinde (`BIRTHDATE`, KBS `DOGUMTARIHI`) iki
+haneli yılın yüzyılı belirsizse (20yy bugünden ileri değilse, ör. `15.03.15`) alan boş kalır; 20yy ilerideyse 19yy'dir (`15.03.80` → 1980).
+`24:00` saatli değer o günün tarihidir (`2025-12-31 24:00:00` → 31.12.2025), ham değer korunur. Okunamayan, takvimde olmayan (`31.02.2025`)
+ya da günü olmayan (`12:30`, `2025`) tarih bugüne ya da sonraki güne kaydırılmaz: alan boş kalır, ham değer veri farkına "okunamadı" olarak
+düşer. Folyo arşivinde bu değerler satırın `extra` kolonunda durur.
 
 Uyruk / ülke: KKTC Fidelio'da `KK`; RS PMS'te ayrı ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; Kıbrıs `CY` değildir). Dil: tek harfli
 kodlar (T, E, R, G, F, I → tr, en, ru, de, fr, it), üç harfli kodlar ve geçerli iki harfli kodlar; `eslesme.json` `languages` önce bakılır.

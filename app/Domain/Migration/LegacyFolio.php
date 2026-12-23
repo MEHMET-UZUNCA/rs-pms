@@ -247,7 +247,7 @@ final class LegacyFolio
         if ($type === 'date' || $type === 'dt') {
             $d = $type === 'date' ? FidelioImporter::date($v) : FidelioImporter::dateTime($v);
 
-            return [$d, $d === null];
+            return [$d, $d === null || preg_match('/[ T]24[:.]00/', $v) === 1];   // "24:00": o günün tarihi, ham değer de kalır
         }
         $max = (int) substr($type, 1);
         $masked = LegacyGapRecorder::maskCards($v);

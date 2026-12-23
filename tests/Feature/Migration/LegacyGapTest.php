@@ -38,10 +38,14 @@ class LegacyGapTest extends DomainTestCase
             self::row('1', ['HOBBY' => 'Golf', 'EMAIL' => 'a@x.test; b@x.test']),
             self::row('2', ['HOBBY' => 'Dalış', 'NAME1' => str_repeat('UZUN', 30), 'BIRTHDATE' => 'bilinmiyor']),
             self::row('3', ['NATION' => 'ZZ', 'COUNTRY' => 'ZZ', 'BIRTHDATE' => '31.02.1980']),   // takvimde olmayan gün kaymaz, veri farkında (QA as)
+            self::row('4', ['BIRTHDATE' => '15.03.15']),   // yüzyılı belirsiz doğum yılı: boş, veri farkında
+            self::row('5', ['BIRTHDATE' => '15.03.80']),   // 2080 olamaz: 1980
         ];
         $this->import($rows);
-        $expected = ['*|seen' => 3, 'BIRTHDATE|unparseable' => 2, 'EMAIL|multi_value' => 1, 'HOBBY|unmapped' => 2, 'NAME1|truncated' => 1, 'countries|unknown_code' => 1];
+        $expected = ['*|seen' => 5, 'BIRTHDATE|unparseable' => 3, 'EMAIL|multi_value' => 1, 'HOBBY|unmapped' => 2, 'NAME1|truncated' => 1, 'countries|unknown_code' => 1];
         $this->assertSame($expected, $this->gaps());   // açıklama kolonu (NATION_LONGDESC) sayılmaz
+        $this->assertSame([null, null, '1980-03-15'], DB::table('pms_profiles')->whereIn('legacy_id', ['3', '4', '5'])->orderBy('legacy_id')->pluck('birth_date')
+            ->map(fn ($d) => $d === null ? null : substr((string) $d, 0, 10))->all());
         $hobby = DB::table('pms_legacy_field_gaps')->where('column_name', 'HOBBY')->first();
         $this->assertSame([5, ['Golf', 'Dalış']], [(int) $hobby->max_length, json_decode($hobby->examples, true)]);
         $this->assertSame(['HOBBY' => 'Golf', 'EMAIL' => 'a@x.test; b@x.test'],

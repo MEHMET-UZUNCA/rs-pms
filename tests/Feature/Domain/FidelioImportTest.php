@@ -175,6 +175,16 @@ class FidelioImportTest extends DomainTestCase
         // Takvimde olmayan gün sonraki aya kaymaz (QA as): okunamaz, veri farkına düşer
         $this->assertSame([null, null, null, null], [FidelioImporter::date('31.02.2025'), FidelioImporter::date('2025-02-30'), FidelioImporter::date('30/02/2025'),
             FidelioImporter::dateTime('31.04.2025 10:00')]);
+        // İki haneli yıl Oracle kuralıyla (00–69 → 20yy, 70–99 → 19yy); yalnız saat / yıl bugüne düşmez (inceleme Dev4)
+        $this->assertSame(['2025-02-01', '2025-02-01 23:10:00', '1980-02-01'], [FidelioImporter::date('01.02.25'), FidelioImporter::dateTime('01.02.25 23:10'),
+            FidelioImporter::date('01/02/80')]);
+        $this->assertSame([null, null, null], [FidelioImporter::date('12:30'), FidelioImporter::date('2025'), FidelioImporter::date('0000-00-00')]);
+        // "24:00": gün kaybolmaz, o günün tarihi
+        $this->assertSame(['2025-12-31', '2025-12-31 00:00:00', '2025-12-31'], [FidelioImporter::date('2025-12-31 24:00:00'),
+            FidelioImporter::dateTime('31.12.2025 24:00'), FidelioImporter::date('31-DEC-25 24.00.00')]);
+        // Doğum tarihi: yüzyılı belirsiz iki haneli yıl okunmaz; 20yy ilerideyse 19yy
+        $this->assertSame([null, null, '1980-03-15', '1945-03-15', '1915-03-15'], [FidelioImporter::birthDate('15.03.15'), FidelioImporter::birthDate('15-MAR-15'),
+            FidelioImporter::birthDate('15.03.80'), FidelioImporter::birthDate('15-MAR-45'), FidelioImporter::birthDate('15.03.1915')]);
         $this->assertSame(1234.56, FidelioImporter::number('1.234,56'));
         $this->assertSame(1234.56, FidelioImporter::number('1,234.56'));
         $this->assertSame(-12.5, FidelioImporter::number('-12,5'));
