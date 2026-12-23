@@ -41,6 +41,9 @@
                 </div>
             </div>
 
+            @if (session('session_notice'))
+                <div class="rounded-lg bg-warn/10 text-warn text-[13px] px-3 py-2" role="alert" data-session-notice>{{ session('session_notice') }}</div>
+            @endif
             @if ($errors->any())
                 <div class="rounded-lg bg-danger/10 text-danger text-[13px] px-3 py-2" role="alert">{{ $errors->first() }}</div>
             @endif

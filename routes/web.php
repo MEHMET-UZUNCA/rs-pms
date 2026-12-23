@@ -80,6 +80,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
 });
 
+Route::get('/session', [LoginController::class, 'state'])->middleware('throttle:60,1')->name('session.state');   // oturum bekçisi (QA bh)
+
 // Güvenlik G-7: tarayıcının CSP ihlal bildirimi (Report-Only) — oturumsuz, CSRF'siz, IP başına sınırlı; yalnız loga yazar.
 Route::post('/csp-report', \App\Http\Controllers\CspReportController::class)->name('csp-report')
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)->middleware('throttle:30,1');   // HATA-134: Laravel 13 web grubundaki sınıf

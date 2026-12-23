@@ -68,6 +68,16 @@ return [
         'session_ended' => 'Oturumunuz kapandı (kullanıcı pasif yapıldı, şifre değişti ya da yetki kaldırıldı). Lütfen yeniden giriş yapın.',
     ],
 
+    'session' => [
+        'title' => 'Oturum', 'warn' => 'Uzun süredir işlem yapılmadı. Oturum kapanacak:', 'seconds' => 'saniye.', 'extend' => 'Oturumu uzat',
+        'expired' => 'Oturum süresi doldu. Kaydedilmemiş değişiklikler bu sayfada duruyor; şifrenizi girip kaldığınız yerden devam edin.',
+        'resume' => 'Devam et', 'other_user' => 'Başka kullanıcıyla giriş', 'retry' => 'Giriş yapılamadı. Biraz sonra yeniden deneyin.',
+        'other' => 'Bu tarayıcıda başka bir kullanıcı giriş yaptı. Sayfadaki kaydedilmemiş değişiklikler gösterilmez.', 'home' => 'Ana sayfaya git',
+        'ended' => 'Oturumunuz sona erdi. Yeniden giriş yapın.',
+        'ended_unsaved' => 'Oturumunuz sona erdi, son değişiklik KAYDEDİLMEDİ. Giriş yapınca aynı sayfaya dönersiniz.',
+        'stale_form' => 'Sayfa uzun süre açık kaldığı için değişiklik KAYDEDİLMEDİ. Lütfen yeniden deneyin.',
+    ],
+
     'setup' => [
         'cashiering' => 'Kasa', 'reservation' => 'Rezervasyon', 'system' => 'Sistem', 'interfaces' => 'Arayüzler ve Aktarım', 'menu_search' => 'Ayarlarda ara…', 'menu_none' => 'Eşleşen ekran yok.',
         'department_code_groups' => 'Departman kodu grupları', 'payment_types' => 'Ödeme tipleri', 'rate_codes' => 'Fiyat kodları',

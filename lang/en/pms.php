@@ -68,6 +68,16 @@ return [
         'session_ended' => 'Your session has ended (user deactivated, password changed or access removed). Please log in again.',
     ],
 
+    'session' => [
+        'title' => 'Session', 'warn' => 'There has been no activity for a while. The session will close in', 'seconds' => 'seconds.', 'extend' => 'Stay signed in',
+        'expired' => 'Your session has expired. Unsaved changes are still on this page; enter your password to carry on where you left off.',
+        'resume' => 'Continue', 'other_user' => 'Sign in as another user', 'retry' => 'Could not sign in. Please try again shortly.',
+        'other' => 'Another user has signed in on this browser. Unsaved changes on this page are not shown.', 'home' => 'Go to the home page',
+        'ended' => 'Your session has ended. Please sign in again.',
+        'ended_unsaved' => 'Your session has ended and your last change was NOT saved. After you sign in you return to the same page.',
+        'stale_form' => 'The page was open for too long and your change was NOT saved. Please try again.',
+    ],
+
     'setup' => [
         'cashiering' => 'Cashiering', 'reservation' => 'Reservation', 'system' => 'System', 'interfaces' => 'Interfaces and Transfer', 'menu_search' => 'Search settings…', 'menu_none' => 'No matching screen.',
         'department_code_groups' => 'Department Code Groups', 'payment_types' => 'Payment Types', 'rate_codes' => 'Rate Codes',

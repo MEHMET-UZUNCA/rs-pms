@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use App\Support\LoginAppearance;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,7 +32,7 @@ class LoginController extends Controller
 
     public const IP_ATTEMPTS = 30;
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request): RedirectResponse|JsonResponse
     {
         $data = $request->validate(['login' => ['required', 'string', 'max:255'], 'password' => ['required', 'string']]);
         $login = trim($data['login']);
@@ -64,7 +65,13 @@ class LoginController extends Controller
         $request->session()->put(EnsureActiveSession::SESSION_KEY, EnsureActiveSession::fingerprint($user->getAuthIdentifier(), $user->getAuthPassword()));
         DB::table('pms_users')->where('id', $user->id)->update(['last_login_at' => now(), 'failed_login_count' => 0]);
 
-        return redirect()->intended(route('home'));
+        return $request->expectsJson() ? response()->json(['user' => $user->id]) : redirect()->intended(route('home'));   // JSON: yerinde yeniden giriş (session.js)
+    }
+
+    /** Oturum bekçisi (session.js): açık oturumun kullanıcısı ve form belirteci; istek oturumun süresini uzatır. Oturum yoksa kullanıcı boş. */
+    public function state(Request $request): JsonResponse
+    {
+        return response()->json(['user' => $request->user()?->id, 'token' => $request->session()->token()])->header('Cache-Control', 'no-store, private');
     }
 
     /**

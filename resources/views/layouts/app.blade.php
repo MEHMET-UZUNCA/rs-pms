@@ -120,5 +120,6 @@
         <span class="px-2 py-0.5 rounded bg-brand-700 text-white font-semibold" data-business-date>{{ $businessDate?->format('d.m.Y') ?? '—' }}</span>
         <span data-clock data-locale="{{ app()->getLocale() }}"></span>
     </footer>
+    @include('partials.session-guard')
 </body>
 </html>

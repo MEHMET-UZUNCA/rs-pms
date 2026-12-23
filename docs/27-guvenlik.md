@@ -549,6 +549,13 @@ bağlantı olmadığını denetler.
 - Şifre: en az 8 karakter, harf ve rakam; eskisinden farklı; ilk girişte ve sıfırlamadan sonra değiştirme zorunlu.
 - Oturum: `SESSION_LIFETIME` (varsayılan 120 dk boşta kalma), çerez `HttpOnly`, `SameSite=Lax`, HTTPS'te `Secure` (G-6); "Beni hatırla"
   12 saat (`AUTH_REMEMBER_MINUTES`).
+- Oturum bekçisi (`resources/js/session.js`, ana düzeni kullanan bütün ekranlar): süre dolmadan 2 dk önce uyarır ve uzatır; dolunca sayfa
+  örtülür, aynı kullanıcı şifresiyle yerinde giriş yapar ve form kaldığı yerden sürer. Form içeriği hiçbir yere yazılmaz (yalnız açık
+  sayfada durur); `localStorage`'da yalnız kullanıcı no ve son istek zamanı vardır. Başka kullanıcı giriş yaptıysa sayfa açılmaz. Geri tuşunda
+  içerik, sunucu oturumu onaylayana kadar görünmez. "Beni hatırla" açıksa süre dolunca oturum kendiliğinden sürer.
+  Örtü ekrandaki içeriği gizler, tarayıcının geliştirici araçlarına karşı koruma değildir.
+- Bekçi çalışmadıysa (`App\Support\Http\SessionNotice`): giriş ekranı "değişiklik KAYDEDİLMEDİ" der, girişten sonra aynı sayfaya dönülür;
+  eskimiş form belirteci (419) boş hata sayfası yerine ileti verir. Gönderilen form sunucuda saklanmaz.
 - Web API: `Authorization: Bearer` anahtarı veritabanında yalnız SHA-256 özeti; kapsam (`web`, `rooms`) rota başına; okuma / yazma
   ayrı sayaç (istemci başına); anahtarın bitiş tarihi (G-5).
 

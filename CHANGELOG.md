@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Oturum süresi dolunca değişiklik kaybolmuyor (QA bh):** süre dolmadan 2 dk önce uyarı ve *Oturumu uzat*; dolunca sayfa örtülür, form
+  kapanmadan yerinde yeniden giriş yapılır. Başka kullanıcı giriş yaptıysa sayfa açılmaz; form, şifre, kart ve kimlik no hiçbir yerde
+  saklanmaz. Tarayıcı bekçisi çalışmadıysa giriş ekranı "değişiklik KAYDEDİLMEDİ" der ve aynı karta döner; 419 boş sayfası yerine ileti çıkar.
+  docs/27 §27.5. Test: `SessionExpiryTest`, e2e `11-session`. (M.U)
 - **Blok durumu kuralı ekranda yazıyor:** yeni blokta DEF seçilememesi (Suite8 Block Status → *Can Start?*) ve grup giriş / çıkış yapınca
   durumun TEN kalması (Suite8'de durum yalnız *Change Status* ile değişir) kılavuza uygundur, davranış değişmedi. Blok formu nedeni ve ayarın
   yerini, blok sayfası opsiyonda kalmış girişli grubu söyler; başlıkta durum kodu görünür. docs/03. Test: `BlockStatusHintTest`. (M.U)
