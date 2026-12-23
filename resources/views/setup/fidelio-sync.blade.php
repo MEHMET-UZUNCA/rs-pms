@@ -120,7 +120,8 @@
                         <div class="ml-auto flex flex-wrap gap-1">
                             @if ($preparing)
                             @elseif ($c->status === 'stopped')
-                                <form method="POST" action="{{ $act('start') }}">@csrf<button class="btn btn-primary !h-7">{{ __('pms.fidelio_sync.start') }}</button></form>
+                                {{-- Elle duraklatılmış (daha önce çalışmış) varlık "Sürdür"; hiç çalışmamış "Başlat". Hatayla duran (paused) "Tekrar dene" --}}
+                                <form method="POST" action="{{ $act('start') }}">@csrf<button class="btn btn-primary !h-7" data-sync-start>{{ __($c->last_run_at ? 'pms.fidelio_sync.continue' : 'pms.fidelio_sync.start') }}</button></form>
                             @elseif (in_array($c->status, ['active', 'running'], true))
                                 <form method="POST" action="{{ $act('pause') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.pause') }}</button></form>
                             @elseif ($c->status === 'paused')
@@ -320,21 +321,6 @@
                     <p class="col-span-2 text-[12px] text-muted">{{ __('pms.fidelio_sync.test_hint') }}</p>
                 </form>
 
-                <form method="POST" action="{{ route('setup.fidelio-sync.balances') }}" class="win !min-h-fit p-3 flex flex-col gap-2" data-sync-balances
-                      onsubmit="return confirm(@js(__('pms.fidelio_sync.balances_confirm')))">
-                    @csrf
-                    <div class="font-semibold text-[13px]">{{ __('pms.fidelio_sync.balances') }}</div>
-                    <p class="text-[12px] text-muted">{{ __('pms.fidelio_sync.balances_hint', ['code' => $settings['balance_code']]) }}</p>
-                    @if ($balances)
-                        <p class="text-[12px]">{{ __('pms.fidelio_sync.balances_last', ['at' => $at($balances['at']), 'windows' => $balances['windows'] ?? 0,
-                            'posted' => $balances['posted'] ?? 0, 'fidelio' => $money($balances['fidelio_balance'] ?? 0), 'imported' => $money($balances['imported_balance'] ?? 0), 'failed' => $balances['failed'] ?? 0]) }}</p>
-                        @if (($balances['skipped_reservations'] ?? 0) > 0)
-                            <p class="text-danger text-[12px]" data-balances-skipped="{{ $balances['skipped_reservations'] }}">{{ $skippedText($balances) }}</p>
-                        @endif
-                    @endif
-                    <div><button class="btn">{{ __('pms.fidelio_sync.balances_run') }}</button></div>
-                </form>
-
                 {{-- Tamamlama imleci: aktarılmış profillere kimlik bildirimi, bağ, kart (profiller yeniden okunmaz; docs/06 §6.10) --}}
                 <div class="win !min-h-fit p-3 flex flex-col gap-2" data-completion="{{ $completion['status'] }}">
                     <div class="font-semibold text-[13px]">{{ __('pms.fidelio_completion.title') }}
@@ -349,6 +335,9 @@
                     <p class="text-[12px]" data-completion-history>{{ __('pms.fidelio_completion.progress_history', ['count' => $completion['history_processed']]) }}</p>
                     @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
                         <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>
+                        @if ($completion['phase'] === 'reservations' && $completion['waiting'])
+                            <p class="text-[12px] text-amber-800" data-completion-waiting>{{ __('pms.fidelio_completion.waiting_reservations') }}</p>
+                        @endif
                     @endif
                     @if ($completion['last_error'])
                         <p class="text-danger text-[12px]" data-completion-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $completion['last_error']) }}</p>
@@ -362,7 +351,8 @@
                         @elseif ($completion['status'] === 'running')
                             <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'pause') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.pause') }}</button></form>
                         @else
-                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'resume') }}">@csrf<button class="btn btn-primary !h-7">{{ __('pms.fidelio_sync.resume') }}</button></form>
+                            {{-- Hatayla duran (üst üste MAX_FAILURES hata) "Tekrar dene", elle duraklatılan "Sürdür" --}}
+                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'resume') }}">@csrf<button class="btn btn-primary !h-7" data-completion-resume>{{ __((int) $completion['failures'] >= \App\Domain\Migration\Sync\FidelioCompletion::MAX_FAILURES ? 'pms.fidelio_sync.resume' : 'pms.fidelio_sync.continue') }}</button></form>
                         @endif
                         @if ($completion['status'] !== 'idle')
                             <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_completion.restart_confirm')))">@csrf
@@ -370,6 +360,63 @@
                         @endif
                     </div>
                 </div>
+
+                {{-- Folyo arşivi imleci: bütün folyo hareketleri ve gece geliri salt okunur arşive (RS PMS folyosuna karışmaz; docs/06 §6.11) --}}
+                @php $pct = fn ($v) => \App\Domain\Migration\Sync\FidelioFolioArchive::percent((float) $v); @endphp
+                <div class="win !min-h-fit p-3 flex flex-col gap-2" data-folio="{{ $folio['status'] }}">
+                    <div class="font-semibold text-[13px]">{{ __('pms.fidelio_folio.title') }}
+                        <span class="{{ $folio['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_folio.states.'.$folio['status']) }}</span></div>
+                    <p class="text-[12px] text-muted">{{ __('pms.fidelio_folio.hint') }}</p>
+                    <p class="text-[12px]" data-folio-progress>{{ __('pms.fidelio_folio.progress', ['postings' => number_format($folioProgress['postings'], 0, ',', '.'),
+                        'revenue' => number_format($folioProgress['revenue'], 0, ',', '.'), 'p1' => $pct($folioProgress['percent']['postings']), 'p2' => $pct($folioProgress['percent']['revenue']),
+                        'p3' => $pct($folioProgress['percent']['revenue_fa']), 'p4' => $pct($folioProgress['percent']['revenue_none']), 'removed' => number_format($folioProgress['removed'], 0, ',', '.')]) }}@if ($folio['status'] === 'running') · {{ __('pms.fidelio_folio.phases.'.$folio['phase']) }}@endif
+                        @if ($folio['last_run_at']) · {{ $at($folio['last_run_at']) }}@endif</p>
+                    @if ((float) ($folio['run_seconds'] ?? 0) > 0)
+                        <p class="text-[12px] text-muted" data-folio-rate>{{ __('pms.fidelio_folio.rate', ['rows' => number_format((int) $folio['run_rows'], 0, ',', '.'),
+                            'seconds' => round((float) $folio['run_seconds']), 'per_minute' => number_format((int) round((int) $folio['run_rows'] * 60 / max(1, (float) $folio['run_seconds'])), 0, ',', '.')]) }}</p>
+                    @endif
+                    @if ($folioBlocker && $folio['status'] !== 'running')
+                        <p class="text-[12px] text-muted" data-folio-blocker>{{ __($folioBlocker) }}</p>
+                    @endif
+                    @if ($folio['last_error'])
+                        <p class="text-danger text-[12px]" data-folio-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $folio['last_error']) }}</p>
+                    @endif
+                    @foreach ((array) $folio['notes'] as $note)
+                        <p class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render((string) $note) }}</p>
+                    @endforeach
+                    <div class="flex items-center gap-2">
+                        @if (in_array($folio['status'], ['idle', 'done'], true))
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'start') }}">@csrf<button class="btn btn-primary !h-7" @disabled($folioBlocker)>{{ __('pms.fidelio_folio.start') }}</button></form>
+                        @elseif ($folio['status'] === 'running')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'pause') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.pause') }}</button></form>
+                        @else
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'resume') }}">@csrf<button class="btn btn-primary !h-7" @disabled($folioBlocker) data-folio-resume>{{ __((int) $folio['failures'] >= \App\Domain\Migration\Sync\FidelioFolioArchive::MAX_FAILURES ? 'pms.fidelio_sync.resume' : 'pms.fidelio_sync.continue') }}</button></form>
+                        @endif
+                        @if ($folio['status'] !== 'idle')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_folio.restart_confirm')))">@csrf
+                                <button class="btn !h-7" @disabled($folioBlocker)>{{ __('pms.fidelio_folio.restart') }}</button></form>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- Geçiş gecesi açık bakiyeleri: en altta, yalnız geçiş gecesi koşullarında açık (FidelioBalancesGate; docs/28 §28.8) --}}
+                <form method="POST" action="{{ route('setup.fidelio-sync.balances') }}" class="win !min-h-fit p-3 flex flex-col gap-2" data-sync-balances
+                      onsubmit="return confirm(@js(__('pms.fidelio_sync.balances_confirm')))">
+                    @csrf
+                    <div class="font-semibold text-[13px]">{{ __('pms.fidelio_sync.balances') }}</div>
+                    <p class="text-[12px] text-muted">{{ __('pms.fidelio_sync.balances_hint', ['code' => $settings['balance_code']]) }}</p>
+                    @if ($balances)
+                        <p class="text-[12px]">{{ __('pms.fidelio_sync.balances_last', ['at' => $at($balances['at']), 'windows' => $balances['windows'] ?? 0,
+                            'posted' => $balances['posted'] ?? 0, 'fidelio' => $money($balances['fidelio_balance'] ?? 0), 'imported' => $money($balances['imported_balance'] ?? 0), 'failed' => $balances['failed'] ?? 0]) }}</p>
+                        @if (($balances['skipped_reservations'] ?? 0) > 0)
+                            <p class="text-danger text-[12px]" data-balances-skipped="{{ $balances['skipped_reservations'] }}">{{ $skippedText($balances) }}</p>
+                        @endif
+                    @endif
+                    @if ($balancesBlocker)
+                        <p class="text-amber-800 text-[12px]" data-balances-blocker>{{ $balancesBlocker }}</p>
+                    @endif
+                    <div><button class="btn" @disabled($balancesBlocker)>{{ __('pms.fidelio_sync.balances_run') }}</button></div>
+                </form>
             </div>
         </div>
     </div>

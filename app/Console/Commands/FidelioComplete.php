@@ -43,6 +43,11 @@ class FidelioComplete extends Command
             if ($completion->state($propertyId)['status'] !== 'running') {
                 continue;
             }
+            if ($completion->idle($propertyId)) {   // rezervasyon aktarımı bitmedi, yeni rezervasyon yok: istek açılmaz
+                $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_completion.waiting_reservations'));
+
+                continue;
+            }
             $req = $requests->runNow($propertyId, 'complete');
             $r = (array) json_decode((string) $req->result, true);
             $s = $completion->state($propertyId);

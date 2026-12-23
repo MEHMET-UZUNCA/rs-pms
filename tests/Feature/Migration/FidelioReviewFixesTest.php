@@ -1082,6 +1082,14 @@ class FidelioReviewFixesTest extends DomainTestCase
 
             return Artisan::call('pms:fidelio-request', ['id' => $cmd[3], '--owner' => $owner]);
         };
+        // Açık bakiye kapısı (geçiş gecesi koşulları) FidelioBalancesGateTest'te; burada yalnız sıra ve ayrı süreç denenir
+        $this->app->instance(\App\Domain\Migration\Sync\FidelioBalancesGate::class, new class extends \App\Domain\Migration\Sync\FidelioBalancesGate
+        {
+            public function blocker(int $propertyId): ?string
+            {
+                return null;
+            }
+        });
         try {
             $this->actingAs($user);
             foreach ([route('setup.fidelio-sync.test'), route('setup.fidelio-sync.trial'), route('setup.fidelio-sync.control', ['profiles', 'run']),

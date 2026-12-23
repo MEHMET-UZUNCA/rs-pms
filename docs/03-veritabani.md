@@ -544,11 +544,12 @@ overbooking_limit    SMALLINT
 out_of_service       SMALLINT                — Bilgi (envanterden düşmez) ‹F: OOSROOMS›
 available            SMALLINT                — physical − ooo − definite − block_remaining_definite
 legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir;
-                                               müsaitlik yeniden hesabı oda / OOO / OOS sayısını korur, yalnız satış / blok kolonlarını yazar)
+                                               müsaitlik yeniden hesabı RS PMS'in ilk kendi gününden önce oda / OOO / OOS sayısını
+                                               korur, yalnız satış / blok kolonlarını yazar)
 updated_at
 UQ(property_id, room_type_id, date)
 ```
-Rezervasyon/blok/arıza her değiştiğinde aynı işlem içinde güncellenir; `pms:rebuild-inventory` komutu sıfırdan hesaplar.
+Rezervasyon/blok/arıza her değiştiğinde aynı işlem içinde güncellenir; Rezervasyon → Müsaitlik ekranındaki *Yeniden hesapla* (Alt+R) gösterilen aralığı kaynak tablolardan yeniden hesaplar (Fidelio tamamlamasının yazdığı geçmiş günün oda / OOO / OOS sayısı korunur, yalnız satış ve blok kolonları yeniden yazılır).
 
 ### pms_cancellation_policies / pms_deposit_policies
 ```
@@ -1298,7 +1299,7 @@ pms_legacy_stays:         id, property_id FK, legacy_system, legacy_id (Fidelio 
                           currency_code, agent_legacy_id, agent_name, company_legacy_id, company_name, status (checked_out/no_show/
                           cancelled), timestamps; unique (property_id, legacy_system, legacy_id, profile_legacy_id) — Fidelio geçmiş
                           konaklaması, salt okunur, hiç silinmez; profil kartında listelenir, doluluk / istatistik / kasa görmez (docs/06)
-pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live/daily), entity null, user_id FK null,
+pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live/daily/complete/folio), entity null, user_id FK null,
                           status (queued/running/done/failed), result JSON metin, error, created_at, started_at, finished_at —
                           ekranın Fidelio işlem istekleri; zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6)
 pms_fidelio_daily_totals: id, property_id FK, source_view, business_date, item_legacy_id (oda tipi / döviz; otel toplamında ''), item_code,
@@ -1307,6 +1308,18 @@ pms_fidelio_daily_totals: id, property_id FK, source_view, business_date, item_l
                           V8LIVE özetleri, yalnız karşılaştırma ve kur arşivi (docs/06 §6.9)
 pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents/memberships/relations), hash, updated_at
                           — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
+pms_legacy_postings:      id, property_id, PRO_ISV_POSTINGS'in 45 kolonu tipli (posting_id, posting_date, posting_sumupamount
+                          DECIMAL(18,4), posting_res_id, posting_window_id, posting_fa_id, posting_comment …; adı Fidelio kolonunun küçük
+                          harflisi, *_ID Fidelio kimliği, FK yok), extra TEXT null (tipe uymayan / yeni kolon, maskeli), read_run BIGINT null (son
+                          okunduğu pencere), removed_at null (Fidelio'da artık yok; satır silinmez), timestamps —
+                          UQ(property_id, posting_id); IX(property_id, posting_res_id, posting_window_id), (property_id, posting_fa_id),
+                          (property_id, posting_date). Fidelio geçmiş folyo hareketleri, salt okunur; canlı folyo / defter / gün sonu /
+                          Logo'ya girmez (docs/06 §6.11)
+pms_legacy_revenue:       id, property_id, row_key (RESERVATION_ID, F+FA_ID ya da - | DETAIL_ID | DDATE | içerik özeti [#sıra]),
+                          PRO_ISV_RESERVATIONREVENUE'nun 86 kolonu tipli (reservation_id, fa_id, ddate, grossroom … netallincbvrg
+                          DECIMAL(18,4) …), extra, read_run, removed_at, timestamps —
+                          UQ(property_id, row_key); IX(property_id, reservation_id, ddate), (property_id, fa_id), (property_id, ddate).
+                          Gece başına Fidelio geliri, salt okunur; istatistiğe girmez (docs/06 §6.11)
 ```
 API kimlik doğrulama: Laravel Sanctum (`personal_access_tokens`); RS ONE ve Simphony yardımcı servisleri için ayrı jeton.
 

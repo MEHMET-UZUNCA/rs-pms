@@ -8,7 +8,8 @@
 @endphp
 <div class="win flex-1" data-legacy-records>
     <div class="win-title"><span>{{ __('pms.legacy_record.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ $label }}</span>
-        <a class="ml-auto text-brand-100 hover:underline font-normal text-[12px]" href="{{ $back }}">{{ __('pms.legacy_record.back') }}</a></div>
+        @if ($folio ?? null)<a class="ml-auto text-brand-100 hover:underline font-normal text-[12px]" href="{{ $folio }}" data-legacy-folio-link>{{ __('pms.prof.legacy_folio_open') }}</a>@endif
+        <a @class(['text-brand-100 hover:underline font-normal text-[12px]', 'ml-auto' => ! ($folio ?? null)]) href="{{ $back }}">{{ __('pms.legacy_record.back') }}</a></div>
     <p class="px-3 py-1.5 text-[12.5px] text-muted border-b border-line">{{ __('pms.legacy_record.hint') }}</p>
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-6">
         @foreach ($records as $record)

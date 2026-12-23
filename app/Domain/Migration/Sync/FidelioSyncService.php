@@ -390,11 +390,22 @@ class FidelioSyncService
      */
     public function runDue(int $propertyId, ?int $userId = null): ?object
     {
+        if (! MigrationSettings::for($propertyId)->shadow() || ! $this->settings($propertyId)['auto']) {
+            return null;
+        }
+        $this->releaseStale($propertyId);
+        $best = $this->dueCursor($propertyId);
+
+        return $best ? $this->runIsolated($propertyId, $best->entity, $userId) : null;
+    }
+
+    /** Sırası gelmiş imleç (en uzun bekleyen) ya da null. Folyo arşivi bununla aktarım partisine yol verir. */
+    public function dueCursor(int $propertyId): ?object
+    {
         $s = $this->settings($propertyId);
         if (! MigrationSettings::for($propertyId)->shadow() || ! $s['auto']) {
             return null;
         }
-        $this->releaseStale($propertyId);
         $best = null;
         $bestWait = null;
         foreach ($this->cursors($propertyId)->values() as $c) {
@@ -411,7 +422,7 @@ class FidelioSyncService
             }
         }
 
-        return $best ? $this->runIsolated($propertyId, $best->entity, $userId) : null;
+        return $best;
     }
 
     /** Hazırlanan varlık (ikinci yayın): zamanlayıcı çalıştırmaz. Testler sırayı denemek için alt sınıfta açar. */

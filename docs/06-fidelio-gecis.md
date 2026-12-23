@@ -102,6 +102,13 @@ Uzunluk: alanından uzun değer kaydı düşürmez; kolonun uzunluğuna kesilir 
 dahil, sessiz kısaltma yok). Üyelik kartında kod (3), ad (100), numara (100), IATA (20) ve vergi no (30) kesilirse partinin ayrıntısında
 "kart alanı kesildi" sayılır (kart numarası rapora yazılmaz).
 
+Tarih: Fidelio'nun bilinen biçimleri (`2024-05-02 21:14:05`, `02.05.2024`, `02/05/2024`, `02-MAY-24 21.14.05`) okunur. İki haneli yıl
+(`01.02.25`, `02-MAY-24`) Oracle'ın kuralıyla çözülür: 00–69 → 20yy, 70–99 → 19yy. Doğum tarihinde (`BIRTHDATE`, KBS `DOGUMTARIHI`) iki
+haneli yılın yüzyılı belirsizse (20yy bugünden ileri değilse, ör. `15.03.15`) alan boş kalır; 20yy ilerideyse 19yy'dir (`15.03.80` → 1980).
+`24:00` saatli değer o günün tarihidir (`2025-12-31 24:00:00` → 31.12.2025), ham değer korunur. Okunamayan, takvimde olmayan (`31.02.2025`)
+ya da günü olmayan (`12:30`, `2025`) tarih bugüne ya da sonraki güne kaydırılmaz: alan boş kalır, ham değer veri farkına "okunamadı" olarak
+düşer. Folyo arşivinde bu değerler satırın `extra` kolonunda durur.
+
 Uyruk / ülke: KKTC Fidelio'da `KK`; RS PMS'te ayrı ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; Kıbrıs `CY` değildir). Dil: tek harfli
 kodlar (T, E, R, G, F, I → tr, en, ru, de, fr, it), üç harfli kodlar ve geçerli iki harfli kodlar; `eslesme.json` `languages` önce bakılır.
 Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak raporlanır; kod eklenip kayıt yeniden okununca (personel o alanı
@@ -486,6 +493,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Değişenleri Geçiş Merkezi'nin canlı eşitlemesi taşır (§6.7).
   - Geçiş gecesi, Fidelio'nun son gece kapanışından sonra *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`) çalıştırılır.
   - Devir kodu ekrandan seçilir (varsayılan 879). Devredilmiş pencere ikinci kez yazılmaz.
+  - **Kapı** (`FidelioBalancesGate`): düğme, adres, istek kuyruğu (sıraya girerken ve çalışırken) ve `--balances` yalnız şu koşullarda
+    açıktır; değilse kartta (komutta, istekte) nedeni yazılır: kip *Veri aktarımı* ya da *Paralel dönem*; rezervasyon aktarımı hazırlık
+    listesinde değil; rezervasyon aktarımı bir kez sonuna dek bitti (*Bitti* ya da sonradan *Yenileri al*); Geçiş Merkezi kontrol listesinde
+    *Eski PMS'te son gece kapanışı* ve *Son rezervasyon eşitlemesi* son 12 saatte işaretli (eski provanın işareti kapıyı açmaz). Kart
+    panelin en altındadır (docs/28 §28.8, 7.3).
 - **Bağlantı:** ekranda şunlar girilir: DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre, şema ve karakter kümesi.
   - Şifre yalnız bu ekrandan girilir; şifreli saklanır ve ekranda gösterilmez. Depoda ve dosyalarda şifre yoktur.
   - Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
@@ -786,7 +798,8 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   tipinde RS PMS satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Tamamlamanın
   yazdığı satır (`legacy_system` = fidelio) yeniden okumada Fidelio'daki düzeltmeyle güncellenir; RS PMS'in satırına dokunulmaz.
   `available` = oda − OOO, eksiye düşmez. Müsaitliğin yeniden hesabı (rezervasyon aktarımının sonu, tarih değişikliği, blok, müsaitlik
-  ekranı) bu günlerin oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez; satış ve blok kolonları eskisi gibi hesaplanır. Geçmiş günün
+  ekranı) bu günlerin oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez; satış ve blok kolonları eskisi gibi hesaplanır. Koruma
+  yalnız RS PMS'in ilk kendi gününden önceki günlerdedir: o gün ve sonrası, işaret kalmış olsa da, bugünkü oda tablosundan hesaplanır. Geçmiş günün
   istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
   (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
   bulunmayan oda tipi "tanınmayan kod".
@@ -797,6 +810,9 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
 1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 1000 (10–1000, `--batch`); kimlik bildirimi, bağ, kart. Dakikada bir partiyle
    317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
+   Rezervasyon aktarımı bitmeden aşama bitmez: gelenleri işler, sonra "Rezervasyonlar bekleniyor"da kalır (durum *Çalışıyor*; zamanlayıcı
+   yeni rezervasyon yokken istek açmaz) ve aktarım bitince (ya da bittikten sonraki *Yenileri al* turunda) kendiliğinden 3. aşamaya geçer.
+   Geçmeseydi henüz aktarılmamış rezervasyon 3. aşamada geçmiş konaklama sayılırdı.
 3. Geçmiş konaklamalar: rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan Fidelio konaklamaları (geçmiş konaklama listesinin
    kaynağı); gecelerinin (ham kayıttaki `DETAIL_ID`) promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır.
 4. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın `MIN(DDATE)`'i turda bir
@@ -817,11 +833,99 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
   imleç duraklar. Süreç parti bitmeden sonlanırsa (çökme, süre sınırı, bellek) bu da hata sayılır: parti başlamadan önce durum satırına
   işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
   View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
-- Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
-  silmez, profilleri yeniden gezer. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
+- Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* hiçbir kaydı
+  silmez ve bütün aşamaları yeniden çalıştırır (profiller, rezervasyonlar, geçmiş konaklamalar, envanter en eski güne dek). Profilde yalnız
+  boş alan dolar, eksik bağ / kart eklenir (elle girilen değer ezilmez); gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü
+  Fidelio'nun son hâline güncellenir (RS PMS ekranında düzenlenmezler); RS PMS'in kendi envanter günü korunur. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
   durumu kilit altında yeniden okur, yalnız kendi ilerlemesini yazar. Parti sürerken *Baştan* basılırsa (tur numarası değişir) o partinin
   ilerlemesi yazılmaz, eski konum geri gelmez.
 - Kilit sırası ekranlarla ortaktır (rezervasyon → oda → oda tipi → profil): kimlik bildirimi dilimi plakasını yazacağı rezervasyonları
   profillerden önce kilitler. Rezervasyonlar gece kimliğiyle (`pms_reservation_nights.legacy_id`, dizin `pms_res_nights_legacy_idx`) tek
   sorguda bulunur. Dizin yeniden çalıştırılabilir göçle, MariaDB'de çevrimiçi (`ALGORITHM=INPLACE, LOCK=NONE`) eklenir; yerel ölçüm:
   1 milyon gecede 1,3 sn (EXPLAIN: type=ref, dizin kullanılıyor; önce type=ALL).
+
+## 6.11 Folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)
+
+Fidelio'nun **bütün** folyo hareketleri ve gece başına geliri, view'ların bütün kolonlarıyla, salt okunur iki arşiv tablosuna yazılır
+(kullanıcı isteği: PROISV'deki bütün veri alınır). Bu geçmiş hareketler RS PMS'in canlı folyosuna (`pms_postings`, `pms_folios`), defterine,
+gün sonuna, istatistiğine (`pms_daily_revenue`, `pms_daily_statistics`) ve Logo'ya **karışmaz**: arşivi yalnız bu imleç yazar, yalnız profil
+kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, §6.6) ve rezervasyon / profil imleçleri ayrıdır, değişmez.
+
+| Tablo | Kaynak | Satır | Tekil anahtar |
+|---|---|---|---|
+| `pms_legacy_postings` | `PRO_ISV_POSTINGS` (45 kolon) | hareket başına | `property_id, posting_id` |
+| `pms_legacy_revenue` | `PRO_ISV_RESERVATIONREVENUE` (86 kolon) | view satırı (rezervasyon, rezervasyonsuz hesap ya da sahipsiz) | `property_id, row_key` |
+
+- **Tipli kolon, JSON değil.** Her view kolonu kendi tipinde bir tablo kolonudur; adı Fidelio kolonunun küçük harflisidir (`POSTING_SUMUPAMOUNT`
+  → `posting_sumupamount`). Tipler: kimlik `bigint`, sayı `int`, tutar `decimal(18,4)`, miktar `decimal(14,3)`, kur `decimal(18,8)`, tarih,
+  tarih-saat, metin (kolona göre 10–1000 karakter). Bütün `*_ID` değerleri **Fidelio** kimliğidir; RS PMS tablolarına yabancı anahtar yoktur.
+- **Hiçbir değer kaybolmaz:** tipe uymayan (sayı olmayan kimlik, okunamayan ya da takvimde olmayan tarih, ölçeği aşan ondalık) ya da kolon boyunu aşan değer, ve view'a
+  sonradan eklenmiş kolon, satırın `extra` kolonunda ham (maskeli) değeriyle durur; yeni kolon panelde not olarak görünür.
+- **Kart numarası maskeli:** bütün metin kolonlarında 13–19 haneli, Luhn'a uyan değer `••••1111` biçimine çevrilir (§6.8 ile aynı kural).
+- **Gelir satırı anahtarı:** `sahip | DETAIL_ID | DDATE | özet`. Sahip `RESERVATION_ID`; rezervasyonsuz hesapta `F` + `FA_ID`; ikisi de
+  yoksa `-`. Özet satırın bütün view kolonlarının (tipli değer ve tipe uymayan ham değer; sonradan eklenen kolon hariç) SHA-256'sının ilk 16
+  hanesidir. Bütünüyle aynı satırlar okuma sırasıyla `#2`, `#3` … alır. Anahtar, bir sahibin okunan bütün satırlarıyla birlikte belirlenir
+  (yazma dilimlerine bölünmeden önce): değişmeyen satır her okumada aynı anahtarda kalır, değişen satır yeni anahtarla yazılır.
+- **Silinmez, ayrılır:** yeniden okuma satırı günceller. Bütünüyle okunan aralıkta (hareketlerde kimlik aralığı; gelirde sahiplerin bütün
+  satırları ya da tarih penceresi; aşama başında en büyük kimliğin üstü) bu okumada gelmeyen satır silinmez, `removed_at` ile
+  *Fidelio'da artık yok* işaretlenir (`read_run`: satırın son okunduğu pencere). İşaretli satır profil kartında ayrı listede durur; listeye ve
+  toplamlara girmez. Satır yeniden gelirse işaret kalkar. Panelde *Fidelio'da artık yok* sayısı görünür.
+- **Toptan işaretleme yok:** arşivde satırı olan bir aralık bütünüyle boş dönerse ya da view'ın `MAX`'ı boş dönerse (yetki / şema / geçici
+  okuma sorunu olabilir) hiçbir satır işaretlenmez; kartta not çıkar (*aralık boş döndü* / *view boş döndü*). Yalnız satır gelen aralıklarda
+  ve en büyük kimliğin üstünde işaretlenir.
+- **Kimlik 0:** `RESERVATION_ID` ya da `FA_ID` 0 (ya da negatif) sahipsiz sayılır (`NVL(…, 0) <= 0`): rezervasyonu 0, hesabı dolu satır
+  hesap gelirine; ikisi de boş / 0 olan sahipsiz gelire düşer.
+
+**İmleç** (Ayarlar → Fidelio aktarımı → *Folyo arşivi*; `php artisan pms:fidelio-folio`): konum `pms_settings` (`fidelio_folio_archive`).
+
+- Dört aşama sırayla: folyo hareketleri (`POSTING_ID`), rezervasyon geliri (`RESERVATION_ID`), rezervasyonsuz hesap geliri (`FA_ID`, yalnız
+  `RESERVATION_ID IS NULL`), **sahipsiz gelir** (ne rezervasyonu ne hesabı olan satırlar, `DDATE` pencereleri). Kimlik aşamaları en büyük
+  kimlikten (bir kez `MAX`) aşağı iner; yalnız `SELECT`, pencere süzgeci ve `ROWNUM` tavanı (§6.6 sınır koruması). Gelirde pencere önce
+  kimlikleri seçer (`GROUP BY`), satırlar sonra kimlik listesiyle okunur: bir rezervasyonun bütün geceleri aynı pencerede gelir. Tek kimliğin
+  satırları tavanı aşarsa (çok uzun açık hesap) satırlar view'ın **bütün kolonlarıyla** sıralanıp 200'lük sayfalarla okunur (sıra
+  kolonları eşit olup başka kolonu farklı satır sayfa sınırında yer değiştiremez; bütünüyle aynı satırlar birbirinin yerine geçer, sayı
+  değişmez); arşiv durmaz.
+- Sahipsiz gelir: önce ileri tarihli satırlar (yarından 2100'e tek pencere), sonra yarından 1990'a tarih pencereleri (ilk 31 gün; yarıdan az satırda iki katı, en çok 366 gün). Pencere parti tavanına
+  değerse yazılmaz, gün sayısı yarıya iner; tek günde tavan aşılırsa 5000'lik partiyle okunur, o da aşılırsa hata (veri kesilmez, üç
+  denemede duraklar). Son pencere 1990'dan eski ve tarihsiz sahipsiz satırları okur (turda bir kez).
+- Pencere başına en çok 1000 (50–5000, `--batch`) hareket ya da gelir kimliği. Pencere genişliği aktarım imleciyle aynı kurala uyar: dolu
+  pencerede sonraki üst sınır okunan en küçük kimliktir ve genişlik görülen sıklığa (okunan aralığın iki katı) iner; yarıdan az satırlı
+  pencerede genişlik ikiye katlanır (en çok 5 milyon).
+- *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Bittikten sonra *Başlat* bütün view'ları
+  yeniden gezer (geçiş gecesi son tur); satırlar güncellenir, çift kayıt olmaz. Zamanlayıcı her dakika, imleç çalışıyorsa §6.6 istek
+  sırasından (`folio`) ayrı süreçte ve aktarım kilidi altında bir çalıştırma başlatır: yaklaşık 40 saniyelik süre bütçesi dolana dek art
+  arda pencere okur (istek turu 45 sn). Fidelio'ya aynı anda tek sorgu gider. **Yol verme:** zamanlayıcıdan 10 sn geç başlar (aynı
+  dakikada başlayan profil / rezervasyon partisi ve canlı eşitleme kilidi önce alır); her pencereden önce sırası gelmiş aktarım imleci ya da
+  sırada bekleyen başka istek (canlı eşitleme, ekran) varsa durur, kilidi bırakır. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
+  hızını gösterir (satır okumayan çalıştırma da günceller); yüzdeler ekranın dilinde (Türkçede `%12,5`). Bittikten sonraki *Başlat* önceki
+  turun notlarını, son hatasını ve tur sayaçlarını siler. `pms:fidelio-folio` çıktısı arşivdeki gerçek hareket / gelir satırı sayısını yazar;
+  aktarım kilidi meşgulse iş çalışmaz, çıktı "istek sırada" der.
+- **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
+  sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
+  tutmaz, panelin hızı izlenir, `--batch` büyütülebilir). Eski kural (dakikada bir pencere) 1 milyon satırı en az 17 saatte bitirirdi.
+- **Eşzamanlılık:** ekrandan *Baştan* sürüm numarasını artırır; süren pencere bitince sürüm değiştiyse kendi konumunu yazmaz (yeni konum ve
+  parti büyüklüğü kalır). Durum satır kilidiyle (`lockForUpdate`) okunup yazılır.
+- **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta
+  nedenini gösterir. Bu duraklama hata değildir: hata sayacı artmaz, son hata yazılmaz, istek listesinde istek *Bitti* görünür, neden kartta tek
+  satırdır; koşul gelince *Sürdür*. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
+  başlatılamaz.
+- Okuma önce (yazma işlemi açık değilken), yazma sonra pencere başına bir işlemle (upsert 200'lük dilimlerle). Pencere başlamadan hata
+  sayacı artırılır ve başlangıç anı yazılır: süreç çöker ya da süre sınırına takılırsa pencere hata sayılmış kalır, sonraki çalıştırma
+  *pencere bitmeden kesildi* notunu gösterir. Biten pencere sayacı sıfırlar. Okuma hatasında konum ilerlemez; üç hatada (kesilme dahil) imleç
+  okumadan duraklar. View yoksa (ORA-00942) o aşama atlanır, kartta not. Notlar view başına bir kez çıkar ve aşamaların adını söyler
+  (gelir view'ı yoksa tek not: "Aşama: rezervasyon geliri, hesap geliri, sahipsiz gelir — … yok").
+
+**Ölçüm** (MariaDB 10.11, 100 000 hareket + 100 000 gelir satırı, uydurma veri): yazma 34 sn (yaklaşık 6 000 satır/sn; asıl sınır Fidelio'nun
+okuma hızıdır), rezervasyon başına liste sorgusu 1 ms. Hareket satırı ortalama 315 bayt veri + 135 bayt dizin; gelir satırı (test verisinde
+kolonların yarısı boş) 272 + 155 bayt. **1 milyon satır tahmini:** `pms_legacy_postings` yaklaşık 300 MB veri + 130 MB dizin (≈ 430 MB);
+`pms_legacy_revenue` dolu kolonlarla yaklaşık 400 MB veri + 150 MB dizin (≈ 550 MB). Dizinler yalnız okuma yollarına: rezervasyon
+(`posting_res_id, posting_window_id` / `reservation_id, ddate`), hesap (`posting_fa_id` / `fa_id`) ve iş günü (`posting_date` / `ddate`).
+
+**Görüntü:** profil kartındaki *Konaklama geçmişi*nde arşivde hareketi ya da gece geliri olan Fidelio konaklamasının yanında *Folyo hareketleri*
+bağlantısı durur (`profiles.fidelio-stay-folio`; satır o profilin listesinde olmalı). RS PMS'e alınmış Fidelio rezervasyonunda aynı liste
+rezervasyon kartı → *Fidelio kaydı* ekranının başlığındaki *Folyo hareketleri* bağlantısıyla açılır (`reservations.fidelio-folio`; çok odalı
+rezervasyonun her odasında ana `RESERVATION_ID`'ninki; arşivde satırı yoksa bağlantı yok). Yetki: profili / rezervasyonu görme (`profiles.view` /
+`reservations.view`) ve folyo görme (`cashiering.billing`); düzenleme yetkisi gerekmez, biri eksikse 403. Misafiri anonim kayıtta 404. Sayfa
+salt okunurdur: pencere, iş günü, giriş anı, departman kodu ve açıklaması, adet (ondalığı varsa görünür), tutar (otel para birimi), döviz tutarı, oda, kasiyer, not
+(kart numarası maskeli); altında gece başına gelir (fiyat, oda brüt / net, yiyecek-içecek, diğer). RS PMS folyosu, kasası ve istatistiğiyle
+bağı yoktur; sayfa hiçbir şey yazmaz. *Fidelio'da artık yok* işaretli satırlar en altta ayrı, soluk listede, fark edildiği anla durur.

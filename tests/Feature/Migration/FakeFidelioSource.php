@@ -19,6 +19,12 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array<string, mixed>> */
     public array $postings = [];
 
+    /** @var list<array<string, mixed>> PRO_ISV_RESERVATIONREVENUE (folyo arşivi) */
+    public array $revenue = [];
+
+    /** @var list<string> okunamayan (ORA-00942) view'lar: postings, revenue */
+    public array $missingViews = [];
+
     /** @var list<array<string, mixed>> profil diliminden sonra açılan profiller (yalnız kimlikle bulunur) */
     public array $lateProfiles = [];
 
@@ -91,7 +97,9 @@ class FakeFidelioSource implements FidelioSource
     public function maxId(string $entity): ?string
     {
         $this->guard('maxId');
-        $ids = array_map(fn ($r) => (int) $r[['profiles' => 'PROFILE_ID', 'reservations' => 'RESERVATION_ID', 'postings' => 'POSTING_ID'][$entity]], $this->list($entity));
+        $this->missing($entity);
+        $column = ['profiles' => 'PROFILE_ID', 'reservations' => 'RESERVATION_ID', 'postings' => 'POSTING_ID', 'revenue' => 'RESERVATION_ID', 'revenue_fa' => 'FA_ID'][$entity];
+        $ids = array_map(fn ($r) => (int) $r[$column], array_filter($this->list($entity), fn ($r) => ($r[$column] ?? null) !== null));
 
         return $ids ? (string) max($ids) : null;
     }
@@ -236,7 +244,17 @@ class FakeFidelioSource implements FidelioSource
     {
         return match ($entity) {
             'profiles' => $this->profiles, 'reservations' => $this->reservations, 'postings' => $this->postings,
+            'revenue' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) > 0)),
+            'revenue_fa' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) <= 0 && (int) ($r['FA_ID'] ?? 0) > 0)),
+            'revenue_none' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) <= 0 && (int) ($r['FA_ID'] ?? 0) <= 0)),
         };
+    }
+
+    private function missing(string $entity): void
+    {
+        if (in_array(in_array($entity, ['revenue_fa', 'revenue_none'], true) ? 'revenue' : $entity, $this->missingViews, true)) {
+            throw new \RuntimeException('ORA-00942: table or view does not exist');
+        }
     }
 
     public int $windowRows = 0;
@@ -265,8 +283,13 @@ class FakeFidelioSource implements FidelioSource
             usleep($this->sleepMs * 1000);
         }
         $key = fn ($v) => $v === null || $v === '' ? null : (strlen((string) $v) === 10 ? $v.' 00:00:00' : substr((string) $v, 0, 19));
-        [$keyColumn, $idColumn] = ['profiles' => ['CREATIONDATE', 'PROFILE_ID'], 'reservations' => ['ARRIVALDATE', 'RESERVATION_ID'], 'postings' => ['POSTING_DATE', 'POSTING_ID']][$entity];
+        $this->missing($entity);
+        [$keyColumn, $idColumn] = ['profiles' => ['CREATIONDATE', 'PROFILE_ID'], 'reservations' => ['ARRIVALDATE', 'RESERVATION_ID'], 'postings' => ['POSTING_DATE', 'POSTING_ID'],
+            'revenue' => ['DDATE', 'RESERVATION_ID'], 'revenue_fa' => ['DDATE', 'FA_ID'], 'revenue_none' => ['DDATE', 'DETAIL_ID']][$entity];
         $list = $this->list($entity);
+        if (in_array($entity, ['revenue', 'revenue_fa'], true)) {   // kimlik başına bir satır (OdbcFidelioSource GROUPED), satırlar sonra
+            $list = array_values(array_column(array_map(fn ($r) => [$idColumn => $r[$idColumn], $keyColumn => null], $list), null, $idColumn));
+        }
         if ($entity === 'reservations') {   // rezervasyon başına bir satır (gece satırları sonra)
             $list = array_values(array_column(array_map(fn ($r) => ['ARRIVALDATE' => $r['ARRIVALDATE'], 'RESERVATION_ID' => $r['RESERVATION_ID'],
                 'CALCULATEDSTATUS' => $r['CALCULATEDSTATUS']], $list), null, 'RESERVATION_ID'));
@@ -285,14 +308,21 @@ class FakeFidelioSource implements FidelioSource
                     && (empty($window['null_dates']) ? (empty($window['stop_at']) || $k === null || $k >= $window['stop_at'].' 00:00:00') : $k === null);
             }
 
+            if (! empty($window['rest'])) {   // son pencere: bitişten eski ve tarihi boş
+                return $k === null || $k < $window['to'].' 00:00:00';
+            }
+
             return $k !== null && $k >= $window['from'].' 00:00:00' && $k < $window['to'].' 00:00:00'
                 && (($window['key'] ?? null) === null || $k < $window['key'] || (isset($window['id']) && $k === $window['key'] && $id < (int) $window['id']));
         }));
         usort($keep, fn ($a, $b) => $strategy === 'date'
-            ? [$key($b[$keyColumn]), (int) $b[$idColumn]] <=> [$key($a[$keyColumn]), (int) $a[$idColumn]]
+            ? [$key($b[$keyColumn] ?? null), (int) ($b[$idColumn] ?? 0)] <=> [$key($a[$keyColumn] ?? null), (int) ($a[$idColumn] ?? 0)]
             : (int) $b[$idColumn] <=> (int) $a[$idColumn]);
         $keep = array_slice($keep, 0, $limit);
         $this->windowRows = count($keep);
+        if (in_array($entity, ['revenue', 'revenue_fa'], true)) {
+            return $this->rowsByIds($entity, array_map(fn ($r) => (string) $r[$idColumn], $keep));
+        }
         if ($entity === 'reservations') {
             $ids = array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep);
             $keep = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], $ids, true)));
@@ -353,6 +383,8 @@ class FakeFidelioSource implements FidelioSource
             'virtual_numbers' => [$this->virtualNumbers, 'RESERVATION_ID'],
             'links' => [$this->links, 'PROFILE_ID'],
             'cards' => [$this->cards, 'PROFILE_ID'],
+            'revenue' => [$this->list('revenue'), 'RESERVATION_ID'],
+            'revenue_fa' => [$this->list('revenue_fa'), 'FA_ID'],
         };
         foreach ($list as $row) {
             if (in_array((string) $row[$column], array_map('strval', $ids), true)) {

@@ -22,7 +22,7 @@ use Throwable;
  */
 class FidelioRequests
 {
-    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components', 'daily', 'complete'];
+    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components', 'daily', 'complete', 'folio'];
 
     /** Zamanlayıcı turunda istek işlemeye ayrılan süre (sn): sonrakiler bir sonraki dakikaya kalır */
     public const TURN_SECONDS = 45;
@@ -46,6 +46,9 @@ class FidelioRequests
     {
         if (! in_array($kind, self::KINDS, true)) {
             throw new \InvalidArgumentException('Bilinmeyen istek: '.$kind);
+        }
+        if ($kind === 'balances') {
+            app(FidelioBalancesGate::class)->assertOpen($propertyId);   // geçiş gecesi değilse sıraya bile girmez
         }
         $key = self::openKey($propertyId, $kind, $entity);
         $added = DB::table('pms_fidelio_sync_requests')->insertOrIgnore(['property_id' => $propertyId, 'kind' => $kind, 'entity' => $entity,
@@ -158,10 +161,11 @@ class FidelioRequests
                 'test' => app(ConnectionCheck::class)->test($p),   // bağlantı denemesi (sürüm, Türkçe harf, 1000 profil süresi)
                 'components' => app(ConnectionCheck::class)->components($p),   // Geçiş Merkezi: kurulacak bileşenler (CLI'de denetlenir)
                 'estimate' => ['count' => $this->sync->estimate($p, (string) $r->entity)],
-                'balances' => $this->sync->balances($p, $user),
+                'balances' => $this->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
                 'daily' => app(\App\Domain\Migration\Daily\FidelioDailyService::class)->run($p, $r->entity),   // entity: aralık ya da boş (docs/06 §6.9)
                 'complete' => $this->complete($p, $user, $owner),   // tamamlama imleci: bir parti (docs/06 §6.10)
+                'folio' => $this->folio($p, $user, $owner),         // folyo arşivi imleci: bir pencere (docs/06 §6.11)
             };
             // Hata anahtarının varlığı yeter: metni boş olsa da istek "bitti" sayılmaz, genel metin yazılır
             $failed = array_key_exists('error', $result) || isset($result['busy']);
@@ -178,6 +182,14 @@ class FidelioRequests
         }
 
         return 0;
+    }
+
+    /** @return array<string, mixed> sırada beklerken koşul değişmiş olabilir (işaret geri alındı, rezervasyon aktarımı yeniden başladı) */
+    private function balances(int $propertyId, ?int $userId): array
+    {
+        app(FidelioBalancesGate::class)->assertOpen($propertyId);
+
+        return $this->sync->balances($propertyId, $userId);
     }
 
     /** @return array<string, mixed> */
@@ -202,6 +214,18 @@ class FidelioRequests
 
         return ['rows' => (int) $s['last_rows'], 'processed' => (int) $s['processed'], 'filled' => (int) $s['filled'], 'status' => $s['status']]
             + ((int) $s['failures'] > 0 ? ['error' => (string) $s['last_error']] : []);
+    }
+
+    /** @return array<string, mixed> */
+    private function folio(int $propertyId, ?int $userId, string $owner): array
+    {
+        $s = app(FidelioFolioArchive::class)->runBatch($propertyId, $userId, $owner);
+        if ($s === null) {
+            return ['busy' => 1];
+        }
+
+        return ['rows' => (int) ($s['run_rows'] ?? $s['last_rows']), 'postings' => (int) $s['postings'], 'revenue' => (int) $s['revenue'], 'phase' => (string) $s['phase'], 'status' => $s['status']]
+            + ((int) $s['failures'] > 0 || $s['status'] === 'paused' && $s['last_error'] ? ['error' => (string) $s['last_error']] : []);
     }
 
     /** @return array<string, mixed> */

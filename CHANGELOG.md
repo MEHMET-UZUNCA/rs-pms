@@ -2,6 +2,49 @@
 
 ## Geliştirme
 
+- Folyo arşivi kartı ve komutu QA notlarına göre düzeltildi (ap, aq, ar, at).
+  - Notlar: view başına bir kez çıkıyor ve aşamanın adını söylüyor. Gelir view'ı yoksa üç not yerine tek not yazılıyor.
+  - Başlat: bittikten sonraki *Başlat* önceki turun notlarını, son hatasını ve tur sayaçlarını siliyor.
+  - Son çalıştırma satırı: satır okumayan çalıştırmada da güncelleniyor.
+  - Rezervasyonlar baştan alınınca duraklama: hata sayılmıyor. Neden kartta tek satır, istek listesinde istek *Bitti* görünüyor, *Hata* değil.
+  - `pms:fidelio-folio` çıktısı: arşivdeki gerçek sayıyı yazıyor. Kilit meşgulse "istek sırada" diyor.
+  - Yüzdeler Türkçede virgüllü.
+  - Belgede elle duraklatılan kart için düğme adı *Sürdür*.
+- Fidelio tarihlerinde iki inceleme notu kapandı (Dev4).
+  - İki haneli yıl (`01.02.25`) artık bugünün saati sanılmıyor; Oracle kuralıyla çözülüyor (00–69 → 20yy, 70–99 → 19yy).
+  - Doğum tarihinde yüzyıl belirsizse alan boş kalıyor, ham değer veri farkına düşüyor.
+  - Yalnız saat ya da yıl (`12:30`, `2025`) okunamaz sayılıyor.
+  - `24:00` saatli tarih o günün tarihi olarak okunuyor; gün kaybolmuyor, folyo arşivinde ham değer ek alanda kalıyor.
+- Fidelio folyo arşivi sayfası (salt okunur) artık görme ve folyo görme yetkisiyle açılıyor (SORU-44, SORU-45).
+  - Gereken yetkiler: profiles.view ya da reservations.view, ayrıca cashiering.billing. Düzenleme yetkisi gerekmiyor; biri eksikse 403.
+  - RS PMS'e alınmış Fidelio rezervasyonunun *Fidelio kaydı* ekranında da *Folyo hareketleri* bağlantısı var: `reservations.fidelio-folio`, arşivde satırı varsa görünür.
+  - Düzenleme yetkisi olmayanın geri bağlantısı listeye gidiyor.
+- Fidelio aktarımı → İstekler listesinde folyo arşivi isteğinin adı Türkçe ve İngilizce yazılıyor (HATA-151). Artık anahtar görünmüyor. Bütün istek türlerinin iki dilde de adı olduğu testle denetleniyor.
+- Açık bakiye isteğinin hatası (geçiş gecesi değil, kip) adım ve kip adlarını artık anahtar olarak saklıyor (HATA-152). İstek listesinde ekranın dilinde görünüyor; zamanlayıcının dilinde kalmıyor. Kodlu notların parametresi liste de olabiliyor; her öğesi çevrilip virgülle birleştiriliyor.
+- Fidelio aktarımında takvimde olmayan tarih (ör. `31.02.2025`) artık sonraki aya kaymıyor (QA as). Alan boş kalıyor; ham değer veri farkına "Okunamadı" olarak, folyo arşivinde de satırın ek alanına yazılıyor. Bilinen tarih biçimleri değişmedi.
+- Müsaitliğin yeniden hesabı Fidelio'nun geçmiş gün oda / OOO / OOS sayısını yalnız RS PMS'in ilk kendi gününden önce korur; o gün ve sonrası, `legacy_system` işareti kalmış olsa da bugünkü oda tablosundan hesaplanır (inceleme önerisi, Dev2).
+- **Belge düzeltmesi: olmayan `pms:rebuild-inventory` komutu.** Belgede ve kod yorumunda böyle bir komut geçiyordu. Yerine Müsaitlik ekranındaki *Yeniden hesapla* (Alt+R) yazıldı; Fidelio'nun yazdığı geçmiş günlerin korunduğu da eklendi (docs/03).
+- **Tamamlamanın *Baştan* onay metni gerçeğe uyduruldu.** Metin "yalnız profiller yeniden gezilir" diyordu. Gerçekte bütün aşamalar yeniden çalışır: profiller, rezervasyonlar, geçmiş konaklamalar ve envanter. Hiçbir kayıt silinmez. Profilde yalnız boş alan dolar ve elle girilen değer ezilmez. Gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü Fidelio'nun son hâline güncellenir; RS PMS'in kendi envanter günü korunur (TR / EN, docs/06 §6.10).
+- **Fidelio tamamlama: rezervasyon aşaması rezervasyon aktarımını bekler.** Aktarım bitmeden aşama bitmez ve geçmiş konaklamalar aşamasına geçilmez; önceden geçilseydi henüz gelmemiş rezervasyon geçmiş konaklama sayılırdı. Beklerken gelen rezervasyonlar işlenir. Kartta "Rezervasyonlar bekleniyor" yazar. Aktarım bitince (ya da bittikten sonraki *Yenileri al* turunda) aşama kendiliğinden sürer. Beklerken yeni rezervasyon yoksa zamanlayıcı istek açmaz. Yönerge (docs/28 §28.8 adım 3 ve 5) geçmiş konaklamalar aşamasıyla birlikte güncellendi.
+- **Fidelio aktarım paneli: açık bakiyeler yalnız geçiş gecesi; sürdürme düğmesinin adı.** *Açık bakiyeler* kartı en alta indi. Düğme, adres, istek kuyruğu (sıraya girerken ve çalışırken) ve `pms:fidelio-sync --balances` yalnız geçiş gecesi koşullarında açık: kip *Veri aktarımı* / *Paralel dönem*, rezervasyon aktarımı bitmiş ve hazırlık listesinde değil, kontrol listesinde son kapanış ile son rezervasyon eşitlemesi son 12 saatte işaretli. Değilse nedeni kartta, komutta ve istekte yazılır; eski provadan kalan işaret kapıyı açık tutmaz. Elle duraklatılan kart *Sürdür*, üst üste hatayla duran kart *Tekrar dene* gösterir. Komut, isteğin kodlu hatasını artık okunur metin olarak yazar. Yönerge (docs/28 §28.8) buna göre güncellendi.
+- **2. yayın aktarım yönergesi (docs/28 §28.8):** otelde adım adım sıra (sayım ve disk, profiller sürerken güncelleme, tamamlama, rezervasyonlar, promosyon / sanal numara / envanter, folyo arşivi, geçiş gecesi açık bakiyeler ve son turlar); her adımda panel, süre formülü, yalnız SELECT COUNT sayım sorguları, disk hesabı ve sorun çözümü; paneldeki sıra bulguları. (M.U)
+- **Folyo arşivi, ikinci inceleme (docs/06 §6.11):** kimliği 0 olan gelir satırları sahipsiz / hesap geliri sayılır ve okunur; ileri tarihli sahipsiz satırlar ilk pencerede; önceden dolu aralık ya da view boş dönerse arşiv toptan "Fidelio'da artık yok" işaretlenmez, not çıkar; büyük hesabın sayfaları bütün kolonlarla sıralanır; arşiv sırası gelen aktarım partisine ve canlı eşitlemeye yol verir; rezervasyonlarda *Yenileri al* arşivi durdurmaz. (M.U)
+- **Folyo arşivi inceleme düzeltmeleri (docs/06 §6.11).**
+  - Gelir satırı anahtarı artık sahibin bütün satırlarıyla, yazma dilimlerine bölünmeden önce belirlenir. Anahtar: sahip | detay | gün | içerik özeti. Bütünüyle aynı satırlar 1000. / 1001. sırada olsa da ikisi de kalır.
+  - Rezervasyonu ve hesabı olmayan gelir satırları da alınır: dördüncü aşama, `DDATE` tarih pencereleri; 1990 öncesi ve tarihsiz satırlar son pencerede.
+  - Yeniden okumada Fidelio'dan kalkan hareket ya da gelir satırı silinmez. `removed_at` ile "Fidelio'da artık yok" işaretlenir; profil kartında ayrı listede durur, toplamlara girmez. Geri gelirse işaret kalkar.
+  - Pencere genişliği aktarım imlecinin kuralını izler: yarıdan az satırda iki katı, dolu pencerede görülen sıklık. Bir çalıştırma yaklaşık 40 sn'lik süre bütçesince art arda pencere okur; Fidelio'ya aynı anda tek sorgu gider. Kart son hızı gösterir.
+  - Pencere sürerken *Baştan* ya da parti büyüklüğü değişikliği artık ezilmez (sürüm numarası, satır kilidi). Pencere başlamadan hata sayacı artar: çöken ya da süre sınırına takılan pencere de hata sayılır, üçte imleç duraklar.
+  - Tek hesabın gelir satırları satır tavanını aşarsa sayfa sayfa okunur; arşiv durmaz.
+  - Profil kartındaki listede miktar ondalığıyla görünür. (M.U)
+- **Profil kartında Fidelio "Folyo hareketleri"**: geçmiş konaklama listesinde arşivde hareketi olan Fidelio konaklamasından salt okunur
+  folyo hareketleri ve gece geliri sayfası (kart numarası maskeli, `cashiering.billing` yetkisiyle, yalnız profilin kendi konaklaması). (M.U)
+- **Fidelio folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)**: bütün geçmiş folyo hareketleri (45 kolon) ve gece başına gelir
+  (86 kolon) salt okunur iki arşiv tablosunda (`pms_legacy_postings`, `pms_legacy_revenue`), her kolon tipli; RS PMS folyosuna, defterine,
+  gün sonuna, istatistiğe ve Logo'ya karışmaz, açık bakiye devri değişmez. Ayrı imleç (Ayarlar → Fidelio aktarımı → *Folyo arşivi*,
+  `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
+  aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
+  tahmini docs/06 §6.11. (M.U)
 - **HATA-150 — yeniden fiyatlanan rezervasyonda Fidelio gece bağı ve gece promosyonları kaybolmaz:** kişi sayısı, fiyat kodu, oda tipi
   (paylaşımcılar dahil), promosyon, elle fiyat, tarih değişikliği ve iptalin geri alınmasında tarihi süren gece silinip yeniden açılmaz,
   yerinde güncellenir (id, `legacy_id`, Fidelio promosyonları kalır; fiyat yeni hesaptan; eski döviz tutarı yeni fiyatla kalmaz). Gerçekten
@@ -137,6 +180,7 @@
 - **Misafir verisi silinmez (otel kararı):** anonimleştirme kaldırıldı: profil kartındaki düğme, adres, `pms:anonymize-profiles` komutu, aylık
   görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
   yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
+  görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır.
   Yükseltmede kullanılmayan `profiles.anonymize` yetki satırı ve rol bağları kalkar (`2026_12_30_110000`).
   Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
 - **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan

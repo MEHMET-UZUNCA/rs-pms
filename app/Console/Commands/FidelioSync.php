@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\ReconciliationService;
+use App\Domain\Migration\Sync\FidelioBalancesGate;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use Illuminate\Console\Command;
@@ -26,10 +28,15 @@ class FidelioSync extends Command
         foreach ($properties as $propertyId) {
             $propertyId = (int) $propertyId;
             if ($this->option('balances')) {   // ayrı süreçte, kesin sınır ve kilit altında (ekrandaki düğmeyle aynı yol)
+                if ($why = app(FidelioBalancesGate::class)->message($propertyId)) {   // yalnız geçiş gecesi (docs/28 §28.8)
+                    $this->error('Bakiye: '.$why);
+
+                    return self::FAILURE;
+                }
                 $req = app(FidelioRequests::class)->runNow($propertyId, 'balances');
                 $r = (array) json_decode((string) $req->result, true);
                 if ($req->status !== 'done') {
-                    $this->error('Bakiye: '.($req->error ?? __('pms.fidelio_sync.request_states.'.$req->status)));
+                    $this->error('Bakiye: '.($req->error !== null ? MigrationNote::render((string) $req->error) : __('pms.fidelio_sync.request_states.'.$req->status)));   // kodlu not ekranın dilinde
 
                     return self::FAILURE;
                 }

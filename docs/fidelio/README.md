@@ -38,9 +38,9 @@ Otelin kararıyla profil, rezervasyon ve folyo aktarımının kaynağı `PROISV`
 | Rezervasyonlar ve gecelik satırlar | PRO_ISV_RESERVATIONINFO | |
 | Ek misafirler | PRO_ISV_MULTIGUEST_LIST | Ham kayıt rezervasyon başına; `pms:legacy-stays` geçmiş konaklamanın ek misafirini buradan kurar |
 | Promosyonlar | PRO_ISV_PROMOTIONS | Tamamlama imleci (docs/06 §6.10): geceye bağlanır, yeni kod pasif |
-| Folyo kayıtları | PRO_ISV_POSTINGS | Para birimi ve kur bilgisi kayıtlardan (`POSTING_CURRENCY`, `POSTING_EXCHRATE`) |
+| Folyo kayıtları | PRO_ISV_POSTINGS | Para birimi ve kur bilgisi kayıtlardan (`POSTING_CURRENCY`, `POSTING_EXCHRATE`); geçmiş hareketlerin hepsi bütün kolonlarıyla salt okunur arşivde (`pms_legacy_postings`, docs/06 §6.11) |
 | Kimlik bilgileri | PRO_GIYKIMBIL | |
-| Gelir geçmişi | PRO_ISV_RESERVATIONREVENUE | |
+| Gelir geçmişi | PRO_ISV_RESERVATIONREVENUE | Gece başına bütün satırlar bütün kolonlarıyla salt okunur arşivde (`pms_legacy_revenue`, docs/06 §6.11) |
 | Oda/yatak ve OOO/OOS geçmişi | PRO_ISV_DAILY_ROOMBED_RMTYP, PRO_ISV_OOOROOMBEDS_ROOMTYPE | RS PMS'in ilk kendi gününden önceki günlerin envanteri (docs/06 §6.10); istatistik bundan hesaplanır. V8LIVE'daki YEARVIEW yalnız karşılaştırma içindir |
 | Sanal dahili numaralar | PRO_ISV_VIRTUALNUMBERS | Tamamlama imleci aktarır (docs/06 §6.10); santral entegrasyonuna kadar kullanılmaz |
 | — | PRO_ISV_SAMPLE_INHOUSE | Geçersiz (INVALID), kullanılmaz |

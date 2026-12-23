@@ -30,6 +30,9 @@ class FidelioCompletionTest extends DomainTestCase
             self::profile('3003', 'DEMIR', 'CAN'),
         ]);
         $this->app->instance(FidelioSource::class, $this->source);
+        // Rezervasyon aktarımı bitmiş (tamamlamanın rezervasyon aşaması bitmemiş aktarımı bekler; bekleme FidelioCompletionWaitTest'te)
+        app(\App\Domain\Migration\Sync\FidelioSyncService::class)->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['status' => 'done']);
     }
 
     private static function profile(string $id, string $name1, string $name2, array $extra = []): array

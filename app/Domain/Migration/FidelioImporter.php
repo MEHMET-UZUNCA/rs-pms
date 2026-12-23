@@ -679,7 +679,7 @@ class FidelioImporter
             'letter_greeting' => $this->s($row, 'LETTERGREETING'),
             'gender' => $sex === 1 ? 'male' : ($sex === 2 ? 'female' : null),
             'language_code' => $this->language($this->s($row, 'PROFILELANGUAGE')),
-            'birth_date' => self::date($this->s($row, 'BIRTHDATE')),
+            'birth_date' => self::birthDate($this->s($row, 'BIRTHDATE')),
             'wedding_date' => self::date($this->s($row, 'WEDDINGDAY')),
             'nationality_code' => $this->country($this->s($row, 'NATION')),
             'vip_level_id' => $this->lookup('vip_levels', 'pms_vip_levels', $this->s($row, 'VIPCODE'), false),
@@ -1283,7 +1283,7 @@ class FidelioImporter
         $n = 0;
         $profile = array_filter([
             'father_name' => $this->s($row, 'BABAADI'), 'mother_name' => $this->s($row, 'ANAADI'), 'birth_place' => $this->s($row, 'DOGUMYERI'),
-            'birth_date' => self::date($this->s($row, 'DOGUMTARIHI2')) ?? self::date($this->s($row, 'DOGUMTARIHI')), 'gender' => $this->kbsGender($this->s($row, 'CINSIYET')),
+            'birth_date' => self::birthDate($this->s($row, 'DOGUMTARIHI2')) ?? self::birthDate($this->s($row, 'DOGUMTARIHI')), 'gender' => $this->kbsGender($this->s($row, 'CINSIYET')),
             'marital_status' => $this->kbsMarital($this->s($row, 'MEDENIHALI')), 'occupation' => $this->s($row, 'ISI'),
         ], fn ($v) => $v !== null);
         foreach ($this->fit('pms_profiles', $profile) as $column => $value) {
@@ -2674,6 +2674,20 @@ class FidelioImporter
         return $dt?->toDateString();
     }
 
+    /**
+     * Doğum tarihi: iki haneli yılın yüzyılı belirsizse (20yy bugünden ileri değilse, ör. "15.03.15") okunmaz: boş kalır, ham değer veri
+     * farkında. 20yy ilerideyse 19yy'dir ("15.03.80" → 1980, "15-MAR-45" → 1945).
+     */
+    public static function birthDate(?string $value): ?string
+    {
+        $date = self::date($value);
+        if ($date === null || ! preg_match('/^\d{1,2}[.\/-](?:\d{1,2}|[A-Za-z]{3})[.\/-](\d{2})(?:$|[ T])/', trim((string) $value), $m)) {
+            return $date;
+        }
+
+        return 2000 + (int) $m[1] <= (int) now()->year ? null : (1900 + (int) $m[1]).substr($date, 4);
+    }
+
     public static function dateTime(?string $value): ?string
     {
         return self::parseDate($value)?->toDateTimeString();
@@ -2697,12 +2711,26 @@ class FidelioImporter
         if ($value === '') {
             return null;
         }
+        // Gece yarısı "24:00": gün kaybolmaz, o günün tarihi (ham değer çağıranda / ham kayıtta kalır)
+        if (preg_match('/^(.+?)[ T]24[:.]00(?:[:.]00)?(?:\.0+)?$/', $value, $m)) {
+            return self::parseDate($m[1])?->startOfDay();
+        }
+        // İki haneli yıl (01.02.25, 01/02/25 23:10): Oracle'ın DD-MON-YY kuralı, 00–69 → 20yy, 70–99 → 19yy (doğum tarihi: birthDate)
+        if (preg_match('/^(\d{1,2})([.\/])(\d{1,2})\2(\d{2})((?:[ T].*)?)$/', $value, $m)) {
+            $value = $m[1].$m[2].$m[3].$m[2].((int) $m[4] < 70 ? '20' : '19').$m[4].$m[5];
+        }
         foreach (['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d\TH:i:s', 'Y-m-d', 'd.m.Y H:i:s', 'd.m.Y H:i', 'd.m.Y', 'd/m/Y H:i:s', 'd/m/Y H:i', 'd/m/Y',
             'd-M-y H.i.s', 'd-M-y', 'd-M-Y H:i:s', 'd-M-Y'] as $format) {
             $dt = \DateTimeImmutable::createFromFormat('!'.$format, preg_replace('/\.\d+$/', '', $value));
-            if ($dt !== false && \DateTimeImmutable::getLastErrors() === false) {
+            if ($dt !== false && \DateTimeImmutable::getLastErrors() === false && (int) $dt->format('Y') >= 1000) {
                 return CarbonImmutable::instance($dt);
             }
+        }
+        // Takvimde olmayan gün (31.02.2025) strtotime'da sessizce sonraki aya kayar; yalnız saat ya da yıl ("12:30", "2025") bugüne düşer:
+        // ikisi de okunamaz sayılır (boş kalır, ham değer veri farkında)
+        $parsed = date_parse($value);
+        if ($parsed['error_count'] > 0 || $parsed['warning_count'] > 0 || $parsed['year'] === false || $parsed['month'] === false || $parsed['day'] === false) {
+            return null;
         }
         $ts = strtotime($value);
 

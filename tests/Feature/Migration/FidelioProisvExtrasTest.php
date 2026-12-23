@@ -38,6 +38,9 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $this->res)->orderBy('stay_date')->pluck('id');
         DB::table('pms_reservation_nights')->where('id', $nights[0])->update(['legacy_id' => '800001', 'amount' => 1000]);
         DB::table('pms_reservation_nights')->where('id', $nights[1])->update(['legacy_id' => '800002', 'amount' => 1000]);
+        // Rezervasyon aktarımı bitmiş (tamamlamanın rezervasyon aşaması bitmemiş aktarımı bekler; bekleme FidelioCompletionWaitTest'te)
+        app(\App\Domain\Migration\Sync\FidelioSyncService::class)->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['status' => 'done']);
     }
 
     private function runUntilDone(FidelioCompletion $completion): array

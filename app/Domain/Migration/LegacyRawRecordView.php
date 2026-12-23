@@ -45,10 +45,14 @@ final class LegacyRawRecordView
         if ($reservation->profile_id && DB::table('pms_profiles')->where('id', $reservation->profile_id)->whereNotNull('anonymized_at')->exists()) {
             return null;
         }
-        // Çok odalı Fidelio rezervasyonu RS PMS'te oda başına kayıttır (123, 123-2, …); ham kayıt ana RESERVATION_ID'de
-        $legacy = (string) preg_replace('/-\d+$/', '', (string) $reservation->legacy_id);
 
-        return self::sections((int) $reservation->property_id, 'reservations', $legacy);
+        return self::sections((int) $reservation->property_id, 'reservations', self::baseId($reservation));
+    }
+
+    /** Çok odalı Fidelio rezervasyonu RS PMS'te oda başına kayıttır (123, 123-2, …); ham kayıt ve folyo arşivi ana RESERVATION_ID'de */
+    public static function baseId(Reservation $reservation): string
+    {
+        return (string) preg_replace('/-\d+$/', '', (string) $reservation->legacy_id);
     }
 
     /** @return list<array<string, mixed>>|null */

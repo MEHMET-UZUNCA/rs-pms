@@ -29,7 +29,8 @@
             <span><span class="text-muted">{{ __('pms.prof.stats.no_shows') }}</span> <b>{{ $stats['no_shows'] }}</b></span>
             <span><span class="text-muted">{{ __('pms.prof.stats.first_last') }}</span> <b>{{ $sd($stats['first_stay']) }} – {{ $sd($stats['last_stay']) }}</b></span>
         </div>
-        @php $editRes = auth()->user()?->can('permission', 'reservations.edit'); $editProfile = auth()->user()?->can('permission', 'profiles.edit'); @endphp
+        @php $editRes = auth()->user()?->can('permission', 'reservations.edit'); $editProfile = auth()->user()?->can('permission', 'profiles.edit');
+            $viewFolio = auth()->user()?->can('permission', 'cashiering.billing'); @endphp
         <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]" data-history-total>{{ $history->total() }}</span>
         <table class="grid-table mt-1" data-profile-history><thead><tr><th>{{ __('pms.res.conf_no') }}</th>@if ($profile->type !== 'individual')<th>{{ __('pms.res.guest') }}</th>@endif<th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th>
             <th class="text-right">{{ __('pms.res.nights') }}</th><th>{{ __('pms.res.room') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.history.revenue') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>
@@ -39,6 +40,7 @@
                 <tr data-history-source="{{ $h->source }}" @if ($fid) data-history-legacy="{{ $h->legacy_id }}" @endif @class(['text-muted' => ! $counted])>
                     <td>@if ($fid)@if ($editProfile && $h->has_raw)<a class="text-brand-600 hover:underline" href="{{ route('profiles.fidelio-stay', [$profile, $h->legacy_id]) }}" title="{{ __('pms.prof.legacy_stay_open') }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif
                         <span class="ml-1 rounded border border-line px-1 text-[10px] uppercase text-muted" title="{{ __('pms.prof.legacy_stay_hint') }}">{{ __('pms.prof.legacy_stay_source') }}</span>
+                        @if ($viewFolio && $h->has_folio)<a class="ml-1 text-[11px] text-brand-600 hover:underline" href="{{ route('profiles.fidelio-stay-folio', [$profile, $h->legacy_id]) }}" data-history-folio="{{ $h->legacy_id }}">{{ __('pms.prof.legacy_folio_open') }}</a>@endif
                         @elseif ($editRes)<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $h->id) }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif</td>
                     @if ($profile->type !== 'individual')<td>{{ $h->display_name }}</td>@endif
                     <td>{{ \Illuminate\Support\Carbon::parse($h->arrival_date)->format('d.m.Y') }}</td><td>{{ \Illuminate\Support\Carbon::parse($h->departure_date)->format('d.m.Y') }}</td>
