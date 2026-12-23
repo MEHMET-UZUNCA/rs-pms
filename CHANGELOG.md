@@ -2,6 +2,67 @@
 
 ## Geliştirme
 
+- **Fidelio'da artık olmayan gece promosyonu "artık yok" işaretlenir; en eski gün okumasında geçici hata yeniden denenir (Dev2
+  incelemesi, koordinatör kararı):** tamamlama imlecinin yazdığı gece promosyonu satırı (`legacy_system`) gecenin okuması başarılıyken
+  Fidelio'da artık yoksa (kural kalktı, kod ya da kodsuz kuralın adı / türü değişti, gecenin satırı kalmadı) silinmez, `removed_at` ile
+  işaretlenir; toplama ve PROISV view'ına girmez, geri gelirse işaret kalkar. Kodsuz kuralın adı değişince gece toplamı iki katına çıkmaz.
+  Elle girilen satıra dokunulmaz; view tümden boş dönerse işaretlenmez. En eski envanter günü sorgusunda geçici hata parti hatasıdır
+  (yedek sınıra geçilmez); yedek yalnız sorgu desteklenmiyorsa. Belge: docs/03, docs/06 §6.10. Test: `FidelioProisvExtrasTest`. (M.U)
+- **Müsaitlik yeniden hesabı Fidelio'nun geçmiş gün envanterini ezmez (Dev4 incelemesi):** `AvailabilityService` aralığı yeniden
+  hesaplarken tamamlama imlecinin yazdığı günde (`legacy_system` dolu) oda / OOO / OOS sayısını Fidelio'nunki olarak bırakır; satılan oda ve
+  blok eskisi gibi hesaplanır, `available` bunlardan. Önceden rezervasyon aktarımının sonu, eski gelişli misafirin tarih değişikliği ya da
+  müsaitlik ekranındaki yeniden hesap bu günleri bugünkü oda sayısıyla eziyordu (o günlerin istatistiği de değişirdi). Bugün ve sonrası
+  değişmez. Belge: docs/03, docs/06 §6.10. Test: `FidelioAuditFixesTest`, `FidelioProisvExtrasTest`. (M.U)
+- **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
+  rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
+  konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
+  biter; okunamazsa 12 boş dilim / 1990. Kimliği ya da günü boş satır içeriğiyle (özet anahtarıyla) ham kayıtta, veri farkında. Tek
+  gecenin promosyonu ve sanal numarası tavanı aşarsa sayfalanır. `available` eksiye düşmez; tamamlamanın yazdığı gün (`legacy_system`)
+  yeniden okumada güncellenir, RS PMS satırı korunur. Gece promosyon satırı promosyon + kural koduyla (harfe duyarlı) eşlenir: kural adı
+  değişince çift satır olmaz (Dev3). `kept_rs_pms` veri farkı türlerinde. EN + TR. Belge: docs/03, docs/06 §6.10. Test:
+  `FidelioProisvExtrasTest`, `FidelioCompletionTest`. (M.U)
+- **Gece promosyonu, envanter ve kilit sırası düzeltmeleri (Dev3 incelemesi, f880ed0b):** gecede aynı promosyonun her kuralı ayrı satır
+  (kural kodu / adı / türü gece satırında; aynı kural iki kez gelirse tutar toplanır, hiçbir tutar kaybolmaz); promosyon ve kural kodu
+  kesilmez (3 → 20; tanım ekranı da 20), promosyon Fidelio kodunun tamamıyla bulunur, ayrı kodlar birleşmez, RS PMS'in kodu yalnız aynı
+  kodda bağlanır. PROISV view'ı gece satırının kuralını verir. Günlük oda / OOO view'ı okunamazsa envanter aşaması o turda atlanır,
+  "bitti" yazılmaz; izin gelince *Başlat* yeniden okur. Promosyon ve sanal numara yazımı rezervasyonları ortak sırayla (id) kilitler.
+  Rezervasyon partisi en çok 2000 gece. Belge: docs/03, docs/06 §6.10, kolon-kolon.md. Test: `FidelioProisvExtrasTest`,
+  `FidelioLockRaceTest` (MariaDB). (M.U)
+- **Ek misafir satırları ham kayıtta, geçmiş konaklama yeniden kurulunca ek misafirler döner (Dev4 incelemesi):** `PRO_ISV_MULTIGUEST_LIST`
+  satırları rezervasyon başına ham kayda yazılır; `pms:legacy-stays` misafir satırlarından sonra bu ham kayıtlardan ek misafir
+  (`accompanying`) satırlarını da kurar (anonimleştirilmiş profile yazılmaz, hiçbir satır silinmez) ve sayısını söyler. EN + TR.
+  Belge: docs/06, kolon-kolon.md, README. Test: `ReleaseTwoRehearsalTest`. (M.U)
+- **Tamamlama imleci: yarıda kalan parti hata sayılır; testçi düzeltmeleri:** parti başlamadan durum satırına işaret yazılır; süreç
+  parti bitmeden sonlanırsa (çökme, süre sınırı) sonraki parti bunu hata sayar, üçüncüde imleç duraklar ve aynı parti sonsuz denenmez
+  (Dev4 incelemesi). HATA-147: istek sırasında `complete` türünün adı (TR / EN). Kimlik bildiriminde `DOGUMTARIHI` (DOGUMTARIHI2'nin
+  yedeği) Veri farkı'nda "Saklanmıyor" görünmez. Belge: docs/06 §6.10, kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
+- **Tamamlama imleci inceleme düzeltmeleri (Dev3, 0b1d5e7c):** kimlik bildirimi dilimi plakasını yazacağı rezervasyonları profillerden
+  önce kilitler (ortak sıra rezervasyon → oda → oda tipi → profil; ekranla 1213 yok). `pms_reservation_nights` (property_id, legacy_id)
+  dizini (yeniden çalıştırılabilir, MariaDB'de çevrimiçi; 1 milyon gecede 1,3 sn) ve dilimin gecelerini tek sorguda bulma. Denetim ve parti
+  sonu ayar satırının kilidi altında; parti sürerken *Baştan* basılırsa parti sonu eski konumu yazmaz (tur numarası), o sırada verilen
+  parti büyüklüğü kalır. Tek profilin 50'den çok kimlik bildirimi sayfa sayfa okunur (eskiden yalnız ilki). Alt view dilimi bütün profil
+  eşlemesini okumaz; varsayılan parti 1000 (317 bin profil ~5,5 saat). Belge: docs/06 §6.6, §6.10. Test: `FidelioCompletionTest`,
+  `FidelioProisvExtrasTest`, `FidelioLockRaceTest` (MariaDB). (M.U)
+- **Gece promosyonları, sanal dahili numaralar ve geçmiş oda / OOO envanteri (proisv-tam 2. parça):** tamamlama imlecine iki aşama
+  eklendi. Rezervasyonlar: `PRO_ISV_PROMOTIONS` geceye bağlanır (tutarlar olduğu gibi; gece fiyatı ve folyo değişmez; yeni promosyon
+  kodu pasif ve 0 değerli açılır, var olana dokunulmaz; kural kodu / adı / türü aynen, Veri farkı'nda "Eşleme doğrulanacak"),
+  `PRO_ISV_VIRTUALNUMBERS` numara ve atama olarak. Envanter: `PRO_ISV_DAILY_ROOMBED_RMTYP` ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` yalnız RS PMS'in
+  ilk kendi gününden önceki, satırı olmayan günlerin `pms_inventory_daily`'sine (iş günü ve sonrası, müsaitlik, kapatılmış günün
+  istatistiği değişmez); istatistik `pms:statistics-backfill` ile bundan hesaplanır. Yatak sayıları ham kayıtta, hesaplanandan farklıysa
+  Veri farkı'nda. Her satır ham kayıtta; tekrarında çift kayıt yok. Veri farkına iki yeni tür. EN + TR. Belge: docs/06 §6.10,
+  docs/fidelio/kolon-kolon.md, README. Test: `FidelioProisvExtrasTest`, `FidelioCompletionTest`. (M.U)
+- **proisv-tam düzeltmeleri (main bdf18bdb birleştirildi):** profile bağlı view'ların ham kaydını silen anonimleştirme kodu çıkarıldı.
+  Bağ view'ında bağlı profilin adı ve durumu (`LP_NAME1`, `LP_FORMATTEDNAME`, `LP_ACTIVE_STATUS`) da ham kayıtta durur. Profil kartına
+  medeni hal eklendi (bekâr, evli, dul, boşanmış; doğrulamalı, EN + TR). Fidelio kimlik bildiriminde yalnız E / B eşlenir; başka kod
+  tahmin edilmez, Veri farkı'nda "tanınmayan kod" olarak görülünce eşlenir. Belge: docs/06 §6.10, docs/07, kolon-kolon.md.
+  Test: `FidelioCompletionTest`, `ProfileScreenTest`. (M.U)
+- **Profile bağlı PROISV view'ları ve tamamlama imleci (proisv-tam 1. parça):** kimlik bildirimi (`PRO_GIYKIMBIL`), profil bağları ve
+  kartların her satırı bütün kolonlarıyla profil başına ham kayıtta durur, okunmayan dolu kolon Veri farkında görünür (anonimleştirmede
+  silinir). Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur: baba / ana adı, doğum yeri ve tarihi, cinsiyet, medeni hal, meslek,
+  TC belgesinin seri no ve nüfus kaydı, adresi yoksa ikamet adresi, yoksa telefon / cep, gecenin rezervasyonunda boşsa araç plakası.
+  Yeni *Tamamlama* imleci (Ayarlar → Fidelio aktarımı; `pms:fidelio-complete`) aktarılmış profillere profilleri yeniden okumadan
+  yalnız bu view'ları ekler: parti, duraklat / sürdür / baştan, aktarım kilidi altında, tekrarında çift kayıt yok. EN + TR.
+  Belge: docs/06 §6.10, docs/fidelio/kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
 - **Profilde boşaltılan adres silinir (SORU-39):** adresin alanları boşaltılıp kaydedilince boşalır, hepsi boşsa adres silinir; önceden ülke
   seçili kalınca eski sokak ve şehir sessizce duruyordu. Eski hâli değişiklik kaydında kalır, Fidelio aktarımı geri getirmez. (M.U)
 - **"Fidelio kaydı" ekranı bütün view'ları gösterir (SORU-38):** profilde kimlik bildirimi, bağlı profiller ve üyelik kartları, rezervasyonda ek

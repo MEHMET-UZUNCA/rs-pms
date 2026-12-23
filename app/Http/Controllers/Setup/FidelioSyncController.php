@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Http\Controllers\Controller;
@@ -43,6 +44,8 @@ class FidelioSyncController extends Controller
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
             'detailCounts' => self::detailCounts($p->id),
+            'completion' => app(FidelioCompletion::class)->state($p->id),
+            'completionProgress' => app(FidelioCompletion::class)->progress($p->id),
             // ODBC seçiliyse CLI'nin son bileşen denetimine göre (web sürecinin PHP'sine bakılmaz)
             'odbc' => ($settings['driver'] ?? 'jdbc') !== 'odbc' || (app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->lastRows($p->id)['odbc']['state'] ?? 'ok') !== 'missing',
             'shadow' => MigrationSettings::for($p->id)->shadow(),
@@ -159,6 +162,14 @@ class FidelioSyncController extends Controller
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['sync' => $e->getMessage()]);
         }
+    }
+
+    /** Tamamlama imleci: başlat / duraklat / sürdür / baştan (partileri zamanlayıcı çalıştırır). */
+    public function completion(Request $request, FidelioCompletion $completion, string $action): RedirectResponse
+    {
+        $completion->control(app(Property::class)->id, $action, $request->user()?->id);
+
+        return back()->with('status', __('pms.fidelio_completion.done_'.$action));
     }
 
     /** Geçiş gecesi: içerideki misafirlerin Fidelio açık bakiyeleri. */

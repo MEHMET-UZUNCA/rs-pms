@@ -18,6 +18,9 @@ class Profile extends Model
 
     protected $guarded = ['id'];
 
+    /** Medeni hal (pms_profiles.marital_status). Fidelio kimlik bildirimi yalnız E / B'yi eşler; diğer kodlar veri farkında görülünce eşlenir. */
+    public const MARITAL_STATUSES = ['single', 'married', 'widowed', 'divorced'];
+
     protected function casts(): array
     {
         return [

@@ -199,8 +199,8 @@ final class FidelioColumns
             'BABAADI' => 'pms_profiles.father_name',
             'ANAADI' => 'pms_profiles.mother_name',
             'DOGUMYERI' => 'pms_profiles.birth_place',
-            'DOGUMTARIHI' => 'pms_profiles.birth_date',
-            'DOGUMTARIHI2' => 'Türetilir',
+            'DOGUMTARIHI' => 'pms_profiles.birth_date (DOGUMTARIHI2 okunamazsa yedek; veri farkında sayılmaz)',
+            'DOGUMTARIHI2' => 'pms_profiles.birth_date (önce bu)',
             'XCMS_XCOU_ID_NATION' => 'pms_countries.legacy_id',
             'UYRUGU' => 'pms_profiles.nationality_code',
             'UYRUK_KODU' => 'pms_countries.kbs_code',
@@ -247,12 +247,15 @@ final class FidelioColumns
         ],
         'PRO_ISV_MULTIGUEST_LIST' => [
             'RESERVATION_ID' => 'pms_reservation_guests.reservation_id',
-            'MULTIGUEST_PROFILE_ID' => 'pms_reservation_guests.profile_id',
+            'MULTIGUEST_PROFILE_ID' => 'pms_reservation_guests.profile_id; RS PMS\'te rezervasyonu yoksa pms_legacy_stays (accompanying). Satırlar rezervasyon başına ham kayıtta',
         ],
     ];
 
     /** İngilizce ekranda açıklamalı karşılıklar; burada olmayanın yalnız ilk sözcüğü (Türetilir / Kullanılmaz) çevrilir. */
     private const EN = [
+        'pms_profiles.birth_date (DOGUMTARIHI2 okunamazsa yedek; veri farkında sayılmaz)' => 'pms_profiles.birth_date (fallback when DOGUMTARIHI2 is unreadable; not counted as a data gap)',
+        'pms_profiles.birth_date (önce bu)' => 'pms_profiles.birth_date (used first)',
+        'pms_reservation_guests.profile_id; RS PMS\'te rezervasyonu yoksa pms_legacy_stays (accompanying). Satırlar rezervasyon başına ham kayıtta' => 'pms_reservation_guests.profile_id; without an RS PMS reservation pms_legacy_stays (accompanying). Rows kept raw per reservation',
         'pms_profiles.gender (1 erkek, 2 kadın; 3 ve başkası bilinmiyor → boş)' => 'pms_profiles.gender (1 male, 2 female; 3 and others unknown → empty)',
         'pms_profiles.language_code (tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it; üç harfli ve geçerli iki harfli kod; bilinmeyen boş + eksik kod)' => 'pms_profiles.language_code (single letter T/E/R/G/F/I → tr/en/ru/de/fr/it; three-letter and valid two-letter codes; unknown → empty + missing code)',
         'pms_profile_identities.document_type (PAS pasaport; IDC: uyruk KK → KKTC kimliği, uyruk TR ve geçerli TC → TC kimliği (TCIDNO ile tek kayıt), başkası kimlik kartı)' => 'pms_profile_identities.document_type (PAS passport; IDC: nationality KK → TRNC ID, nationality TR with a valid Turkish ID number → Turkish ID (one record with TCIDNO), otherwise ID card)',

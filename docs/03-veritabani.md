@@ -543,6 +543,8 @@ block_remaining_tentative SMALLINT           — Opsiyon blokta kalan ‹F: TENT
 overbooking_limit    SMALLINT
 out_of_service       SMALLINT                — Bilgi (envanterden düşmez) ‹F: OOSROOMS›
 available            SMALLINT                — physical − ooo − definite − block_remaining_definite
+legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir;
+                                               müsaitlik yeniden hesabı oda / OOO / OOS sayısını korur, yalnız satış / blok kolonlarını yazar)
 updated_at
 UQ(property_id, room_type_id, date)
 ```
@@ -562,14 +564,17 @@ pms_deposit_policy_rules:       id, policy_id FK, due_type (on_booking/days_befo
 
 ### pms_promotions / pms_reservation_night_promotions — Promosyonlar ‹F: PRO_ISV_PROMOTIONS›
 ```
-pms_promotions:                   id, property_id, code VARCHAR(3), name,
+pms_promotions:                   id, property_id, code VARCHAR(20), name,
                                   promo_code VARCHAR(30) null — Çevrimiçi indirim kodu, max_uses null, times_used,
-                                  rule_code VARCHAR(3), rule_name,
+                                  rule_code VARCHAR(20), rule_name, legacy_id (Fidelio kodunun tamamı),
                                   rule_type (free_nights/percent/amount)  — Suite8: 1 Aksiyon (gün indirimi), 2 Erken rezervasyon (%)
                                   value DECIMAL(14,2), stay_from, stay_to, booking_from, booking_to DATE null,
                                   min_nights SMALLINT null, is_active, timestamps, deleted_at
 pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
-                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null
+                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null,
+                                  rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
+                                  legacy_system VARCHAR(20) null — 'fidelio': tamamlama imleci yazdı (elle girilen satırda null)
+                                  removed_at TIMESTAMP null — Fidelio'da artık yok (silinmez, toplama ve PROISV view'ına girmez; geri gelirse null)
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›

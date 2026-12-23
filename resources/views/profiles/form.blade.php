@@ -125,6 +125,9 @@
                     @foreach (['male', 'female'] as $g)<label class="flex items-center gap-1.5"><input type="radio" name="gender" value="{{ $g }}" @checked($v('gender') === $g)> {{ __('pms.prof.genders.'.$g) }}</label>@endforeach
                     <label class="flex items-center gap-1.5 text-muted"><input type="radio" name="gender" value="" @checked(! in_array($v('gender'), ['male', 'female'], true))> —</label>
                 </div>
+                <label for="marital_status">{{ __('pms.prof.marital_status') }}</label>
+                <select id="marital_status" name="marital_status" class="input @error('marital_status') input-error @enderror"><option value=""></option>
+                    @foreach (\App\Domain\Profiles\Models\Profile::MARITAL_STATUSES as $m)<option value="{{ $m }}" @selected($v('marital_status') === $m)>{{ __('pms.prof.marital.'.$m) }}</option>@endforeach</select>
                 <label for="nationality_code">{{ __('pms.prof.nationality') }}</label>
                 <select id="nationality_code" name="nationality_code" class="input"><option value=""></option>@foreach ($countries as $c)<option value="{{ $c->code }}" @selected($v('nationality_code') === $c->code)>{{ $c->{$countryName} }}</option>@endforeach</select>
             @endif

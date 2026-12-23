@@ -15,7 +15,7 @@
     @foreach ($rows as $g)
         @php($f = $g ? 'p-'.$g->id : 'p-new')
         <tr @class(['bg-brand-50/40' => ! $g, 'opacity-60' => $g && ! $g->is_active]) data-promotion="{{ $g->code ?? '' }}">
-            <td><input form="{{ $f }}" name="code" value="{{ $g->code ?? old('code') }}" maxlength="3" class="input uppercase" required aria-label="{{ __('pms.promo.code') }}"></td>
+            <td><input form="{{ $f }}" name="code" value="{{ $g->code ?? old('code') }}" maxlength="20" class="input uppercase" required aria-label="{{ __('pms.promo.code') }}"></td>
             <td><input form="{{ $f }}" name="name" value="{{ $g->name ?? old('name') }}" maxlength="100" class="input" required aria-label="{{ __('pms.promo.name') }}"></td>
             <td><input form="{{ $f }}" name="promo_code" value="{{ $g->promo_code ?? old('promo_code') }}" maxlength="30" class="input" aria-label="{{ __('pms.promo.promo_code') }}"></td>
             <td><select form="{{ $f }}" name="rule_type" class="input" aria-label="{{ __('pms.promo.type') }}">

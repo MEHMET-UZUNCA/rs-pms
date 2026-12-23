@@ -298,6 +298,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             ->whereIn('action', FidelioSyncController::ACTIONS)->name('.control');
         Route::post('/master/{action}', [FidelioSyncController::class, 'master'])->whereIn('action', FidelioSyncController::MASTER)->name('.master');
         Route::post('/balances', [FidelioSyncController::class, 'balances'])->name('.balances');
+        Route::post('/completion/{action}', [FidelioSyncController::class, 'completion'])->whereIn('action', \App\Domain\Migration\Sync\FidelioCompletion::ACTIONS)->name('.completion');
         Route::get('/gaps', [\App\Http\Controllers\Setup\LegacyGapController::class, 'index'])->name('.gaps');
         Route::get('/gaps/export', [\App\Http\Controllers\Setup\LegacyGapController::class, 'export'])->name('.gaps.export');
         Route::post('/gaps/{gap}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'decide'])->whereNumber('gap')->name('.gaps.decide');

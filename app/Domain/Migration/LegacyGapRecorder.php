@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class LegacyGapRecorder
 {
-    public const KINDS = ['unmapped', 'truncated', 'unknown_code', 'unparseable', 'multi_value', 'schema_added', 'schema_removed'];
+    public const KINDS = ['unmapped', 'truncated', 'unknown_code', 'to_verify', 'differs', 'unparseable', 'multi_value', 'schema_added', 'schema_removed', 'kept_rs_pms'];
 
     public const EXAMPLES = 3;
 

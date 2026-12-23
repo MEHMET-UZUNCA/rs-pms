@@ -144,7 +144,7 @@ class ProfileScreenTest extends DomainTestCase
     {
         $this->actingAs($this->user)->post('/profiles/new/individual', [
             'last_name' => 'Özcan', 'first_name' => 'Murat Serdar', 'title' => 'Bay', 'gender' => 'male', 'birth_date' => '15.04.1980', 'birth_place' => 'Lefkoşa',
-            'position' => 'Director', 'department' => 'Sales', 'salutation' => 'Mr. Özcan', 'letter_greeting' => 'Dear Mr. Özcan', 'wedding_date' => '20.06.2010',
+            'marital_status' => 'widowed', 'position' => 'Director', 'department' => 'Sales', 'salutation' => 'Mr. Özcan', 'letter_greeting' => 'Dear Mr. Özcan', 'wedding_date' => '20.06.2010',
             'nationality_code' => 'TR', 'language_code' => 'tr', 'mobile' => '+90 533 123 45 67', 'email' => 'murat@example.com',
             'address' => ['line1' => 'Kordonboyu 20', 'city' => 'Girne', 'country_code' => 'CY'], 'active' => '1', 'store_private_data' => '1',
             'documents_sent' => '1', 'documents' => [['type' => 'passport', 'number' => 'U 1234567'], ['type' => '', 'number' => '']],
@@ -153,6 +153,9 @@ class ProfileScreenTest extends DomainTestCase
         $p = Profile::where('last_name', 'Özcan')->firstOrFail();
         $this->assertSame(['Özcan, Murat Serdar', 'individual', '1980-04-15', 'tr', 'active', 'Director', 'Sales', 'Lefkoşa', '2010-06-20'],
             [$p->display_name, $p->type, $p->birth_date->toDateString(), $p->language_code, $p->status, $p->position, $p->department, $p->birth_place, $p->wedding_date->toDateString()]);
+        $this->assertSame('widowed', $p->marital_status);
+        $this->actingAs($this->user)->get(route('profiles.edit', $p))->assertOk()->assertSee('<option value="widowed" selected>'.__('pms.prof.marital.widowed'), false);
+        $this->actingAs($this->user)->put('/profiles/'.$p->id, ['last_name' => 'Özcan', 'marital_status' => 'engaged'])->assertSessionHasErrors('marital_status');
         $this->assertSame('Girne', $p->addresses()->value('city'));
         $this->assertSame('+905331234567', $p->communications()->where('type', 'mobile')->value('value_normalized'));
         $doc = DB::table('pms_profile_identities')->where('profile_id', $p->id)->sole();

@@ -10,6 +10,7 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyMissingCodes;
 use App\Domain\Migration\LegacyRawRecords;
+use App\Domain\Migration\LegacyStays;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Profiles\Models\Profile;
@@ -354,7 +355,9 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $reads = count($this->source->statsReads);
         DB::table('pms_legacy_stays')->delete();
         $this->artisan('pms:legacy-stays')->assertSuccessful();
-        $this->assertSame(28, DB::table('pms_legacy_stays')->count(), 'ek misafir satırı ham kayıtta yok (yeniden kurulmaz), gerisi aynı');
+        $this->assertSame(29, DB::table('pms_legacy_stays')->count(), 'ek misafir de ham kayıttan döner (inceleme Dev4), satır sayısı aynı');
+        $this->assertSame(['accompanying', $this->profileId('1003')], [$stay('6001', '1003')->role, (int) $stay('6001', '1003')->profile_id]);
+        $this->assertSame(['RESERVATION_ID' => '6001', 'MULTIGUEST_PROFILE_ID' => '1003'], LegacyStays::expand(LegacyRawRecords::get($this->property, 'guests', '6001'))[0]);
         $this->assertSame(290.0, (float) $stay('6001')->amount);
         $this->assertSame($reads, count($this->source->statsReads));
 
@@ -364,7 +367,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame(5, DB::table('pms_legacy_stays')->where('profile_id', $keep->id)->count(), '4 taşınan + kendi no-show satırı');
         $this->assertStringContainsString('data-history-legacy="6001"', $this->actingAs($this->user)->get(route('profiles.summary', $keep))->getContent());
         $this->artisan('pms:legacy-stays')->assertSuccessful();
-        $this->assertSame(28, DB::table('pms_legacy_stays')->count(), 'birleştirme ve yeniden kurma satır kaybettirmez');
+        $this->assertSame(29, DB::table('pms_legacy_stays')->count(), 'birleştirme ve yeniden kurma satır kaybettirmez');
         $this->assertSame(5, DB::table('pms_legacy_stays')->where('profile_id', $keep->id)->count());
     }
 
