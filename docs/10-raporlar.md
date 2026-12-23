@@ -77,6 +77,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | # | Rapor | İçerik | Süzgeç |
 |---|---|---|---|
 | FI1 | Department Code Totals (C4700) | Departman kodu bazında adet, net, vergi, brüt, grup ara toplamları | Tarih aralığı, kod grubu |
+| FI15 | P4556 Department code totals by not yet printed invoices (daily) with tax group | `department_totals_tax`: günün gelir kayıtları departman koduna göre, kodun **vergi grubunda** (Ayarlar → Departman kodlarındaki vergiler; birden çok vergili kod "KDV 10 + Konaklama vergisi" grubunda, vergisiz kod "Vergi grubu yok" en sonda) gruplu: kod, açıklama, adet, miktar, net, vergi, brüt; grup başına ara toplam, genel toplam gelir toplamı. Seçim "Faturası basılmamış" (varsayılan): henüz faturaya girmemiş kayıtlar (`invoice_id` boş; iptal edilen faturanın kayıtları yeniden açıktır); "Tüm kayıtlar": bütün gelir kayıtları | Tarih, seçim |
 | FI2 | Daily Revenue | Gün gün gelir (oda, yiyecek, içecek, diğer), toplam | Tarih aralığı |
 | FI3 | Revenue by Room | Oda bazında: her oda için gün gün oda geliri ve ekstra harcamalar | Tarih aralığı, oda tipi, kat |
 | FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kaynak (dil dosyasından: Gece kapanışı, İptal cezası, Ön fatura, Giriş … — `pms.reports.posting_sources`; tanımsız kaynak ham yazılır), kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
@@ -161,10 +162,11 @@ uydurulmaz, bilinmeyenin numarası yoktur (`ReportCatalog::FIDELIO`). Otelin num
 | Basit komisyon (FI14) | commission | 4589 | Suite8 Miscellaneous Manual s.103–105 (`FCR_PMS_4589_SIMPLE_COMMISS`): acenta / kaynak / şirket adı, rezervasyonlar, acenta başına toplam |
 | Kat hizmetleri arama sonucu (HK6) | housekeeping_search | 4415 | Suite8 Rooms Management Manual s.39, Setup Manual s.416 (`FCR_PMS_4415_HSK_ROOMS_PER_SEARCH`): Housekeeping ekranındaki aramanın yazdırılması |
 
-Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil); P4556 (vergi grubuna göre, faturası basılmamış
-departman toplamları; henüz ayrı rapor değil).
+| P4556 faturası basılmamış departman toplamları, vergi grubuyla (FI15) | department_totals_tax | P4556 | Otel, docs/fidelio/eslesme.md (25.11.2026) |
 
-**Seçim kipi:** bazı raporlarda süzgeç satırında "Seçim" listesi vardır (RT3 P4333, RT4 P4324, RT5 P4329). İlk kip
+Bağlanmayanlar: C4514 "cari bakiyeler" (yaşlandırma mı bakiye listesi mi belli değil).
+
+**Seçim kipi:** bazı raporlarda süzgeç satırında "Seçim" listesi vardır (RT3 P4333, RT4 P4324, RT5 P4329, FI15 P4556). İlk kip
 varsayılandır; gece kapanışı paketi ve zamanlanmış görevler varsayılan kiple çalışır, eski çıktı değişmez. Seçilen kip basılı raporun
 parametre satırında yazar, favori raporda saklanır; bilinmeyen değer varsayılana düşer.
 

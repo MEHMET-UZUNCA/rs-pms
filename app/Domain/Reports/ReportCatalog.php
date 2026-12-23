@@ -48,6 +48,7 @@ class ReportCatalog
         'deposit_ledger' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'depositLedger', 'landscape' => true],   // Suite8 Deposit Ledger
         'invoice_journal' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'invoiceJournal', 'landscape' => true],   // Suite8 Invoice Journal
         'tax' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'tax'],
+        'department_totals_tax' => ['group' => 'finance', 'filters' => ['date'], 'modes' => ['unbilled', 'all'], 'method' => 'departmentTotalsByTax'],   // P4556
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
         'revenue_by_room' => ['group' => 'finance', 'filters' => ['range', 'room_type'], 'method' => 'revenueByRoom'],
         'forecast_segment' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'forecastSegment', 'landscape' => true],
@@ -74,7 +75,7 @@ class ReportCatalog
     public const FIDELIO = [
         'arrivals' => ['P4002'], 'in_house' => ['P4001'], 'cancellations' => ['C4506'], 'nationality' => ['P4707'], 'free_rooms' => ['C4401'],
         'manager' => ['C8900', 'P4706'], 'department_totals' => ['C4700'], 'daily_revenue' => ['P4520'], 'cashier' => ['C4504'],
-        'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'], 'rate_discrepancy_detailed' => ['P4329'],
+        'by_rate_code' => ['C4330'], 'forecast_segment' => ['P4473', 'C4473'], 'acg_summary' => ['P4333'], 'rate_discrepancy' => ['P4324'], 'rate_discrepancy_detailed' => ['P4329'], 'department_totals_tax' => ['P4556'],
         'rate_changes' => ['P4341'], 'rate_distribution' => ['P4039'], 'discounts' => ['P4326'], 'blocks_by_type' => ['P4375'],
         'ar_aging' => ['4610'], 'ar_aging_by_type' => ['4609'], 'commission' => ['4589'],
         'housekeeping_search' => ['4415'],   // rapor ağacında değil: kat hizmetleri ekranından yazdırılır (SCREEN_PRINTS)

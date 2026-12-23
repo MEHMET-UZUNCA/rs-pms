@@ -1108,6 +1108,32 @@ class ReportBuilder
             $rows, ['time' => __('pms.reports.total'), 'guest' => count($rows)]);
     }
 
+    /**
+     * P4556 Department code totals by not yet printed invoices (daily) with tax group: günün gelir kayıtları departman koduna göre, kodun vergi
+     * grubunda (Ayarlar → Departman kodlarındaki vergiler; ör. "VAT 5 %") gruplu, grup ara toplamı. Kip "faturası basılmamış" (varsayılan):
+     * henüz faturaya girmemiş kayıtlar (iptal edilen faturanın kayıtları yeniden açıktır); "tümü": bütün kayıtlar.
+     */
+    private function departmentTotalsByTax(): array
+    {
+        $rows = $this->postings()->where('t.type', 'revenue')->when($this->f['mode'] !== 'all', fn ($q) => $q->whereNull('p.invoice_id'))
+            ->groupBy('t.id', 't.code', 't.name')
+            ->selectRaw('t.id, t.code, t.name, COUNT(*) AS cnt, SUM(p.quantity) AS qty, SUM(p.net_amount) AS net, SUM(p.tax_amount) AS tax, SUM(p.amount) AS gross')->get();
+        $taxes = DB::table('pms_transaction_code_taxes as ct')->join('pms_taxes as x', 'x.id', '=', 'ct.tax_id')->whereIn('ct.transaction_code_id', $rows->pluck('id'))
+            ->orderBy('x.code')->get(['ct.transaction_code_id', 'x.code', 'x.name'])->groupBy('transaction_code_id');
+        $none = __('pms.reports.no_tax_group');
+        $data = $rows->map(function ($r) use ($taxes, $none) {
+            $group = ($taxes[$r->id] ?? collect())->map(fn ($x) => $x->name)->implode(' + ') ?: $none;
+
+            return ['_group' => $group, 'tax_group' => $group, 'code' => $r->code, 'name' => $r->name, 'count' => (int) $r->cnt, 'quantity' => (int) round((float) $r->qty),
+                'net' => round((float) $r->net, 2), 'tax_amount' => round((float) $r->tax, 2), 'gross' => round((float) $r->gross, 2)];
+        })->sortBy(fn ($r) => [$r['tax_group'] === $none ? 1 : 0, $r['tax_group'], sprintf('%012d', (int) $r['code']), $r['code']])->values();
+
+        return $this->result([['tax_group', 'text'], ['code', 'text'], ['name', 'text'], ['count', 'int'], ['quantity', 'int'], ['net', 'money'], ['tax_amount', 'money'], ['gross', 'money']],
+            $data, ['tax_group' => __('pms.reports.revenue_total'), 'count' => (int) $data->sum('count'), 'quantity' => (int) $data->sum('quantity'), 'net' => round($data->sum('net'), 2),
+                'tax_amount' => round($data->sum('tax_amount'), 2), 'gross' => round($data->sum('gross'), 2)],
+            ['by' => 'tax_group', 'sum' => ['count', 'quantity', 'net', 'tax_amount', 'gross']]);
+    }
+
     // ------------------------------------------------------------ yardımcılar
 
     private function reservations(): Builder

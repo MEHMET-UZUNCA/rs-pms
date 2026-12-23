@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reports\ReportBuilder;
+use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -12,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
- * Rapor eksikleri: süzgeç kipleri (P4039 tarih aralığı, P4333 geliş / çıkış, P4324 / P4329 kipleri). Toplamlar bağımsız SQL ile karşılaştırılır;
+ * Rapor eksikleri: P4556 (faturası basılmamış, vergi grubuyla) ve süzgeç kipleri (P4039 tarih aralığı, P4333 geliş / çıkış, P4324 / P4329 kipleri). Toplamlar bağımsız SQL ile karşılaştırılır;
  * varsayılan kip eski davranışla aynı.
  */
 class ReportGapsTest extends DomainTestCase
@@ -34,6 +37,42 @@ class ReportGapsTest extends DomainTestCase
     private function report(string $key, string $from, ?string $to = null, ?string $mode = null, array $more = []): array
     {
         return app(ReportBuilder::class)->run($key, $this->p, ['from' => CarbonImmutable::parse($from), 'to' => CarbonImmutable::parse($to ?? $from), 'mode' => $mode] + $more);
+    }
+
+    public function test_p4556_unbilled_department_totals_by_tax_group(): void
+    {
+        $day = '2026-12-01';
+        $result = $this->report('department_totals_tax', $day);
+        $this->assertSame('unbilled', ReportCatalog::mode(ReportCatalog::REPORTS['department_totals_tax'], null));
+        $sql = fn (bool $unbilled) => DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $this->property)
+            ->where('p.business_date', $day)->where('t.type', 'revenue')->when($unbilled, fn ($q) => $q->whereNull('p.invoice_id'));
+        $this->assertGreaterThan(0, $sql(true)->count(), 'demo verisinde günün gelir kaydı var');
+        $this->assertSame(round((float) $sql(true)->sum('p.net_amount'), 2), $result['totals']['net']);
+        $this->assertSame(round((float) $sql(true)->sum('p.amount'), 2), $result['totals']['gross']);
+        $this->assertSame($sql(true)->count(), $result['totals']['count']);
+        // Vergi grubu ara toplamı = o gruptaki kodların kayıtları (bağımsız)
+        foreach (collect($result['rows'])->groupBy('tax_group') as $group => $rows) {
+            $codes = $rows->pluck('code')->all();
+            $this->assertSame(round((float) $sql(true)->whereIn('t.code', $codes)->sum('p.net_amount'), 2), round($rows->sum('net'), 2), $group);
+        }
+        // Fatura kesilince kayıtları "basılmamış"tan çıkar; "tümü" kipinde kalır
+        $folio = Folio::query()->whereIn('id', DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.business_date', $day)->where('t.type', 'revenue')->whereNull('p.invoice_id')->select('p.folio_id'))->orderBy('id')->firstOrFail();
+        app(InvoiceService::class)->issue($folio, ['name' => 'Fatura'], null, true);
+        $this->assertTrue(DB::table('pms_postings')->where('folio_id', $folio->id)->whereNotNull('invoice_id')->exists());
+        $after = $this->report('department_totals_tax', $day);
+        $this->assertSame(round((float) $sql(true)->sum('p.net_amount'), 2), $after['totals']['net']);
+        $this->assertLessThan($result['totals']['net'], $after['totals']['net']);
+        $all = $this->report('department_totals_tax', $day, null, 'all');
+        $this->assertSame(round((float) $sql(false)->sum('p.net_amount'), 2), $all['totals']['net']);
+        // Ekran, yazdır (kip parametre satırında), CSV; P4556 numarası
+        $this->actingAs($this->user)->get('/reports?r=department_totals_tax&show=1&from=01.12.2026')->assertOk()->assertSee('data-report-mode', false)
+            ->assertSee('P4556 '.__('pms.reports.r.department_totals_tax'));
+        $this->actingAs($this->user)->get('/reports?r=department_totals_tax&format=print&from=01.12.2026&mode=all')->assertOk()
+            ->assertSee(__('pms.reports.mode').' '.__('pms.reports.modes.all'));
+        $csv = $this->actingAs($this->user)->get('/reports?r=department_totals_tax&format=csv&from=01.12.2026');
+        $this->assertStringStartsWith('attachment; filename=rapor-P4556-department_totals_tax-', (string) $csv->headers->get('content-disposition'));
+        $this->assertStringContainsString(__('pms.reports.col.tax_group'), $csv->streamedContent());
     }
 
     public function test_filter_modes_keep_the_default_and_match_sql(): void
@@ -104,11 +143,12 @@ class ReportGapsTest extends DomainTestCase
         $this->actingAs($this->user)->get('/reports?r=blocks_by_type&format=print&from=01.12.2026&to=14.12.2026')->assertOk()->assertSee('02.12.2026');
     }
 
-    /** Yetki: kipli fiyat raporu ön büro rolüne açık. */
+    /** Yetki: finans raporu (P4556) ön büro rolüne kapalı; fiyat raporları açık. */
     public function test_permissions_follow_the_report_group(): void
     {
         $u = User::create(['username' => 'FOA1', 'name' => 'Ön', 'email' => 'foa1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
+        $this->actingAs($u)->get('/reports?r=department_totals_tax')->assertForbidden();
         $this->actingAs($u)->get('/reports?r=rate_discrepancy_detailed&show=1&mode=in_house')->assertOk();
     }
 }
