@@ -120,7 +120,7 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->runUntilDone($completion);
         $this->assertSame(['R2' => 200.0], $live());
         $this->assertSame(2, DB::table('pms_reservation_night_promotions')->count(), 'eski satır silinmez');
-        $this->assertSame([200.0], DB::table('PRO_ISV_PROMOTIONS')->pluck('LOCAL_AMOUNT')->map(fn ($v) => (float) $v)->all());
+        $this->assertSame([200.0], DB::table('pro_isv_promotions')->pluck('LOCAL_AMOUNT')->map(fn ($v) => (float) $v)->all());
     }
 
     public function test_past_inventory_is_written_only_before_the_first_own_day_and_never_over_rs_pms(): void
