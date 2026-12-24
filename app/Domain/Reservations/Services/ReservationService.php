@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reservations\Services;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
@@ -13,14 +12,17 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Housekeeping\Support\UndoRoomStatus;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\PromotionService;
@@ -32,8 +34,9 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\NightRows;
-use App\Domain\Reservations\Support\ShareRate;
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Domain\Reservations\Support\ShareRate;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -862,7 +865,7 @@ class ReservationService
                 $stays = Reservation::query()->where('room_id', $previous)->where('status', 'in_house')->where('id', '<>', $reservation->id)->orderBy('id')->pluck('id');
                 if ($stays->isEmpty()) {
                     $old?->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
-                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $previous, 'room_move', $userId);   // MUR / DND kalkar
+                    app(RoomServiceFlagService::class)->clear($reservation->property_id, (int) $previous, 'room_move', $userId);   // MUR / DND kalkar
                 } elseif ($old) {
                     $old->update(['fo_status' => 'occupied', 'current_reservation_id' => $stays->contains((int) $old->current_reservation_id) ? $old->current_reservation_id : $stays->first()]);
                 }
@@ -1050,7 +1053,7 @@ class ReservationService
                     $status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_out');
                     Room::query()->whereKey($reservation->room_id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]
                         + ($status ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
-                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $reservation->room_id, 'check_out', $userId);   // MUR / DND kalkar
+                    app(RoomServiceFlagService::class)->clear($reservation->property_id, (int) $reservation->room_id, 'check_out', $userId);   // MUR / DND kalkar
                 }
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
@@ -1091,7 +1094,7 @@ class ReservationService
         $before = $balance();
         DB::transaction(function () use ($reservation, $userId) {
             ReservationLock::rows([$reservation->id]);   // rezervasyon haklardan önce (çek kaydıyla aynı sıra)
-            app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId);
+            app(AllowanceService::class)->settle(null, $reservation->id, null, $userId);
         });
 
         return round($balance() - $before, 2);
@@ -1115,8 +1118,8 @@ class ReservationService
                 }
                 try {
                     $round = DB::table('pms_postings')->where('idempotency_key', 'like', "dayuse:{$night->id}:%:room")->count() + 1;
-                    app(\App\Domain\NightAudit\Services\NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
-                } catch (\App\Domain\Cashiering\Exceptions\PostingException $e) {
+                    app(NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
+                } catch (PostingException $e) {
                     throw new ReservationException($e->getMessage());
                 }
             });

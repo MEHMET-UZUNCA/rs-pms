@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CreditLimitService;
+use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Support\RoomConnections;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
@@ -30,13 +33,13 @@ use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
+use App\Support\Phone;
 use App\Support\RecordLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use App\Domain\Inventory\Support\RoomConnections;
-use App\Domain\Inventory\Support\RoomLock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -425,7 +428,7 @@ class ReservationCardController extends Controller
         foreach (['phone' => 'phone', 'email' => 'email'] as $field => $type) {
             if (! empty($data[$field])) {
                 $profile->communications()->create(['type' => $type, 'value' => $data[$field], 'is_primary' => true,   // HATA-122: kopya aramasında bulunur
-                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : \App\Support\Phone::normalize($data[$field], $propertyId)]);   // Düşük (c)
+                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : Phone::normalize($data[$field], $propertyId)]);   // Düşük (c)
             }
         }
 
@@ -591,7 +594,7 @@ class ReservationCardController extends Controller
     /**
      * B6: rezervasyonun odasına bağlı odalar ve konaklama tarihlerinde o odalardaki rezervasyonlar (aile / grup bağlantılı oda isteği).
      *
-     * @return list<array{number: string, stays: \Illuminate\Support\Collection<int, object>}>
+     * @return list<array{number: string, stays: Collection<int, object>}>
      */
     private function connectedStays(int $p, Reservation $reservation): array
     {
@@ -684,7 +687,7 @@ class ReservationCardController extends Controller
             'negotiated' => app(ProfileExtrasService::class)->negotiatedFor($p,
                 Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
                 ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
-            'companions' => $reservation->exists ? app(\App\Domain\Reservations\Services\ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
+            'companions' => $reservation->exists ? app(ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
                 $reservation->source_profile_id, $reservation->group_profile_id]))->get(),
             'boards' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'board')->whereNull('deleted_at')->orderBy('id')->get(),
@@ -712,7 +715,7 @@ class ReservationCardController extends Controller
                 ->get(['r.id', 'r.is_share', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
                     'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
             'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
-            'windowTypes' => \App\Domain\Cashiering\Services\FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
+            'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'r.share_role', 'g.display_name']) : collect(),

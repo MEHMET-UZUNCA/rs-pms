@@ -898,7 +898,7 @@ Kaya, Ayşe
             'pms_security_deposits' => 'Güvence depozitoları', 'pms_settings' => 'Ayarlar', 'pms_logo_account_mappings' => 'Logo hesap eşlemeleri',
             'pms_migration_checklist' => 'Geçiş adımları',
         ],
-        'fields' => [ 'fx_contract_date' => 'Sözleşme kuru günü', 'fx_refresh_at_check_in' => 'Girişte kuru yenile', 'fx_refresh_method' => 'Kur yenileme yöntemi', 'fx_refresh_value' => 'Kur yenileme değeri', 'fx_refresh_day' => 'Kur yenileme günü',
+        'fields' => ['fx_contract_date' => 'Sözleşme kuru günü', 'fx_refresh_at_check_in' => 'Girişte kuru yenile', 'fx_refresh_method' => 'Kur yenileme yöntemi', 'fx_refresh_value' => 'Kur yenileme değeri', 'fx_refresh_day' => 'Kur yenileme günü',
             'token_prefix' => 'Anahtarın başı', 'scopes' => 'Kapsam', 'expires_at' => 'Geçerlilik sonu', 'last_used_at' => 'Son kullanım', 'read_per_minute' => 'Dakikada okuma', 'write_per_minute' => 'Dakikada yazma',
             'uses_block_rate' => 'Blok fiyatında', 'block' => 'Blok', 'over_quota' => 'Kotası yetmeyen geceler',
             'id' => 'Kayıt no', 'allotted' => 'Kota', 'picked_up' => 'Alınan', 'released' => 'Bırakılan', 'rate_override' => 'Gece fiyatı', 'block_id' => 'Blok',
@@ -2241,7 +2241,7 @@ Kaya, Ayşe
         'mrz_lang_missing' => 'MRZ eğitim verisi (mrz.traineddata ya da ocrb.traineddata) kurulu değil: yalnız "eng" ile ad satırı okunamayabilir. Kurulum: docs/23 §23.2.',
     ],
     'promo' => [
-        'err_disabled' => 'Promosyonlar kapalı (Ayarlar → Rezervasyon seçenekleri → Fiyat ve paket).', 
+        'err_disabled' => 'Promosyonlar kapalı (Ayarlar → Rezervasyon seçenekleri → Fiyat ve paket).',
         'title' => 'Promosyonlar',
         'subtitle' => 'Fiyat kodundan gelen gecelere indirim (Suite8 Promotions). Rezervasyon kartında seçilir.',
         'code' => 'Kod',

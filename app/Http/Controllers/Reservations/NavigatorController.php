@@ -4,35 +4,38 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Core\Models\Property;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Support\UndoRoomStatus;
+use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\LegacyRawRecordView;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
-use App\Support\Like;
-use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
-use App\Domain\Reservations\Support\PolicyActions;
+use App\Domain\Reservations\Services\AcceptableWaitlist;
+use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationExtrasService;
-use App\Domain\Housekeeping\Services\HousekeepingService;
-use App\Domain\Housekeeping\Support\UndoRoomStatus;
-use App\Domain\Reservations\Services\AcceptableWaitlist;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
-use App\Domain\Inventory\Models\Room;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\AmountInput;
 use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
+use App\Support\Like;
 use App\Support\UserPreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -190,7 +193,7 @@ class NavigatorController extends Controller
         $reservation->refresh();
         $back = back()->with('status', __('pms.res.checked_in', ['name' => $reservation->profile?->display_name, 'room' => $reservation->room?->number]))->with('selected', $reservation->id);
         // Suite8: girişte gösterilecek uyarılar ve notlar
-        if ($messages = app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
+        if ($messages = app(ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
             $back->with('alerts', $messages);
         }
         // Suite8 Master / Slave: girişler ayrıdır, girişte paylaşanların girişi sorulur
@@ -256,7 +259,7 @@ class NavigatorController extends Controller
                 $service->reinstate($reservation, $request->user()->id);
                 foreach ($reverse ? $live : [] as $posting) {
                     try {
-                        app(\App\Domain\Cashiering\Services\PostingService::class)->reverse($posting, isset($data['reason_code_id']) ? (int) $data['reason_code_id'] : null,
+                        app(PostingService::class)->reverse($posting, isset($data['reason_code_id']) ? (int) $data['reason_code_id'] : null,
                             $note ?: __('pms.res.penalty_reversed_note'), $request->user()->id);
                     } catch (PostingException $e) {
                         throw new ReservationException($e->getMessage());
@@ -279,7 +282,7 @@ class NavigatorController extends Controller
         try {
             $service->confirmWaitlist($reservation, $request->user()->id);
         } catch (ReservationException $e) {
-            $retry = str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+            $retry = str_starts_with($e->getMessage(), BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
                 ? route('reservations.confirm-waitlist', $reservation) : null;
 
             return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
@@ -314,7 +317,7 @@ class NavigatorController extends Controller
             $reservation = $service->undoCheckOut($reservation, $request->user()->id);
         } catch (ReservationException $e) {
             // SORU-11: geri gelen geceler overbooking'e düşerse yetkili "yine de" ile onaylar (kartla aynı kural)
-            $retry = str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+            $retry = str_starts_with($e->getMessage(), BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
                 ? route('reservations.undo-check-out', $reservation) : null;
 
             return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
@@ -334,7 +337,7 @@ class NavigatorController extends Controller
         try {
             $action();
         } catch (ReservationException $e) {
-            $retry = $overbookRetry && str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK)
+            $retry = $overbookRetry && str_starts_with($e->getMessage(), BookingRules::OVERBOOK_MARK)
                 && Gate::allows('permission', 'reservations.overbooking') ? $overbookRetry : null;
 
             return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);

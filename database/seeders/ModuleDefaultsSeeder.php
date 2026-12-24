@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Cashiering\Services\FolioService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -90,7 +91,7 @@ class ModuleDefaultsSeeder extends Seeder
         $this->codes('ar_write_off', [['BAD', 'Tahsil edilemeyen / Bad debt'], ['SMALL', 'Küçük bakiye / Small balance'], ['DISC', 'İndirim / Discount'], ['OTHER', 'Diğer / Other']]);
         // SORU-19 / 6: pencere tipleri (Suite8 varsayılanı): 1 misafir, 2 şirket, 3 ekstra, 4 acente — yalnız eksikler
         if (! DB::table('pms_window_types')->where('property_id', $this->propertyId)->whereNotNull('window')->exists()) {
-            $t = \App\Domain\Cashiering\Services\FolioService::DEFAULT_WINDOW_TYPES;   // ekranda dil dosyasındaki ad (düşük m)
+            $t = FolioService::DEFAULT_WINDOW_TYPES;   // ekranda dil dosyasındaki ad (düşük m)
             $this->rows('pms_window_types', [['GST', $t['GST'], 1, 'guest'], ['CMP', $t['CMP'], 2, 'company'], ['EXT', $t['EXT'], 3, 'guest'],
                 ['AGT', $t['AGT'], 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
         }

@@ -897,7 +897,7 @@ Müller, Anna
             'pms_security_deposits' => 'Security deposits', 'pms_settings' => 'Settings', 'pms_logo_account_mappings' => 'Logo account mappings',
             'pms_migration_checklist' => 'Migration steps',
         ],
-        'fields' => [ 'fx_contract_date' => 'Contracted rate date', 'fx_refresh_at_check_in' => 'Refresh exchange rate at check in', 'fx_refresh_method' => 'Exchange rate refresh method', 'fx_refresh_value' => 'Exchange rate refresh value', 'fx_refresh_day' => 'Exchange rate refresh day',
+        'fields' => ['fx_contract_date' => 'Contracted rate date', 'fx_refresh_at_check_in' => 'Refresh exchange rate at check in', 'fx_refresh_method' => 'Exchange rate refresh method', 'fx_refresh_value' => 'Exchange rate refresh value', 'fx_refresh_day' => 'Exchange rate refresh day',
             'token_prefix' => 'Key prefix', 'scopes' => 'Scope', 'expires_at' => 'Valid until', 'last_used_at' => 'Last used', 'read_per_minute' => 'Reads per minute', 'write_per_minute' => 'Writes per minute',
             'uses_block_rate' => 'On the block rate', 'block' => 'Block', 'over_quota' => 'Nights over the allotment',
             'id' => 'Record no.', 'allotted' => 'Allotted rooms', 'picked_up' => 'Picked up', 'released' => 'Released', 'rate_override' => 'Night rate',
@@ -2238,7 +2238,7 @@ Müller, Anna
         'mrz_lang_missing' => 'MRZ training data (mrz.traineddata or ocrb.traineddata) is not installed: with "eng" only, the name line may not be read. Setup: docs/23 §23.2.',
     ],
     'promo' => [
-        'err_disabled' => 'Promotions are off (Setup → Reservation Options → Rates and packages).', 
+        'err_disabled' => 'Promotions are off (Setup → Reservation Options → Rates and packages).',
         'title' => 'Promotions',
         'subtitle' => 'Discount on nights priced from the rate code (Suite8 Promotions). Selected on the reservation card.',
         'code' => 'Code',

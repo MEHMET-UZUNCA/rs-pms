@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Cashiering;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Exceptions\RefundCapException;
@@ -27,6 +26,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Http\Controllers\Controller;
 use App\Rules\NonZeroAmount;
 use App\Support\AmountInput;
