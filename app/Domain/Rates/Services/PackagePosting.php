@@ -2,6 +2,8 @@
 
 namespace App\Domain\Rates\Services;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
@@ -17,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  *  - Ritim: every_night (her gece), arrival (yalnız geliş gecesi), departure (yalnız son gece), once (paket döneminin ilk gecesi, bir kez).
  *  - Fiyata dahil paket oda ücretinden düşülür; dahil olmayan paket ritim gecesinde ayrıca ücretlendirilir.
  *  - Ek paketler (pms_reservation_packages) rezervasyon kartından eklenir: tarih aralığında, adet × eleman tutarı (ya da adet × elle tutar).
+ *  - Para birimi (Suite8 Packages → Currency, HATA-159): eleman kendi dövizindeyse o gecenin fiyat kodu kuruyla (rateCodeRate) gecenin dövizine
+ *    çevrilir; boşsa (alan gelmeden önceki eleman) tutar gecenin dövizindedir. Elle tutar, girildiği andaki eleman para birimindedir.
  *  - Allowance (harcama hakkı) elemanı normal paket satırı olarak yazılır; gece kapanışı ona bir hak açar, Simphony harcaması haktan düşer (AllowanceService).
  */
 class PackagePosting
@@ -56,8 +60,49 @@ class PackagePosting
     }
 
     /**
+     * HATA-159: tutarı elemanın para biriminden gecenin dövizine çevirir. Dönen: [gecenin dövizinde tutar, otel parasında kesin tutar].
+     * Kesin tutar yalnız çevrilende doludur (500 TRY kahvaltı folyoya 500 yazılsın; EUR'ya çevrilip geri çevrilince 499,87 olmasın).
+     *
+     * @return array{0: float, 1: ?float}
+     */
+    public static function convert(float $amount, ?string $from, ?string $to, int $propertyId, string $date): array
+    {
+        if (! $from || $from === $to) {
+            return [$amount, null];
+        }
+        $rates = app(ExchangeRateService::class);
+        [$source, $target] = [$rates->rateCodeRate($propertyId, $from, $date), $rates->rateCodeRate($propertyId, $to, $date)];
+        if (! $source || ! $target) {
+            throw new PostingException(__('pms.catalog.err_no_rate', ['currency' => $source ? $to : $from]));
+        }
+        $base = round($amount * $source, 2);
+
+        return [round($base / $target, 2), $base];
+    }
+
+    /**
+     * Paketin bir gecelik değeri gecenin / fiyatın dövizinde (rezervasyon geceleri, fiyat hesabı, pansiyon değişikliği aynı hesabı kullanır).
+     * Gereken kur girilmemişse null.
+     *
+     * @param  iterable<object>  $elements
+     */
+    public static function value(iterable $elements, int $adults, int $children, ?string $currency, int $propertyId, string $date): ?float
+    {
+        $total = 0.0;
+        try {
+            foreach ($elements as $e) {
+                $total += self::convert(self::elementAmount($e, $adults, $children), $e->currency_code ?? null, $currency, $propertyId, $date)[0];
+            }
+        } catch (PostingException) {
+            return null;
+        }
+
+        return round($total, 2);
+    }
+
+    /**
      * Gecenin paket satırları. included: oda ücretinden düşülen; extra: ayrıca ücretlendirilen.
-     * Satır: [element, tutar, anahtar eki, paket id].
+     * Satır: [element, gecenin dövizinde tutar, anahtar eki, paket id, otel parasında kesin tutar (yalnız çevrilen satırda)].
      *
      * @return array{included: array<string, array>, extra: array<string, array>}
      */
@@ -67,12 +112,13 @@ class PackagePosting
         $date = $night->stay_date->toDateString();
         $adults = (int) $night->adults;
         $children = (int) $night->children;
+        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $date);
         if ($board && self::applies($board, $reservation, $date, null, null, $night->id)) {
             foreach ($board->elements as $element) {
-                $amount = self::elementAmount($element, $adults, $children);
+                [$amount, $exact] = $convert(self::elementAmount($element, $adults, $children), $element->currency_code);
                 if ($amount > 0) {
                     // Anahtar eki önceki sürümle aynı (pkg:<eleman>) — yeniden çalıştırmada çift kayıt olmaz
-                    $out[$board->is_included_in_rate ? 'included' : 'extra'][$element->id] = [$element, $amount, 'pkg:'.$element->id, $board->id];
+                    $out[$board->is_included_in_rate ? 'included' : 'extra'][$element->id] = [$element, $amount, 'pkg:'.$element->id, $board->id, $exact];
                 }
             }
         }
@@ -89,15 +135,16 @@ class PackagePosting
                 // Elle tutar: paketin ilk elemanının departman koduna tek satır
                 $element = $package->elements->first();
                 if ($element && (float) $row->amount_override > 0) {
-                    $out[$side]['a'.$row->id] = [$element, round($quantity * (float) $row->amount_override, 2), 'addon:'.$row->id, $package->id];
+                    [$amount, $exact] = $convert(round($quantity * (float) $row->amount_override, 2), $row->currency_code);
+                    $out[$side]['a'.$row->id] = [$element, $amount, 'addon:'.$row->id, $package->id, $exact];
                 }
 
                 continue;
             }
             foreach ($package->elements as $element) {
-                $amount = round($quantity * self::elementAmount($element, $adults, $children), 2);
+                [$amount, $exact] = $convert(round($quantity * self::elementAmount($element, $adults, $children), 2), $element->currency_code);
                 if ($amount > 0) {
-                    $out[$side]['a'.$row->id.':'.$element->id] = [$element, $amount, 'addon:'.$row->id.':'.$element->id, $package->id];
+                    $out[$side]['a'.$row->id.':'.$element->id] = [$element, $amount, 'addon:'.$row->id.':'.$element->id, $package->id, $exact];
                 }
             }
         }
@@ -125,6 +172,7 @@ class PackagePosting
             $last = array_key_last($lines);
             foreach ($lines as $id => [, $amount]) {
                 $lines[$id][1] = $id === $last ? round($nightAmount - $done, 2) : round($amount * $ratio, 2);
+                $lines[$id][4] = null;   // oranlanan satır gecenin dövizindeki tutarından yazılır
                 $done = round($done + $lines[$id][1], 2);
             }
             $clamped = ['night_amount' => $nightAmount, 'package_amount' => $packagePart, 'ratio' => round($ratio, 6)];
@@ -132,6 +180,102 @@ class PackagePosting
         }
 
         return ['included' => $lines, 'extra' => $extra, 'room' => $room, 'clamped' => $clamped];
+    }
+
+    /**
+     * Ücret satırlarının otel parasındaki tutarları; gece kapanışı ve proforma aynı hesabı kullanır. Gecenin toplamı değişmez: çevrilmiş eleman
+     * kendi kesin tutarıyla, oda "gece tutarının karşılığı − dahil paketler" ile yazılır. Çevrilmiş eleman yoksa her satır tek tek çevrilir.
+     *
+     * @param  array{included: array<string, array>, extra: array<string, array>, room: float}  $charges  nightCharges() sonucu
+     * @return array{included: array<string, float>, extra: array<string, float>, room: float}
+     */
+    public static function baseAmounts(array $charges, float $nightAmount, float $rate): array
+    {
+        $line = fn (array $l) => $l[4] ?? round($l[1] * $rate, 2);
+        $out = ['included' => array_map($line, $charges['included']), 'extra' => array_map($line, $charges['extra']), 'room' => round($charges['room'] * $rate, 2)];
+        if (array_filter($charges['included'], fn ($l) => $l[4] !== null)) {
+            $room = round(round($nightAmount * $rate, 2) - array_sum($out['included']), 2);
+            if ($room < 0 || $charges['room'] <= 0) {   // oda payı 0: kuruş farkı son paket satırına
+                $last = array_key_last($out['included']);
+                $out['included'][$last] = round($out['included'][$last] + $room, 2);
+                $room = 0.0;
+            }
+            $out['room'] = $room;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Bu gecelerin yazılması için kuru gereken eleman para birimleri (gece kapanışı hiçbir oda ücreti yazmadan denetler).
+     *
+     * @param  iterable<ReservationNight>  $nights
+     * @return list<string>
+     */
+    public static function currencies(iterable $nights, string $date): array
+    {
+        $nights = collect($nights);
+        $addons = DB::table('pms_reservation_packages')->whereIn('reservation_id', $nights->pluck('reservation_id')->unique()->all() ?: [0])
+            ->where('date_from', '<=', $date)->where('date_to', '>=', $date)->get(['package_id', 'currency_code']);
+        $packages = $nights->pluck('package_id')->merge(DB::table('pms_rate_codes')->whereIn('id', $nights->pluck('rate_code_id')->unique()->all() ?: [0])->pluck('package_id'))
+            ->merge($addons->pluck('package_id'))->filter()->unique()->values()->all();
+
+        return DB::table('pms_package_elements')->whereIn('package_id', $packages ?: [0])->whereNotNull('currency_code')->distinct()->pluck('currency_code')
+            ->merge($addons->pluck('currency_code'))->filter()->unique()->values()->all();
+    }
+
+    /**
+     * Gecenin fiyata dahil pansiyon payı (elle fiyatın alt sınırı). Elemanın para birimi seçiliyse güncel hesap (gece, para birimi seçilmeden
+     * önce kurulmuş olabilir); yoksa gecede yazılı pay (Fidelio'dan gelen gecede Fidelio'nun tutarı).
+     */
+    public static function includedShare(ReservationNight $night, Reservation $reservation): float
+    {
+        $board = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : null;
+        if (! $board || ! $board->is_included_in_rate || $board->elements->whereNotNull('currency_code')->isEmpty()) {
+            return (float) $night->package_included_amount;
+        }
+        $date = $night->stay_date->toDateString();
+        if (! self::applies($board, $reservation, $date, null, null, $night->id)) {
+            return 0.0;
+        }
+
+        return self::value($board->elements, (int) $night->adults, (int) $night->children, $night->currency_code, (int) $reservation->property_id, $date)
+            ?? (float) $night->package_included_amount;
+    }
+
+    /**
+     * HATA-159: yazılmamış gecelerde dahil paketler gece fiyatına eşit ya da üstündeyse (oda geliri 0) ya da eleman kuru yoksa uyarı.
+     *
+     * @return list<string>
+     */
+    public static function warnings(Reservation $reservation): array
+    {
+        $nights = $reservation->nightRows()->where('status', 'expected')->where('is_complimentary', false)->where('is_house_use', false)
+            ->where('amount', '>', 0)->orderBy('stay_date')->get();
+        $boards = Package::query()->with('elements')->whereIn('id', $nights->pluck('package_id')->filter()->unique()->all() ?: [0])->get()->keyBy('id');
+        $addons = DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->exists();
+        $over = $missing = [];
+        foreach ($nights as $night) {
+            $board = $boards->get($night->package_id);
+            if (! $addons && ! $board) {
+                continue;
+            }
+            try {
+                $charges = self::nightCharges($night, $reservation, $board);
+            } catch (PostingException $e) {
+                $missing[] = $e->getMessage();
+
+                continue;
+            }
+            if ($charges['room'] <= 0 && $charges['included']) {
+                $over[] = __('pms.nprice.below_package_item', ['date' => $night->stay_date->format('d.m.Y'),
+                    'amount' => number_format((float) $night->amount, 2, ',', '.').' '.$night->currency_code,
+                    'package' => number_format($charges['clamped']['package_amount'] ?? (float) $night->amount, 2, ',', '.').' '.$night->currency_code]);
+            }
+        }
+        $list = implode('; ', array_slice($over, 0, 5)).(count($over) > 5 ? ' …' : '');
+
+        return [...array_values(array_unique($missing)), ...($over ? [__('pms.catalog.over_warning', ['list' => $list, 'count' => count($over)])] : [])];
     }
 
     /**
@@ -152,8 +296,11 @@ class PackagePosting
             throw new ReservationException(__('pms.err.addon_dates', ['from' => CarbonImmutable::parse($arrival)->format('d.m.Y'), 'to' => CarbonImmutable::parse($last)->format('d.m.Y')]));
         }
         $override = $data['amount_override'] ?? null;
+        $override = $override === null || $override === '' ? null : round((float) $override, 2);
+        // Elle tutar, paketin ilk elemanının para birimindedir; kayıtta tutulur ki eleman sonradan değişince girilmiş tutarın anlamı değişmesin
+        $currency = $override === null ? null : DB::table('pms_package_elements')->where('package_id', (int) $data['package_id'])->orderBy('id')->value('currency_code');
 
-        return DB::transaction(function () use ($reservation, $data, $from, $to, $override) {
+        return DB::transaction(function () use ($reservation, $data, $from, $to, $override, $currency) {
             ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
             if ($reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);   // FD-3
@@ -161,7 +308,7 @@ class PackagePosting
 
             return DB::table('pms_reservation_packages')->insertGetId([
                 'reservation_id' => $reservation->id, 'package_id' => (int) $data['package_id'], 'quantity' => max(1, (int) ($data['quantity'] ?? 1)),
-                'date_from' => $from, 'date_to' => $to, 'amount_override' => $override === null || $override === '' ? null : round((float) $override, 2),
+                'date_from' => $from, 'date_to' => $to, 'amount_override' => $override, 'currency_code' => $currency,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         });

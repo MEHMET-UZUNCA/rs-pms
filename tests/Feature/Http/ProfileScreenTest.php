@@ -216,6 +216,40 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->makeUser('HKS'))->get('/profiles')->assertForbidden();
     }
 
+    /** SORU-48: birleştirme ayrı yetki; cari hesaplı profilde A/R hakkı da gerekir; onay penceresi taşınacakları sayar. */
+    public function test_merge_needs_its_own_permission_and_ar_right(): void
+    {
+        $roles = fn (string $permission) => DB::table('pms_role_permissions as rp')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')
+            ->where('p.code', $permission)->orderBy('r.code')->pluck('r.code')->all();
+        $this->assertEqualsCanonicalizing(['admin', 'SUP', 'IT1', 'FOM'], $roles('profiles.merge'));
+
+        $guest = Profile::where('last_name', 'Yılmaz')->firstOrFail();
+        $foa = $this->makeUser('FOA');
+        $this->actingAs($foa)->get('/profiles')->assertOk()->assertDontSee('data-url-merge', false)->assertDontSee('data-action="merge"', false)->assertSee('data-url-edit', false);
+        $this->actingAs($foa)->get("/profiles/{$guest->id}/merge")->assertForbidden();
+        $this->actingAs($foa)->post("/profiles/{$guest->id}/merge", ['other_id' => $guest->id, 'keep' => 'this'])->assertForbidden();
+
+        $firm = fn (string $name) => Profile::create(['property_id' => $this->property, 'type' => 'company', 'display_name' => $name, 'company_name' => $name, 'status' => 'active']);
+        [$keep, $drop] = [$firm('Mavi Tur'), $firm('Mavi Tur')];
+        DB::table('pms_reservations')->where('id', DB::table('pms_reservations')->value('id'))->update(['company_profile_id' => $drop->id]);
+        $fom = $this->makeUser('FOM');
+        $fomRole = DB::table('pms_roles')->where('code', 'FOM')->value('id');
+        $ar = DB::table('pms_permissions')->where('code', 'cashiering.ar')->value('id');
+        DB::table('pms_role_permissions')->where('role_id', $fomRole)->where('permission_id', $ar)->delete();
+        $this->actingAs($fom)->get("/profiles/{$keep->id}/merge")->assertOk()->assertDontSee('data-merge-ar-blocked', false)
+            ->assertSee(__('pms.merge.moves_title'))->assertSee('• '.__('pms.merge.moves.reservations').': 1')->assertSee(__('pms.merge.moves_none'));
+
+        DB::table('pms_ar_accounts')->insert(['property_id' => $this->property, 'profile_id' => $drop->id, 'account_number' => 'AR77', 'name' => 'Mavi Tur', 'status' => 'active', 'currency_code' => 'TRY']);
+        $this->get("/profiles/{$keep->id}/merge")->assertOk()->assertSee('data-merge-ar-blocked', false);
+        $this->post("/profiles/{$keep->id}/merge", ['other_id' => $drop->id, 'keep' => 'this'])->assertSessionHas('error', __('pms.merge.err_ar'));
+        $this->assertNull($drop->fresh()->merged_into_id);
+
+        DB::table('pms_role_permissions')->insert(['role_id' => $fomRole, 'permission_id' => $ar]);
+        $this->actingAs($fom->fresh())->get("/profiles/{$keep->id}/merge")->assertSee('• '.__('pms.merge.moves.ar_accounts').': 1');
+        $this->post("/profiles/{$keep->id}/merge", ['other_id' => $drop->id, 'keep' => 'this'])->assertSessionHas('status');
+        $this->assertSame((int) $keep->id, (int) DB::table('pms_ar_accounts')->where('account_number', 'AR77')->value('profile_id'));
+    }
+
     public function test_merge_duplicate_profiles(): void
     {
         $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();   // içeride, rezervasyonu var

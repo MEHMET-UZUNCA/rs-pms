@@ -86,7 +86,10 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 - Rezervasyon + acenta başına tek komisyon satırı olur (tekil indeks). Çıkıştaki hesap ile dönem hesabı aynı anda çalışırsa ikinci ekleme
   yok sayılır, var olan satır güncellenir (elle tutar ve onaylı satır korunur).
 - **Esas tutar:** rezervasyonun gerçekleşen kayıtlarıdır.
-  - Yönlendirilen / aktarılan kayıtlar aslının rezervasyonunda sayılır (`origin_reservation_id`).
+  - Yönlendirilen / aktarılan kayıtlar aslının rezervasyonunda sayılır (`origin_reservation_id`), hedef rezervasyonda sayılmaz. Gece
+    kapanışının ana folyoya yönlendirdiği oda ücreti de konaklayanın komisyonuna girer (HATA-160; Varsayılan). Suite8 kılavuzu komisyonu
+    acentaya bağlı rezervasyonun konaklamasından, kuralın departman kodlarıyla hesaplar; yönlendirme için ayrı bir istisna yazmaz.
+  - Kaynak alanı yazılmamış eski yönlendirmeler kapsam dışıdır: hesaplanmış komisyon yeniden hesaplanınca değişmez.
   - Düzeltmeler (ters kayıt) düşer.
   - Oda geliri, işlem kodunun gelir kovası `room` olan gelir kodlarıdır (indirim kodları dahil).
 - **Gece başı tutar:** çıkıştaki gece sayısıyla çarpılır. Erken çıkışta gece sayısı kısalır.

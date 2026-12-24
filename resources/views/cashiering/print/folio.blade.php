@@ -25,7 +25,7 @@
     <tbody>
     @foreach ($postings as $p)
         <tr><td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td><td>{{ $p->code }}</td>
-            <td>{{ $p->description }}@if ($p->foreign_currency) <span class="muted small">({{ $p->foreign_currency }} {{ $m(abs($p->foreign_amount)) }})</span>@endif</td>
+            <td>{{ $p->description }}@isset($sources[$p->id]) <span class="small" data-posting-source>{{ $sources[$p->id] }}</span>@endisset @if ($p->foreign_currency) <span class="muted small">({{ $p->foreign_currency }} {{ $m(abs($p->foreign_amount)) }})</span>@endif</td>
             <td class="r">{{ $p->amount > 0 ? rtrim(rtrim(number_format((float) $p->quantity, 2, ',', ''), '0'), ',') : '' }}</td>
             <td class="r">{{ $p->amount > 0 ? $m($p->amount) : '' }}</td><td class="r">{{ $p->amount < 0 ? $m(-$p->amount) : '' }}</td>@if ($fx)<td class="r">{{ $m($fxOf($p)) }}</td>@endif</tr>
     @endforeach

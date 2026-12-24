@@ -666,7 +666,9 @@ class NightAuditService
         $nights = ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'expected')
             ->whereHas('reservation', fn ($q) => $q->where('status', 'in_house'))->with('reservation')->get();
         // Döviz fiyatlı geceler: kuru olmayan döviz varsa hiçbir oda ücreti yazılmadan durulur (kur girilip kapanış yeniden çalıştırılır)
-        foreach ($nights->where('currency_code', '!=', $property->base_currency)->pluck('currency_code')->unique() as $currency) {
+        // HATA-159: paket elemanının / ek paketin kendi para birimi de (ücretsiz geceler hariç)
+        $paid = $nights->reject(fn ($n) => $n->is_complimentary || $n->is_house_use);
+        foreach ($nights->where('currency_code', '!=', $property->base_currency)->pluck('currency_code')->merge(PackagePosting::currencies($paid, $bd))->unique() as $currency) {
             try {
                 $this->nightRate($property, new ReservationNight(['currency_code' => $currency]), $bd);
             } catch (PostingException $e) {
@@ -713,10 +715,13 @@ class NightAuditService
         $key = $keyPrefix ?? "audit:{$bd}:{$night->id}";
         $common = ['source' => $source, 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
 
+        // HATA-160: başka rezervasyona / ana folyoya yönlenen satırda kaynak rezervasyon, folyo ve misafir yazılır (yalnız bilgi: hedefin bakiyesi aynı)
+        $origin = fn (Folio $target) => PostingService::originFor($target, (int) $reservation->id, $window1);
+
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
         // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
-        ['included' => $lines, 'extra' => $extra, 'room' => $roomAmount, 'clamped' => $clamped] = PackagePosting::nightCharges($night, $reservation, $package);
+        ['included' => $lines, 'extra' => $extra, 'room' => $roomAmount, 'clamped' => $clamped] = $charges = PackagePosting::nightCharges($night, $reservation, $package);
         if ($clamped) {   // HATA-93: gece fiyatı pansiyon payının altında. Uyarı ve denetim kaydı.
             Log::warning('Gece kapanışı: gece fiyatı pansiyon payından düşük, pansiyon oranlandı', ['reservation' => $reservation->id, 'night' => $night->id,
                 'amount' => $clamped['night_amount'], 'package' => $clamped['package_amount'], 'ratio' => $clamped['ratio']]);
@@ -726,30 +731,43 @@ class NightAuditService
         }
         // Döviz fiyatlı gece (Suite8): tutarlar gecenin dövizinde; günün fiyat kodu kuruyla otel para birimine çevrilir, döviz tutarı ve kur kayda yazılır
         $fx = $this->nightRate($property, $night, $bd);
-        $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
-            'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
-        foreach (array_merge(array_values($lines), array_values($extra)) as [$element, $amount, $suffix, $packageId]) {
+        // HATA-159: kendi para birimindeki eleman otel parasındaki kesin tutarıyla, oda kalanla yazılır; gecenin toplamı aynı (PackagePosting::baseAmounts)
+        $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $fx[1] ?? 1.0);
+        // Gecenin pansiyon payı da yazılan tutar olur (kur günü / para birimi rezervasyondan sonra değişmiş olabilir); Fidelio gecesinin tutarı kalır
+        $share = $package && ! $night->legacy_id && $package->elements->whereNotNull('currency_code')->isNotEmpty()
+            ? ['package_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, [...array_values($lines), ...array_values($extra)])), 2),
+                'package_included_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, array_values($lines))), 2)] : [];
+        $foreign = fn (float $amount) => $fx ? ['foreign_currency' => $fx[0], 'foreign_amount' => $amount, 'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]] : [];
+        $rows = [];
+        foreach (['included' => $lines, 'extra' => $extra] as $side => $list) {
+            foreach ($list as $id => $line) {
+                $rows[] = [...array_slice($line, 0, 4), $base[$side][$id]];
+            }
+        }
+        foreach ($rows as [$element, $amount, $suffix, $packageId, $baseAmount]) {
             if ($amount <= 0) {
                 continue;
             }
-            [$baseAmount, $fxAttributes] = $convert($amount);
+            $fxAttributes = $foreign($amount);
             $code = TransactionCode::query()->findOrFail($element->transaction_code_id);
-            $line = $this->postings->charge($folioFor($code), $code, $baseAmount, 1, null,
-                array_merge($common, $fxAttributes, ['no_routing' => true, 'package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
+            $target = $folioFor($code);
+            $line = $this->postings->charge($target, $code, $baseAmount, 1, null,
+                array_merge($common, $origin($target), $fxAttributes, ['no_routing' => true, 'package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
             app(AllowanceService::class)->grant($line, $element, $packageId, (int) $reservation->id);   // harcama hakkı elemanı
         }
-        [$baseAmount, $fxAttributes] = $convert($roomAmount);
+        [$baseAmount, $fxAttributes] = [$base['room'], $foreign($roomAmount)];
         // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
         // Genel Ayarlar → Night Audit → "0 tutarlı oda ücretleri de yazılsın" (post_zero_room_charges) açıksa yazılır. Ön fatura (advance_bill)
         // geri alma / yeniden faturalama turunu oda satırıyla saydığı için o yolda satır her zaman yazılır.
         if (abs($baseAmount) < 0.005 && $source === 'night_audit' && ! GlobalSettings::value($property->id, 'night_audit', 'post_zero_room_charges')) {
-            $night->update(['status' => 'posted', 'posted_posting_id' => null] + ($fx ? ['exchange_rate' => $fx[1]] : []));
+            $night->update(['status' => 'posted', 'posted_posting_id' => null] + $share + ($fx ? ['exchange_rate' => $fx[1]] : []));
 
             return null;
         }
-        $posting = $this->postings->charge($folioFor($rateCode->roomTransactionCode), $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
-            array_merge($common, $fxAttributes, ['no_routing' => true, 'idempotency_key' => $key.':room']));
-        $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
+        $target = $folioFor($rateCode->roomTransactionCode);
+        $posting = $this->postings->charge($target, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
+            array_merge($common, $origin($target), $fxAttributes, ['no_routing' => true, 'idempotency_key' => $key.':room']));
+        $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + $share + ($fx ? ['exchange_rate' => $fx[1]] : []));
 
         return $posting;
     }

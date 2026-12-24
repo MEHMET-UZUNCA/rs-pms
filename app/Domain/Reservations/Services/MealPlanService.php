@@ -4,7 +4,9 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -47,23 +49,19 @@ class MealPlanService
             $nights = $reservation->nightRows()->where('status', '!=', 'cancelled')->whereBetween('stay_date', [$from, $to])->get();
             $elements = DB::table('pms_package_elements')->whereIn('package_id', $nights->pluck('package_id')->push($packageId)->filter()->unique()->all() ?: [0])
                 ->get()->groupBy('package_id');
-            $value = fn (?int $id, int $adults, int $children) => $id ? round(($elements[$id] ?? collect())->sum(fn ($e) => match ($e->calc) {
-                'per_room' => (float) $e->amount_adult,
-                'per_adult' => $adults * (float) $e->amount_adult,
-                'per_child' => $children * (float) $e->amount_child,
-                default => $adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
-            }), 2) : 0.0;
+            $value = fn (?int $id, ReservationNight $n) => $id ? PackagePosting::value($elements[$id] ?? [], (int) $n->adults, (int) $n->children, $n->currency_code,
+                (int) $reservation->property_id, $n->stay_date->toDateString()) ?? 0.0 : 0.0;
 
             // HATA-100: fiyat ayarlanmadan pansiyon değişince elle fiyatlı gecenin fiyata dahil pansiyon payı gece fiyatını aşamaz
             if (! $adjustRate && ! SyncContext::syncing()) {
                 $included = $packageId && DB::table('pms_packages')->where('id', $packageId)->value('is_included_in_rate');
                 $over = $nights->filter(fn ($n) => $n->status === 'expected' && $n->is_overridden && $included
-                    && $value($packageId, (int) $n->adults, (int) $n->children) > (float) $n->amount + 0.005
-                    && $value($packageId, (int) $n->adults, (int) $n->children) > (float) $n->package_included_amount + 0.005);
+                    && $value($packageId, $n) > (float) $n->amount + 0.005
+                    && $value($packageId, $n) > (float) $n->package_included_amount + 0.005);
                 if ($over->isNotEmpty()) {
                     throw new RuntimeException(__('pms.nprice.err_package_over', ['list' => $over->map(fn ($n) => __('pms.nprice.below_package_item', [
                         'date' => $n->stay_date->format('d.m.Y'), 'amount' => number_format((float) $n->amount, 2, ',', '.'),
-                        'package' => number_format($value($packageId, (int) $n->adults, (int) $n->children), 2, ',', '.')]))->implode('; ')]));
+                        'package' => number_format($value($packageId, $n), 2, ',', '.')]))->implode('; ')]));
                 }
             }
             $difference = 0.0;
@@ -72,13 +70,12 @@ class MealPlanService
                 $values = ['package_id' => $packageId];
                 // HATA-103: yazılmamış gecenin pansiyon payı yeni pansiyonla yeniden hesaplanır (HATA-93 / HATA-100 kuralları yeni payla işler)
                 if ($night->status === 'expected' && (int) $night->package_id !== (int) $packageId) {
-                    $share = $value($packageId, (int) $night->adults, (int) $night->children);
+                    $share = $value($packageId, $night);
                     $values += ['package_amount' => $share, 'package_included_amount' => $includedIn($packageId) ? $share : 0];
                 }
                 if ($adjustRate && $night->status === 'expected' && (int) $night->package_id !== (int) $packageId) {
-                    $pax = [(int) $night->adults, (int) $night->children];
-                    $old = $value($night->package_id ? (int) $night->package_id : null, ...$pax);
-                    $new = $value($packageId, ...$pax);
+                    $old = $value($night->package_id ? (int) $night->package_id : null, $night);
+                    $new = $value($packageId, $night);
                     $diff = round($new - $old, 2);
                     if ($diff != 0.0) {
                         $amount = round((float) $night->amount + $diff, 2);

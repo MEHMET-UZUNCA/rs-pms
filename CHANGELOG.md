@@ -43,6 +43,25 @@
   betikten çalışır; gövde tek işlev olduğundan dosya çalışırken değişse de betik bozulmaz (eski betikle başlayan güncelleme de biter).
   `pms:health` "Bakım modu" satırı: site bakımdaysa HATA, son güncelleme günlüğü ve komut. docs/15. Test: `UpdateScriptTest`,
   `HealthCheckTest`. (M.U)
+- **Paketler ekranı:** elemanın harcama hakkı alanları ikinci satıra alındı; tablo 1366 genişlikte taşmıyor, tutar kutuları okunuyor. (M.U)
+- **HATA-160 devamı: yönlendirilen bütün harcamalarda kaynak "oda no · misafir"** (minibar, Simphony, telefon, sabit ücret, elle kayıt); ters
+  kayıt, bölme, aktarma, düzeltme, indirim ve faturada korunur. Kaynağı yazılmamış eski kayıtta boş kalır. **Ana folyoya yönlenen oda ücreti
+  artık konaklayan rezervasyonun acenta komisyonuna sayılır** (Varsayılan (Suite8)), hedef rezervasyonda sayılmaz; aktarılmış kaydın yeniden
+  aktarılması ya da çevrilmesi komisyon esasını şişirmez. Eski kayıtlar ve hesaplanmış komisyonlar değişmez. docs/03, docs/20. Test:
+  `RoutedChargeSourceTest`. (M.U)
+- **SORU-48: profil birleştirme ayrı yetki** (`profiles.merge`; Varsayılan (Suite8)): başlangıçta SUP, IT1, FOM ve varsa rezervasyon müdürü rolü;
+  ön büro çalışanında yok. Cari hesabı olan profilde A/R yetkisi de gerekir. Onay penceresi taşınacak kayıtları sayar. docs/27. Test:
+  `ProfileScreenTest`. (M.U)
+- **İletilerde numaranın adı yazıyor:** "ana folyo no …", "folyo no …", "onay no …" (EN: master folio no., folio no., confirmation no.); grup
+  yönlendirme, rezervasyon kaydı, geri alma, paylaşım, oda çakışması, no-show, minibar, bekleme listesi iletileri. (M.U)
+- **HATA-160: ana folyoya yönlendirilen oda ücretinde "oda no · misafir"** Billing ekranında, folyo baskısında ve faturada görünüyor (Suite8).
+  Yeni kayıtlarda kaynak rezervasyon, folyo ve profil alanları dolar; eski kayıtlar değiştirilmeden gece bağından gösterilir. Bakiye, vergi, Logo,
+  komisyon ve indirim kuralı aynı; PROISV `POSTING_ORG_*` sütunları bu satırlarda artık dolu. docs/03. Test: `RoutedChargeSourceTest`. (M.U)
+- **HATA-159: dövizli fiyat kodunda paket tutarı artık kendi para biriminde** (Suite8 Packages → Currency). Ayarlar → Paketler'de elemanın para
+  birimi var (yeni elemanda otelin parası); 100 EUR fiyat + 500 TRY kahvaltı, kur 37 → 3.200 oda + 500 kahvaltı, folyo toplamı aynı. Var olan
+  elemanların anlamı değişmez (para birimi boş = fiyatın dövizi); etkilenen paket, fiyat kodu ve gece sayısı ekranda listelenir, seçim yalnız
+  yazılmamış gecelere uygulanır. Paket fiyatın tamamını alıyorsa kurulumda ve rezervasyonda uyarı. Migration
+  `2026_12_31_120000_package_element_currency` (iki boş geçilebilir sütun, yeniden çalıştırılabilir). docs/03. Test: `PackageCurrencyTest`. (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

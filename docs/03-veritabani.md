@@ -496,6 +496,7 @@ pms_packages:         id, property_id, code (BB/HB/FB/AI/SPA1), name,
                       timestamps, deleted_at
 pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı geliri gibi
                       calc (per_room/per_person/per_adult/per_child), amount_adult, amount_child,
+                      currency_code null            — Tutarların para birimi (Suite8 Packages → Currency, HATA-159); boş: fiyatın dövizi (eski elemanlar)
                       is_allowance BOOLEAN          — Hak; Simphony'de kullanıldıkça düşülür
                       outlet_id FK null             — Hakkın kullanılabileceği outlet (boşsa elemanın kodu)
                       allowance_unused              — forfeit (otelde kalır, Varsayılan (Suite8)) / credit (misafire alacak)
@@ -512,6 +513,16 @@ Fiyata dahil (`is_included_in_rate`) paket oda ücretinden düşülür; dahil ol
 Ek paketler (`pms_reservation_packages`) rezervasyon kartının Packages sekmesinden (Alt+4) eklenir / kaldırılır: dönem konaklama
 geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet × elle tutar, paketin ilk elemanının koduna tek satır.
 Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
+
+**Paket elemanının para birimi (HATA-159; Suite8 Setup Manual 8.9, Packages → Currency "currency in which the package should be posted"):**
+yeni eleman otelin para birimindedir. Fiyat başka dövizdeyse tutar o gecenin fiyat kodu kuruyla (`ExchangeRateService::rateCodeRate`) çevrilir:
+100 EUR gece, 500 TRY kahvaltı, kur 37 → 500 kahvaltı + 3.200 oda (toplam 3.700, döviz toplamı 100 EUR aynı). Eleman otel parasındaki kesin
+tutarıyla, oda kalanla yazılır (`PackagePosting::baseAmounts`; gece kapanışı, ön fatura, proforma). Kur yoksa kapanış hiçbir oda ücreti yazmadan durur.
+- **Var olan elemanlar:** `currency_code` boş kalır, anlamı değişmez (tutar fiyatın dövizinde). Ayarlar → Paketler, dövizli fiyat kodunda ya da
+  yazılmamış dövizli gecede kullanılanları listeler; otel elemanda para birimini seçince yalnız yazılmamış geceler buna uyar. Yazılmış gece, folyo
+  ve fatura değişmez. Fidelio'dan aktarılan gecenin `amount` / `package_amount` alanlarına dokunulmaz.
+- **Uyarı:** dahil paket fiyata eşit ya da üstündeyse (oda geliri 0) kurulum ekranı fiyat kodunu (1 ve 2 yetişkin, `PackageRateCheck`), rezervasyon
+  kaydı ve kartı geceleri gösterir (`PackagePosting::warnings`); kayıt engellenmez.
 
 **Harcama hakkı (Suite8 allowance, `AllowanceService`):** `is_allowance` elemanı gece kapanışında normal paket satırı olarak (gelir
 elemanın koduna) yazılır ve rezervasyona bir hak açılır (`pms_reservation_allowances`). Hak gecenin ertesi iş gününde kullanılır:
@@ -777,7 +788,8 @@ pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/
                               tarihi, kimlik — numara `pms_profile_identities`), çıkar (emniyet bildirimi varsa engellenir); rol accompanying / child
                               ve yaş. İçerideki rezervasyona eklenen kişi girişli; giriş / çıkış ve geri alınmaları zamanları günceller
                               (`ReservationGuestService::stamp`). Sicil kartı, içerideki misafirler raporu, Simphony ad sorgusu, PROISV listeleri.
-pms_reservation_packages:   id, reservation_id FK, package_id FK, quantity, date_from, date_to, amount_override null
+pms_reservation_packages:   id, reservation_id FK, package_id FK, quantity, date_from, date_to, amount_override null,
+                            currency_code null (elle tutarın para birimi; boş: gecenin dövizi)
 pms_reservation_status_logs: id, reservation_id FK, from_status, to_status, reason_code_id null, note null,
                             business_date, user_id, created_at
 pms_reservation_room_moves: id, reservation_id FK, from_room_id, to_room_id, business_date,
@@ -960,6 +972,14 @@ date_from, date_to   DATE          null
 credit_limit         DECIMAL(14,2) null
 is_active, created_by, timestamps
 ```
+
+**Yönlendirilen kaydın kaynağı (HATA-160):** harcama (gece satırı, minibar, Simphony, telefon, sabit ücret, elle kayıt) başka rezervasyona ya da
+ana folyoya yönlenince kayda
+`origin_reservation_id`, `origin_folio_id`, `origin_profile_id` yazılır (elle aktarmadaki alanlar; PROISV `POSTING_ORG_*`). Billing ekranı, folyo
+baskısı ve fatura satırın yanında "oda no · misafir" gösterir (`PostingSource`); alanı boş eski kayıtta kaynak `reservation_night_id`'den (aktarılmış
+kopyada aktarım zincirinden) bulunur, kayıt ve fatura satırı metni değişmez; kaynağı hiç yazılmamış eski kayıtta boş kalır. Ters kayıt, bölme,
+aktarma, düzeltme, bağlı indirim ve harcama hakkı satırı aslının kaynağını taşır. Kayıt hedef folyonundur: bakiye, vergi, Logo ve bağlı indirim
+kuralı eskisi gibi işler; acenta komisyonu konaklayan rezervasyona sayılır (docs/20).
 
 ### pms_postings — Folyo kayıtları (sistemin kalbi)
 ```

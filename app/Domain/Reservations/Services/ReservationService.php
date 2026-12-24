@@ -1218,12 +1218,8 @@ class ReservationService
             [$packageAmount, $included] = [$quote->packageAmount, $rateCode->package?->is_included_in_rate ? $quote->packageAmount : 0];
             if ((int) $packageId !== (int) $rateCode->package_id) {
                 $package = $packageId ? ($packages[$packageId] ?? null) : null;
-                $packageAmount = $package ? round($package->elements->sum(fn ($e) => match ($e->calc) {
-                    'per_room' => (float) $e->amount_adult,
-                    'per_adult' => $reservation->adults * (float) $e->amount_adult,
-                    'per_child' => $children * (float) $e->amount_child,
-                    default => $reservation->adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
-                }), 2) : 0.0;
+                $packageAmount = $package ? PackagePosting::value($package->elements, (int) $reservation->adults, $children, $reservation->currency_code,
+                    (int) $reservation->property_id, $date) ?? 0.0 : 0.0;
                 $included = $package?->is_included_in_rate ? $packageAmount : 0;
             }
             // HATA-115: pansiyonun yazma ritmi dışındaki gecede pansiyon payı yok (gece fiyatının tamamı oda geliri)
@@ -1279,6 +1275,9 @@ class ReservationService
         $this->discardNights($reservation, array_values($replaced));
 
         $this->refreshTotals($reservation);
+        if (! SyncContext::syncing()) {
+            array_push($this->warnings, ...PackagePosting::warnings($reservation));   // HATA-159: paket gece fiyatının tamamını alıyor
+        }
     }
 
     /** Rezervasyondaki oda ve pansiyon toplamı = iptal olmayan gecelerin toplamı. */

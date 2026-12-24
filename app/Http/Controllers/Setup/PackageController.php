@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Rates\Services\PackageRateCheck;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
@@ -14,7 +15,7 @@ use Illuminate\View\View;
 /**
  * Ayarlar → Paketler (Fidelio Packages / Package Link Header): pansiyon (board) ya da ek paket; içerdiği öğünler (mutfak öğün sayıları),
  * kayıt sıklığı, fiyata dahil mi; elemanları: departman kodu (110 kahvaltı, 130 akşam yemeği …), hesaplama (oda / kişi / yetişkin / çocuk),
- * yetişkin ve çocuk tutarı. Oda geliri = gece fiyatı − paket elemanları. Fiyat koduna ya da geceye bağlı paket silinmez.
+ * yetişkin ve çocuk tutarı ve para birimi (Suite8 Packages → Currency; HATA-159). Oda geliri = gece fiyatı − paket elemanları. Fiyat koduna ya da geceye bağlı paket silinmez.
  */
 class PackageController extends Controller
 {
@@ -30,7 +31,11 @@ class PackageController extends Controller
         $packages = DB::table('pms_packages')->where('property_id', $p)->whereNull('deleted_at')->orderBy('type')->orderBy('code')->get();
         $selected = $packages->firstWhere('id', (int) $request->query('package', session('package', 0))) ?? $packages->first();
 
+        $check = app(PackageRateCheck::class);
+
         return view('setup.catalog.packages', [
+            'rateCheck' => $selected ? $check->rates((int) $selected->id) : collect(), 'affected' => $check->affected(),
+            'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->pluck('code'), 'baseCurrency' => app(Property::class)->base_currency,
             'packages' => $packages, 'selected' => $selected,
             'elements' => $selected ? DB::table('pms_package_elements as e')->join('pms_transaction_codes as t', 't.id', '=', 'e.transaction_code_id')
                 ->where('e.package_id', $selected->id)->orderBy('t.code')->get(['e.*', 't.code', 't.name']) : collect(),
@@ -87,16 +92,23 @@ class PackageController extends Controller
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p)->where('type', 'revenue')],
             'calc' => ['required', Rule::in(self::CALCS)], 'amount_adult' => ['required', 'numeric', 'between:0,999999'], 'amount_child' => ['required', 'numeric', 'between:0,999999'],
+            'currency_code' => ['nullable', 'string', Rule::exists('pms_currencies', 'code')->where('is_active', true)],
             // Harcama hakkı: kullanılabileceği outlet (boşsa elemanın kodu) ve kullanılmayan kısım (Varsayılan (Suite8): otelde kalır)
             'outlet_id' => ['nullable', 'integer', Rule::exists('pms_outlets', 'id')->where('property_id', $p)],
             'allowance_unused' => ['nullable', Rule::in(['forfeit', 'credit'])],
-        ], [], ['transaction_code_id' => __('pms.catalog.department_code')]);
+        ], [], ['transaction_code_id' => __('pms.catalog.department_code'), 'currency_code' => __('pms.catalog.currency')]);
         $data['is_allowance'] = $request->boolean('is_allowance');
         $data['allowance_unused'] ??= 'forfeit';
+        // HATA-159: yeni eleman otelin para biriminde; var olan elemanın para birimi seçilmeden kaydedilirse anlamı değişmez
+        if (empty($data['currency_code'])) {
+            unset($data['currency_code']);
+            $data += $element ? [] : ['currency_code' => app(Property::class)->base_currency];
+        }
         $element ? DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->update($data)
             : DB::table('pms_package_elements')->insert($data + ['package_id' => $id]);
 
-        return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_saved'));
+        return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_saved'))
+            ->with('warning', app(PackageRateCheck::class)->rates($id)->where('over', true)->map(fn ($r) => __('pms.catalog.rate_over', ['rate' => $r->code]))->values()->all());
     }
 
     public function deleteElement(int $id, int $element): RedirectResponse

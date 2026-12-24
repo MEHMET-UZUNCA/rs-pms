@@ -60,6 +60,57 @@ class ProfileMergeService
         return array_values(array_unique($out));
     }
 
+    /** Onay penceresinde sayılan bağlantılar: etiket => [[tablo, sütun], …] (SORU-48). Birleştirme bunların dışındaki bağlantıları da taşır. */
+    private const PREVIEW = [
+        'reservations' => [['pms_reservations', 'profile_id'], ['pms_reservations', 'company_profile_id'], ['pms_reservations', 'agent_profile_id'],
+            ['pms_reservations', 'source_profile_id'], ['pms_reservations', 'group_profile_id']],
+        'accompanying' => [['pms_reservation_guests', 'profile_id']],
+        'blocks' => [['pms_blocks', 'profile_id'], ['pms_blocks', 'group_profile_id']],
+        'folios' => [['pms_folios', 'payee_profile_id']],
+        'invoices' => [['pms_invoices', 'bill_to_profile_id']],
+        'ar_accounts' => [['pms_ar_accounts', 'profile_id']],
+        'commissions' => [['pms_commissions', 'agent_profile_id']],
+        'vouchers' => [['pms_vouchers', 'issued_to_profile_id']],
+        'negotiated' => [['pms_profile_negotiated_rates', 'profile_id']],
+        'memberships' => [['pms_profile_memberships', 'profile_id']],
+        'preferences' => [['pms_profile_preferences', 'profile_id']],
+        'communications' => [['pms_profile_communications', 'profile_id']],
+        'addresses' => [['pms_profile_addresses', 'profile_id']],
+        'identities' => [['pms_profile_identities', 'profile_id']],
+        'legacy_stays' => [['pms_legacy_stays', 'profile_id']],
+    ];
+
+    /**
+     * Birleşecek profilden taşınacak kayıt sayıları (yalnız sıfırdan büyükler).
+     *
+     * @param  list<int>  $profileIds
+     * @return array<int, array<string, int>> profil => [etiket => sayı]
+     */
+    public static function preview(array $profileIds): array
+    {
+        $out = array_fill_keys($profileIds, []);
+        $add = function ($counts, string $label) use (&$out) {
+            foreach ($counts as $id => $n) {
+                $out[$id][$label] = ($out[$id][$label] ?? 0) + (int) $n;
+            }
+        };
+        foreach (self::PREVIEW as $label => $columns) {
+            foreach ($columns as [$table, $column]) {
+                $add(DB::table($table)->whereIn($column, $profileIds)->groupBy($column)->selectRaw("{$column} AS pid, COUNT(*) AS n")->pluck('n', 'pid'), $label);
+            }
+        }
+        $add(DB::table('pms_attachments')->where('attachable_type', 'profile')->whereIn('attachable_id', $profileIds)->groupBy('attachable_id')
+            ->selectRaw('attachable_id AS pid, COUNT(*) AS n')->pluck('n', 'pid'), 'attachments');
+
+        return $out;
+    }
+
+    /** Cari (A/R) hesabı olan profiller. @param list<int> $profileIds @return list<int> */
+    public static function withArAccount(array $profileIds): array
+    {
+        return DB::table('pms_ar_accounts')->whereIn('profile_id', $profileIds)->distinct()->pluck('profile_id')->map(fn ($id) => (int) $id)->all();
+    }
+
     /** @return Collection<int, object> aday profiller ve eşleşme nedeni */
     public function candidates(Profile $profile): Collection
     {
