@@ -226,11 +226,9 @@ class ConcurrencyTest extends TestCase
     /** Suite8 "Share with new reservation": çift tıklama tek kopya ve tek profil açar; ikincisi aynı kayda döner. */
     public function test_double_click_on_share_with_new_makes_one_copy(): void
     {
-        $this->seed(DemoDataSeeder::class);
+        $a = $this->raceRooms()['book']('2026-12-05', '2026-12-07');
         $user = User::create(['username' => 'YARIS', 'name' => 'Yarış', 'email' => 'yaris@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
-        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
-        $a = Reservation::query()->where('status', 'confirmed')->where('is_day_use', false)->whereNull('share_group_id')->where('arrival_date', '>=', substr((string) $bd, 0, 10))->firstOrFail();
         $post = function () use ($user, $a) {
             $response = $this->actingAs($user)->withoutVite()->post("/reservations/{$a->id}/share-new",
                 ['members' => (string) $a->id, 'adults' => 0, 'last_name' => 'Çifttık', 'first_name' => 'Bir', 'duplicates_confirmed' => 1]);
