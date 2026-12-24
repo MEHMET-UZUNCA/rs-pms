@@ -390,6 +390,9 @@ class FidelioSyncService
             'next_at' => in_array($c->status, ['active', 'running'], true)
                 ? ($began ? $began->addMinutes(max(1, (int) $c->every_minutes))->max(now()) : now()) : null,
             'per_hour' => round($perHour, 1), 'remaining' => $remaining, 'window_hours' => $window, 'from_ids' => $fromIds,
+            // En düşük Fidelio no'su bilinmiyorsa (alt sınır yok) kimlikten tahmin 0'a kadar sayar: üst sınırdır. En düşük no okunmaz
+            // (view'da MIN tam tarama olur, canlı aktarımın yükü artardı); kart "en çok" der, kesin sayı Toplamı say ile
+            'upper_bound' => $fromIds && $c->floor_id === null,
             'eta_hours' => $remaining !== null && $perHour > 0 && $c->status !== 'done' ? round($remaining / $perHour, 1) : null,
             'measured_per_hour' => $c->duration_ms_total > 0 ? round($c->processed / ($c->duration_ms_total / 3_600_000)) : null,
             'window_ms_avg' => (int) $c->windows > 0 ? (int) round((int) $c->window_ms_total / (int) $c->windows) : null,

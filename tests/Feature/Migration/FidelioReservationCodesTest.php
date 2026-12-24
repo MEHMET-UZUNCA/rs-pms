@@ -13,6 +13,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use App\Support\Database\ColumnLengths;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -291,5 +292,44 @@ class FidelioReservationCodesTest extends DomainTestCase
         $this->assertStringContainsString('base_currency_mismatch', (string) DB::table('pms_legacy_import_errors')->where('legacy_id', '842')->value('error'));
         $this->assertSame(1500.0, (float) DB::table('pms_folios')->where('reservation_id', $this->res('841')->id)->sum('balance'));
         $this->assertSame(0.0, (float) DB::table('pms_folios')->where('reservation_id', $this->res('842')->id)->sum('balance'));
+    }
+
+    /**
+     * Fidelio kod genişliği belgede yok (docs/fidelio yalnız kolon adları); RS PMS kanal / VIP / pazar / kaynak kodu 3 karakter. Uzun kod
+     * kırpılmaz: rezervasyon gelir (kanal ve VIP isteğe bağlı), alan boş kalır, eksik kod satırı ve ham kayıt Fidelio kodunu tam tutar.
+     * "Tanımı aç" / "Hepsini aç" uzun kodu açmaz (kırpıp yanlış koda bağlamaz); satır sınırı ve eslesme.json satırını söyler.
+     */
+    public function test_fidelio_code_longer_than_the_rs_pms_code_is_kept_whole_and_not_opened(): void
+    {
+        $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->import($this->rows('841', 'YMF', '27IND', 'IND', 'DIR', 'TRL', ['CHANNELCODE' => 'BOOKINGCOM', 'VIPCODE' => 'PLATIN']));
+        $res = $this->res('841');
+        $this->assertNotNull($res, 'kanal ve VIP isteğe bağlı: rezervasyon gelir');
+        $this->assertNull($res->channel_code_id);
+        $this->assertSame('BOOKINGCOM', LegacyRawRecords::get($this->property, 'reservations', '841')['common']['CHANNELCODE'] ?? null, 'ham kayıt tam');
+
+        if (DB::getDriverName() === 'sqlite') {   // SQLite kolon uzunluğu saklamaz: MariaDB'deki genişlikler (MariaDB'de gerçeği okunur)
+            ColumnLengths::fake(['pms_vip_levels' => ['code' => 3, 'name' => 100], 'pms_channel_codes' => ['code' => 3, 'name' => 100]]);
+        }
+        try {
+            $this->assertLongCodesWaitForAMapping($admin);
+        } finally {
+            ColumnLengths::fake(null);
+        }
+    }
+
+    private function assertLongCodesWaitForAMapping(User $admin): void
+    {
+        $pending = LegacyMissingCodes::pending($this->property)->keyBy(fn ($m) => $m->kind.':'.$m->code);
+        $this->assertSame(['channel_codes:BOOKINGCOM', 'vip_levels:PLATIN'], $pending->keys()->sort()->values()->all(), 'eksik kod satırı kırpılmadan');
+        $this->assertSame([true, false, 3], [$pending['vip_levels:PLATIN']->too_long, $pending['vip_levels:PLATIN']->openable, $pending['vip_levels:PLATIN']->max_length]);
+        $this->assertTrue($pending['channel_codes:BOOKINGCOM']->too_long);
+
+        $this->actingAs($admin)->post(route('setup.migration.missing.open-all'))->assertRedirect();
+        $this->assertSame(0, DB::table('pms_vip_levels')->where('property_id', $this->property)->whereIn('code', ['PLA', 'PLATIN'])->count(), 'kırpıp açmaz');
+        $html = $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee('data-missing-too-long="3"', false)->getContent();
+        $this->assertStringContainsString(e(__('pms.migration.missing.too_long', ['code' => 'BOOKINGCOM', 'max' => 3])), $html);
+        $this->assertStringContainsString('"channel_codes": { "BOOKINGCOM": "', $html);
     }
 }

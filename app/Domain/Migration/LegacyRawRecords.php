@@ -31,6 +31,9 @@ class LegacyRawRecords
         // Rezervasyonun misafir profili: RS PMS'te rezervasyonu olmayan (geçmiş) ham kayıtlar da misafirinden bulunur
         $profile = $entity === 'reservations' ? trim((string) ($rows[0]['PROFILE_ID'] ?? '')) : '';
         $values = ['data' => $data, 'read_at' => now(), 'profile_legacy_id' => $profile !== '' ? $profile : null];
+        if ($entity === 'reservations') {   // Fidelio grubu: blok kartında grupla süzülür (otomatik bağlama yok)
+            $values['group_name'] = self::groupOf(json_decode($data, true) ?: []);
+        }
         $id = DB::table(self::TABLE)->where($key)->value('id');
         $id
             ? DB::table(self::TABLE)->where('id', $id)->update($values)
@@ -64,6 +67,36 @@ class LegacyRawRecords
         }
 
         return $out;
+    }
+
+    /**
+     * Ham rezervasyon kaydının Fidelio grup adı (GROUPNAME; gece satırlarında farklıysa ilk dolu gece). Yoksa null.
+     *
+     * @param  array<string, mixed>  $raw  compose() çıktısı
+     */
+    public static function groupOf(array $raw): ?string
+    {
+        $values = array_merge([$raw['common']['GROUPNAME'] ?? null], array_map(fn ($r) => $r['GROUPNAME'] ?? null, (array) ($raw['rows'] ?? [])));
+        foreach ($values as $v) {
+            $v = trim((string) $v);
+            if ($v !== '') {
+                return mb_substr($v, 0, 200);
+            }
+        }
+
+        return null;
+    }
+
+    /** Rezervasyonun Fidelio grup adı (ham kayıttan; çok odalıda ana numara). Fidelio rezervasyonu değilse ya da grubu yoksa null. */
+    public static function groupName(int $propertyId, ?string $legacySystem, ?string $legacyId): ?string
+    {
+        if ($legacySystem !== 'fidelio' || $legacyId === null || $legacyId === '') {
+            return null;
+        }
+        $v = DB::table(self::TABLE)->where(['property_id' => $propertyId, 'legacy_system' => $legacySystem, 'entity' => 'reservations',
+            'legacy_id' => (string) preg_replace('/-\d+$/', '', $legacyId)])->value('group_name');
+
+        return $v === null ? null : (string) $v;
     }
 
     /** @return array{view: string, common: array<string, string>, rows?: list<array<string, string>>, read_at: string}|null */

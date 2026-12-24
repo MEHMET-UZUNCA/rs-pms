@@ -1159,4 +1159,38 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertGreaterThan(0, (int) $this->cursor('profiles')->processed);
         $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-sync-lock-busy', false);
     }
+
+    /**
+     * Geçiş provası notu: Fidelio numaraları yüksekten başlayınca (100001–120000) kimlikten tahmin 0'a kadar sayıyordu: "kalan 100.360",
+     * "%0,2", "27,9 saatte biter". En düşük no okunmaz (view'da MIN tam tarama olurdu); bilinmiyorsa sayı üst sınırdır ve kart öyle der.
+     * Alt sınır biliniyorsa (*Yenileri al* turu: önceki turun başı) tahmin olduğu gibi kalır. İmleç ve sayaçlar değişmez.
+     */
+    public function test_id_estimate_without_a_known_lowest_id_is_shown_as_an_upper_bound(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->activate('profiles');
+        $cursor = ['strategy' => 'id', 'phase' => 'id', 'start_id' => '120000', 'last_id' => '119761', 'processed' => 240, 'estimated_total' => null, 'floor_id' => null,
+            'last_run_at' => now(), 'duration_ms_total' => 2000];
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($cursor);
+        $before = (array) $this->cursor('profiles');
+        $p = FidelioSyncService::progress($this->cursor('profiles'));
+        $this->assertTrue($p['upper_bound']);
+        $this->assertSame(119760, $p['remaining']);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()
+            ->assertSee('data-sync-remaining-upper', false)
+            ->assertSee(e(__('pms.fidelio_sync.remaining_upper', ['count' => '119.760'])), false)
+            ->assertSee(e(__('pms.fidelio_sync.eta_from_ids_upper', ['count' => '119.760'])), false)
+            ->assertDontSee(e(__('pms.fidelio_sync.eta_from_ids', ['count' => '119.760'])), false)
+            ->assertSee(substr(__('pms.fidelio_sync.eta_days_upper', ['days' => 'X']), 0, 8), false);
+        $this->assertEquals($before, (array) $this->cursor('profiles'), 'ekran imleci değiştirmez');
+
+        // Alt sınır biliniyor (Yenileri al: önceki turun başı 110000): tahmin, üst sınır değil
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['floor_id' => '110000']);
+        $p = FidelioSyncService::progress($this->cursor('profiles'));
+        $this->assertFalse($p['upper_bound']);
+        $this->assertSame(9760, $p['remaining']);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-sync-remaining-upper', false)
+            ->assertSee(e(__('pms.fidelio_sync.eta_from_ids', ['count' => '9.760'])), false);
+    }
 }

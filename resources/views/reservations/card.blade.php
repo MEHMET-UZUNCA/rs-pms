@@ -281,6 +281,14 @@
                     {{-- Bloğa bağla / bloktan çıkar: tarihi ve oda tipi uyan bloklar (docs/03 blok kuralları) --}}
                     <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-block>
                         <span class="text-muted">{{ __('pms.block.attach_title') }}:</span>
+                        @php
+                            $fidelioGroup = $new ? null : \App\Domain\Migration\LegacyRawRecords::groupName((int) $r->property_id, $r->legacy_system, $r->legacy_id);
+                        @endphp
+                        @if ($fidelioGroup !== null)
+                            {{-- Fidelio grubu: aktarım bloğa bağlamaz (docs/28 §28.2 4b); blok kartında "Fidelio grubundan bağla" ile toplu bağlanır --}}
+                            <span class="rounded px-1.5 py-0.5 text-[11.5px] bg-brand-50 text-brand-700" data-legacy-group="{{ $fidelioGroup }}"
+                                title="{{ __('pms.block.fidelio_group.card_hint') }}">{{ __('pms.block.fidelio_group.card', ['group' => $fidelioGroup]) }}</span>
+                        @endif
                         @if ($r->block_id)
                             <b>{{ \App\Domain\Reservations\Models\Block::withTrashed()->whereKey($r->block_id)->value('code') }}</b>
                             @unless ($locked)<button form="block-detach-form" class="btn !h-7" data-block-detach>{{ __('pms.block.detach') }}</button>@endunless

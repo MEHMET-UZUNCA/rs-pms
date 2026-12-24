@@ -200,7 +200,10 @@
                                     <td>{{ $mc->description }}</td>
                                     <td class="text-right" title="{{ $m['missing']['last_seen'] }}: {{ $dt($mc->last_seen_at) }}">{{ $mc->occurrences }}</td>
                                     <td class="text-right whitespace-nowrap">
-                                        @if ($mc->openable)
+                                        @if ($mc->too_long)
+                                            <div class="text-left whitespace-normal text-warning" data-missing-too-long="{{ $mc->max_length }}">{{ __('pms.migration.missing.too_long', ['code' => $mc->code, 'max' => $mc->max_length]) }}
+                                                <code class="block font-mono text-[11px]">"{{ $mc->kind }}": { "{{ $mc->source_code ?: $mc->code }}": "{{ __('pms.migration.missing.short_code') }}" }</code></div>
+                                        @elseif ($mc->openable)
                                             <form method="POST" action="{{ route('setup.migration.missing.open', $mc->id) }}">@csrf
                                                 <button class="btn !h-6 !px-2" data-missing-open>{{ $m['missing']['open'] }}</button></form>
                                         @else

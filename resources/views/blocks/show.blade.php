@@ -126,6 +126,43 @@
                     </tbody>
                 </table></div>
             </form>
+
+            {{-- Fidelio grubundan bağla (docs/28 §28.2 4b): aktarım blok açmaz, üyeyi bağlamaz; grup seçilir, üyeler seçilip bağlanır --}}
+            @if ($canEdit && ($fidelioGroups || $fidelioGroup !== ''))
+                <section class="win !min-h-fit p-3 min-w-0" data-fidelio-group>
+                    <form method="GET" action="{{ route('blocks.show', $block) }}" class="flex flex-wrap items-center gap-2 mb-1">
+                        <b>{{ __('pms.block.fidelio_group.title') }}</b>
+                        <select name="fidelio_group" class="input !h-7 !w-auto max-w-full" aria-label="{{ __('pms.block.fidelio_group.title') }}" onchange="this.form.submit()">
+                            <option value="">—</option>
+                            @foreach ($fidelioGroups as $name => $count)<option value="{{ $name }}" data-fidelio-group-option="{{ $name }}" data-count="{{ $count }}" @selected($name === $fidelioGroup)>{{ $name }} ({{ $count }})</option>@endforeach
+                        </select>
+                        <button class="btn !h-7">{{ __('pms.block.fidelio_group.show') }}</button>
+                    </form>
+                    <p class="text-[12px] text-muted">{{ __('pms.block.fidelio_group.hint') }}</p>
+                    @if ($fidelioGroup !== '')
+                        <form method="POST" action="{{ route('blocks.attach-group', $block) }}" class="mt-1">@csrf
+                            <input type="hidden" name="fidelio_group" value="{{ $fidelioGroup }}">
+                            <div class="overflow-x-auto"><table class="grid-table min-w-[36rem]">
+                                <thead><tr><th class="w-8"><input type="checkbox" data-check-all aria-label="{{ __('pms.block.select_all') }}"></th><th>{{ __('pms.res.conf_no') }}</th><th>{{ __('pms.prof.name') }}</th>
+                                    <th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>
+                                <tbody>
+                                @forelse ($fidelioMembers as $fm)
+                                    <tr data-fidelio-group-member="{{ $fm->id }}">
+                                        <td><input type="checkbox" name="ids[]" value="{{ $fm->id }}" aria-label="{{ $fm->display_name }}"></td>
+                                        <td><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $fm->id)">{{ $fm->confirmation_number }}</x-route-link></td>
+                                        <td>{{ $fm->display_name }}</td><td>{{ $fm->room_type }}</td><td>{{ $d($fm->arrival_date) }}</td><td>{{ $d($fm->departure_date) }}</td>
+                                        <td>{{ __('pms.res.statuses.'.$fm->status) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="7" class="text-center text-muted py-3">{{ __('pms.block.fidelio_group.none', ['group' => $fidelioGroup]) }}</td></tr>
+                                @endforelse
+                                </tbody>
+                            </table></div>
+                            @if ($fidelioMembers->isNotEmpty())<button class="btn mt-2" data-fidelio-group-attach>{{ __('pms.block.fidelio_group.attach') }}</button>@endif
+                        </form>
+                    @endif
+                </section>
+            @endif
         </div>
         <aside class="w-44 shrink-0 border-l border-line p-2 flex flex-col gap-1.5">
             @if ($canEdit)<a href="{{ route('blocks.edit', $block) }}" class="btn btn-side" data-hotkey="alt+e">{{ __('pms.common.edit') }} <span class="kbd ml-auto">Alt+E</span></a>@endif

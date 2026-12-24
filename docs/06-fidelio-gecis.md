@@ -76,6 +76,13 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+**Kod genişliği:** Fidelio'nun kod kolonlarının genişliği elimizdeki belgede yok (docs/fidelio yalnız kolon adlarını verir). RS PMS'te
+kanal, VIP, pazar, ana pazar ve kaynak kodu 3, rezervasyon tipi 30 karakterdir. Daha uzun Fidelio kodu **kırpılmaz**: alan boş kalır
+(kanal / VIP / rezervasyon tipi isteğe bağlıdır, rezervasyon yine gelir; pazar / kaynak zorunludur, rezervasyon hatalı satıra düşer),
+eksik kod satırı ve ham kayıt kodu tam tutar. Geçiş Merkezi'nin eksik kodlar listesi bu satırda *Tanımı aç* göstermez (*Hepsini aç* da
+atlar: kırpılmış kod başka bir koda bağlanabilirdi); sınırı ve `eslesme.json`'a yazılacak satırı gösterir, ör.
+`"channel_codes": { "BOOKINGCOM": "BKG" }`. Kısa kod elle tanımlanır; sonra *Önceki kayıtları yeniden tara* boş alanları doldurur.
+
 Kimlik belgesi türü (`PERSONAL_DOC_TYPE`: PAS, IDC, EHL, KKTC, TC …) tanınmazsa (ör. `XX`) belge yine kimlik kartı (`id_card`) olarak
 yazılır, ama sessizce değil: veri farkına "Tanınmayan kod" olarak Fidelio'nun ham koduyla düşer. `eslesme.json`'a
 `"document_types": { "XX": "PAS" }` (ya da doğrudan `"passport"`) konunca yeniden okumada belge doğru türe geçer, fark kalkar.
@@ -514,6 +521,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 
   Tahmini bitiş şöyle hesaplanır: saatte = parti × 60 / aralık × pencere saati / 24; kalan = tahmini toplam − okunan.
   Toplam sayılmadıysa kalan kimliklerden tahmin edilir (sayım yok): kalan kimlik × şimdiye dek taranan aralığın doluluk oranı.
+  Alt sınır yalnız *Yenileri al* turunda bilinir (önceki turun başı); yoksa kalan kimlikler 0'a kadar sayılır ve sayı **üst sınırdır**:
+  kart "en çok … (tahmini)", yüzde "≥", bitiş "en geç" der. Fidelio numaraları yüksekten başlıyorsa (ör. 100001) gerçek kalan çok daha
+  azdır; en düşük numaranın altında kalan birkaç pencere boş döner (genişlik her boş pencerede ikiye katlanır). En düşük numara Fidelio'dan
+  okunmaz: view'da `MIN` tam tarama olur, canlı aktarımın yükünü artırır. Kesin sayı için *Toplamı say*.
   Düğmeler: *Başlat*, *Duraklat*, *Tekrar dene*, *Şimdi bir parti aktar*, *Toplamı say*, *En yeniden başla*, *Yenileri al* (bitince).
 - **Suite8 alışkanlıkları** (otelin Node-RED gelir raporundaki sorgudan):
   - Bireysel profilde ad çoğunlukla `NAME3`'tedir, `NAME2` boştur. `NAME2` boşsa ad `NAME3`'ten alınır; doluysa `NAME3` ikinci ad olur.

@@ -84,7 +84,11 @@ final class LegacyMissingCodes
 
             return ! isset($existing[$r->kind][Str::upper($r->code)]);
         })->map(function ($r) {
-            $r->openable = isset(self::OPENABLE[$r->kind]);
+            // Fidelio kod genişliği belgede yok; RS PMS kodundan uzun kod kırpılmaz, açılmaz (yanlış koda bağlanırdı): eslesme.json ile
+            // kısa bir koda çevrilir (docs/06). Satır kodu tam tutar (50 karakter).
+            $r->max_length = ColumnLengths::of(self::TABLES[$r->kind])['code'] ?? null;
+            $r->too_long = $r->max_length !== null && mb_strlen((string) $r->code) > $r->max_length;
+            $r->openable = isset(self::OPENABLE[$r->kind]) && ! $r->too_long;
             $r->label = FidelioImporter::mappedLabel((string) $r->code, $r->source_code ?? null);   // "AAA → BBB" (Fidelio → RS PMS)
 
             return $r;

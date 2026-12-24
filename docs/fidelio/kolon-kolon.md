@@ -281,7 +281,7 @@ Toplam **13 view, 391 kolon**.
 | 44 | COMPANYNAME | Türetilir |
 | 45 | COMPANYNAME_ID | pms_reservations.company_profile_id |
 | 46 | SOURCENAME | Türetilir |
-| 47 | GROUPNAME | pms_blocks.name / group_profile_id |
+| 47 | GROUPNAME | Ham kayıt (blok elle bağlanır: blok kartı → Fidelio grubundan bağla) |
 | 48 | BILLINGINFO | pms_reservations.payment_instructions |
 | 49 | REMARKS | pms_reservations.guest_comments |
 | 50 | CRSRESNR | pms_reservations.external_reference |

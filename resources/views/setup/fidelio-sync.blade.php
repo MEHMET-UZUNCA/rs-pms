@@ -177,9 +177,10 @@
                                 <div class="flex items-center gap-2" data-sync-percent="{{ $p['percent'] }}">
                                     <div class="h-2 flex-1 rounded bg-panel overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $p['percent'] }}">
                                         <div class="h-full bg-brand-600" style="width: {{ min(100, $p['percent']) }}%"></div></div>
-                                    <b>{{ number_format($p['percent'], 1, ',', '.') }} %</b></div>
+                                    <b>@if ($p['upper_bound'])≥ @endif{{ number_format($p['percent'], 1, ',', '.') }} %</b></div>
                             @endif
-                            <div data-sync-remaining>{{ __('pms.fidelio_sync.done_remaining', ['done' => $fmt($c->processed), 'remaining' => $p['remaining'] !== null ? $fmt($p['remaining']) : '—']) }}
+                            <div data-sync-remaining @if ($p['upper_bound']) data-sync-remaining-upper @endif>{{ __('pms.fidelio_sync.done_remaining', ['done' => $fmt($c->processed),
+                                'remaining' => $p['remaining'] === null ? '—' : ($p['upper_bound'] ? __('pms.fidelio_sync.remaining_upper', ['count' => $fmt($p['remaining'])]) : $fmt($p['remaining']))]) }}
                                 · {{ __('pms.fidelio_sync.current_size', ['count' => $fmt($c->batch_size)]) }}</div>
                             @if ($p['next_at'] && ! $blocked)
                                 <div data-sync-next>{{ __('pms.fidelio_sync.next_batch', ['at' => $p['next_at']->format('H:i')]) }}</div>
@@ -219,9 +220,12 @@
                             <div>{{ __('pms.fidelio_sync.per_hour', ['count' => $fmt($p['per_hour'])]) }}
                                 @if ($p['measured_per_hour']) · <span class="text-muted">{{ __('pms.fidelio_sync.measured', ['count' => $fmt($p['measured_per_hour'])]) }}</span>@endif</div>
                             @if ($p['eta_hours'] !== null)
-                                <div data-sync-eta>{{ $p['eta_hours'] > 48 ? __('pms.fidelio_sync.eta_days', ['days' => number_format($p['eta_hours'] / 24, 1, ',', '.')])
-                                    : __('pms.fidelio_sync.eta', ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}
-                                    @if ($p['from_ids'])<span class="text-muted">({{ __('pms.fidelio_sync.eta_from_ids', ['count' => $fmt($p['remaining'])]) }})</span>@endif</div>
+                                @php
+                                    $u = $p['upper_bound'] ? '_upper' : '';
+                                @endphp
+                                <div data-sync-eta>{{ $p['eta_hours'] > 48 ? __('pms.fidelio_sync.eta_days'.$u, ['days' => number_format($p['eta_hours'] / 24, 1, ',', '.')])
+                                    : __('pms.fidelio_sync.eta'.$u, ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}
+                                    @if ($p['from_ids'])<span class="text-muted">({{ __($p['upper_bound'] ? 'pms.fidelio_sync.eta_from_ids_upper' : 'pms.fidelio_sync.eta_from_ids', ['count' => $fmt($p['remaining'])]) }})</span>@endif</div>
                             @endif
                             @if ($c->last_run_at)
                                 {{-- af: son parti hata verdiyse / yarıda kaldıysa sonucu ve gerçekten yazılan kayıt sayısı --}}
