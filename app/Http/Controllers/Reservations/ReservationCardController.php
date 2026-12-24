@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CreditLimitService;
+use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Support\RoomConnections;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
@@ -24,19 +27,20 @@ use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Services\StayAmounts;
 use App\Domain\Reservations\Support\ChildCategories;
+use App\Domain\Reservations\Support\LinkedGuestRules;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Domain\Reservations\Support\ShareRate;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
+use App\Support\Phone;
 use App\Support\RecordLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use App\Domain\Inventory\Support\RoomConnections;
-use App\Domain\Inventory\Support\RoomLock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -74,13 +78,21 @@ class ReservationCardController extends Controller
         }
         $bands = $copy ? $copy->childBands() : ChildCategories::fromQuery($request);
 
+        // Suite8 Reservation 1 → Default Rate Code / Default Room Type / Default Check In Time: yeni rezervasyonda hazır gelir, değiştirilebilir
+        $options = ReservationOptions::get($property->id);
+        $default = fn (string $table, ?string $code) => $code ? DB::table($table)->where('property_id', $property->id)->where('code', $code)
+            ->where('is_active', true)->whereNull('deleted_at')->value('id') : null;
+
         return $this->card(new Reservation(($copied ?? []) + array_filter([
+            'eta' => ReservationOptions::officialTimes($property->id, false)[0],
             'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
             'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => array_sum($bands), ...ChildCategories::columns($bands),
-            'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id'),
+            'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id')
+                ?? $default('pms_rate_codes', $options['default_rate_code']),
             'room_charges_allowed' => true, 'guarantee_type' => 'none', 'status' => 'confirmed', 'is_walk_in' => $request->boolean('walkin'),
             'room_id' => $room?->id,
-            'room_type_id' => $room?->room_type_id ?? DB::table('pms_room_types')->where('property_id', $property->id)->where('id', (int) $request->query('room_type'))->value('id'),
+            'room_type_id' => $room?->room_type_id ?? DB::table('pms_room_types')->where('property_id', $property->id)->where('id', (int) $request->query('room_type'))->value('id')
+                ?? $default('pms_room_types', $options['default_room_type']),
         ], fn ($v) => $v !== null)));
     }
 
@@ -115,7 +127,11 @@ class ReservationCardController extends Controller
                 if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
                     throw new ReservationException(__('pms.res.err_waitlist_room'));
                 }
-                RoomLock::rooms([$data['room_id'] ?? null]);   // tek kilit sırası: oda, müsaitlikten önce
+                $only = empty($data['room_id']) && ! $request->boolean('waitlist') ? $service->onlyRoom($property->id, (int) $data['room_type_id']) : null;
+                if (empty($data['etd'])) {   // Suite8 C/O time boşsa Default Check Out Time yazılır (Reservations.txt 1550)
+                    $data['etd'] = ReservationOptions::officialTimes($property->id, (bool) ($data['is_day_use'] ?? false))[1];
+                }
+                RoomLock::rooms([$data['room_id'] ?? $only?->id]);   // tek kilit sırası: oda, müsaitlikten önce
                 $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
@@ -126,6 +142,12 @@ class ReservationCardController extends Controller
                 $this->auditCreditLimit($reservation, null, $data);
                 if (! empty($data['room_id'])) {
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
+                } elseif ($only) {   // Suite8 Assign room if room type has only one room: oda o tarihlerde doluysa rezervasyon odasız kalır
+                    try {
+                        $reservation = $service->assignRoom($reservation, $only, $request->user()->id);
+                    } catch (ReservationException) {
+                        $reservation->refresh();
+                    }
                 }
                 $this->saveExtras($reservation, $data);
                 $this->copyGuests($reservation, (int) $request->input('copy_from'), $request->user()->id);
@@ -140,7 +162,8 @@ class ReservationCardController extends Controller
         }
 
         return redirect()->route('reservations.edit', $reservation)
-            ->with('status', __('pms.card.created', ['no' => $reservation->confirmation_number]))->with('warning', $service->takeWarnings());   // HATA-117
+            ->with('status', __('pms.card.created', ['no' => $reservation->confirmation_number]))
+            ->with('warning', array_merge($service->takeWarnings(), LinkedGuestRules::warnings($reservation)));   // HATA-117
     }
 
     public function update(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -198,7 +221,8 @@ class ReservationCardController extends Controller
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : '')
-            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : ''))->with('warning', $service->takeWarnings());   // HATA-117
+            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : ''))
+            ->with('warning', array_merge($service->takeWarnings(), LinkedGuestRules::warnings($reservation->fresh())));   // HATA-117
     }
 
     /** @return array<string, float> gelmemiş gecelerin tutarı (tarih => tutar) */
@@ -425,7 +449,7 @@ class ReservationCardController extends Controller
         foreach (['phone' => 'phone', 'email' => 'email'] as $field => $type) {
             if (! empty($data[$field])) {
                 $profile->communications()->create(['type' => $type, 'value' => $data[$field], 'is_primary' => true,   // HATA-122: kopya aramasında bulunur
-                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : \App\Support\Phone::normalize($data[$field], $propertyId)]);   // Düşük (c)
+                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : Phone::normalize($data[$field], $propertyId)]);   // Düşük (c)
             }
         }
 
@@ -591,7 +615,7 @@ class ReservationCardController extends Controller
     /**
      * B6: rezervasyonun odasına bağlı odalar ve konaklama tarihlerinde o odalardaki rezervasyonlar (aile / grup bağlantılı oda isteği).
      *
-     * @return list<array{number: string, stays: \Illuminate\Support\Collection<int, object>}>
+     * @return list<array{number: string, stays: Collection<int, object>}>
      */
     private function connectedStays(int $p, Reservation $reservation): array
     {
@@ -684,7 +708,7 @@ class ReservationCardController extends Controller
             'negotiated' => app(ProfileExtrasService::class)->negotiatedFor($p,
                 Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
                 ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
-            'companions' => $reservation->exists ? app(\App\Domain\Reservations\Services\ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
+            'companions' => $reservation->exists ? app(ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
                 $reservation->source_profile_id, $reservation->group_profile_id]))->get(),
             'boards' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'board')->whereNull('deleted_at')->orderBy('id')->get(),
@@ -712,7 +736,7 @@ class ReservationCardController extends Controller
                 ->get(['r.id', 'r.is_share', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
                     'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
             'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
-            'windowTypes' => \App\Domain\Cashiering\Services\FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
+            'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'r.share_role', 'g.display_name']) : collect(),
@@ -734,7 +758,9 @@ class ReservationCardController extends Controller
             'rateReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'rate_override')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'amounts' => $reservation->exists ? app(StayAmounts::class)->for($reservation) : null, 'baseCurrency' => app(Property::class)->base_currency,   // Suite8 Show original rate amount / sum of extra charges
-            'checkOutTime' => ReservationOptions::get($p)['check_out_time'],
+            'checkOutTime' => ReservationOptions::officialTimes($p, (bool) $reservation->is_day_use)[1],
+            'officialTimes' => [ReservationOptions::officialTimes($p, false), ReservationOptions::officialTimes($p, true)],
+            'moveReasonMandatory' => ReservationOptions::get($p)['room_move_reason_mandatory'],
             'exemptions' => self::exemptionEditable() || $reservation->tax_exemption_id
                 ? TaxExemptionService::options($p, $reservation->tax_exemption_id) : collect(),
         ]);

@@ -109,9 +109,15 @@
                 @csrf
                 @foreach ($tc['fields'] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
                 <div class="win-title"><span id="rack-confirm-title">{{ __('pms.rack.'.$tc['kind'].'_confirm_title') }}</span></div>
-                <div class="p-3 space-y-2"><p>{{ $tc['message'] }}</p><p class="text-muted text-[12px]">{{ __('pms.rack.'.$tc['kind'].'_confirm_hint') }}</p></div>
+                <div class="p-3 space-y-2"><p>{{ $tc['message'] }}</p><p class="text-muted text-[12px]">{{ __('pms.rack.'.$tc['kind'].'_confirm_hint') }}</p>
+                    @if (isset($tc['reasons']))
+                        <label class="block"><span class="field-label">{{ __('pms.moves.reason') }} *</span>
+                            <select name="room_move_reason_id" class="input" required data-autofocus data-move-reason><option value=""></option>
+                                @foreach ($tc['reasons'] as $x)<option value="{{ $x['id'] }}">{{ $x['code'] }} {{ $x['name'] }}</option>@endforeach</select></label>
+                    @endif
+                </div>
                 <div class="flex gap-2 justify-end px-3 py-2 border-t border-line">
-                    <button class="btn btn-primary" data-autofocus>{{ __('pms.rack.'.$tc['kind'].'_confirm_button') }}</button>
+                    <button class="btn btn-primary" @unless (isset($tc['reasons'])) data-autofocus @endunless>{{ __('pms.rack.'.$tc['kind'].'_confirm_button') }}</button>
                     <a href="{{ url()->full() }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
                 </div>
             </form>

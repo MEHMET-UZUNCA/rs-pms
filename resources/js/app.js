@@ -859,6 +859,14 @@ document.querySelectorAll('[data-driver-select]').forEach((select) => {
     fill();
 })();
 
+// Yeni rezervasyon: günübirlik işaretlenince resmî giriş saati Day use değerine geçer (kullanıcı saati değiştirdiyse dokunulmaz)
+document.querySelector('[data-day-use][data-official-times]')?.addEventListener('change', (e) => {
+    const eta = e.target.form.elements.eta;
+    const [[normal], [dayUse]] = JSON.parse(e.target.dataset.officialTimes);
+    if (e.target.form.elements.last_name === undefined || !eta) return;   // yalnız yeni kayıt
+    if (eta.value === (e.target.checked ? normal : dayUse)) eta.value = e.target.checked ? dayUse : normal;
+});
+
 // Ayar ekranı: yalnız başka alanın belli değerinde anlamlı alan (data-show-when / data-show-values) o değer seçilince görünür
 (() => {
     const rows = document.querySelectorAll('[data-show-when]');
@@ -866,8 +874,9 @@ document.querySelectorAll('[data-driver-select]').forEach((select) => {
         const source = row.form?.elements[row.dataset.showWhen] ?? row.closest('form')?.elements[row.dataset.showWhen];
         if (!source) return;
         const values = row.dataset.showValues.split(' ');
-        const sync = () => { row.hidden = !values.includes(source.value); };
-        source.addEventListener('change', sync);
+        const box = source instanceof RadioNodeList ? [...source].find((el) => el.type === 'checkbox') : null;   // gizli 0 + kutu
+        const sync = () => { row.hidden = !values.includes(box ? (box.checked ? '1' : '0') : source.value); };
+        (box ?? source).addEventListener('change', sync);
         sync();
     });
 })();

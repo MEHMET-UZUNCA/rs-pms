@@ -30,7 +30,8 @@
                         @continue
                     @endif
                     @php $type = ReservationOptions::type($f); [$kind, $arg] = array_pad(explode(':', $type, 2), 2, null); @endphp
-                    <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-option="{{ $f }}">
+                    <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-option="{{ $f }}"
+                        @if ($when = ReservationOptions::SHOW_WHEN[$f] ?? null) data-show-when="{{ $when[0] }}" data-show-values="{{ implode(' ', $when[1]) }}" @endif>
                         @if ($kind === 'bool')
                             <label class="flex items-start gap-2 sm:col-span-2 text-[13.5px]"><input type="hidden" name="{{ $f }}" value="0"><input type="checkbox" name="{{ $f }}" value="1" class="mt-0.5" @checked($v($f))>
                                 <span><span class="font-medium">{{ __('pms.options.'.$f) }}</span>@if ($h = $hint($f))<span class="block text-[12px] text-muted">{{ $h }}</span>@endif</span></label>

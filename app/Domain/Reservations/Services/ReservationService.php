@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reservations\Services;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
@@ -13,27 +12,33 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Housekeeping\Support\UndoRoomStatus;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Exceptions\RoomMoveReasonRequired;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ChildCategories;
+use App\Domain\Reservations\Support\LinkedGuestRules;
 use App\Domain\Reservations\Support\NightRows;
-use App\Domain\Reservations\Support\ShareRate;
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Domain\Reservations\Support\ShareRate;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -733,6 +738,11 @@ class ReservationService
             foreach ($sharers as $m) {
                 $this->assertSharerNotLocked($m);
             }
+            // Suite8 Mandatory room move reason for checked in guests: neden bütün paylaşımcılara yazılır (TT 18531, 21096)
+            if (! $moveReasonId && ! SyncContext::syncing() && ReservationOptions::get((int) $reservation->property_id)['room_move_reason_mandatory']
+                && collect([$reservation])->concat($sharers)->contains(fn (Reservation $m) => $m->status === 'in_house' && $m->room_id && (int) $m->room_id !== (int) $room->id)) {
+                throw new RoomMoveReasonRequired(__('pms.moves.reason_required'));
+            }
             $result = $this->assignSingle($reservation, $room, $userId, $moveReasonId, $vacating);
             foreach ($sharers as $m) {
                 $this->assignSingle($m->fresh(), $room, $userId, $moveReasonId, $vacating);
@@ -753,6 +763,17 @@ class ReservationService
 
             return $result->fresh();
         });
+    }
+
+    /** Suite8 Assign room if room type has only one room: tipin tek etkin odası (ayar kapalıysa ya da tipte başka oda varsa null). */
+    public function onlyRoom(int $propertyId, int $roomTypeId): ?Room
+    {
+        if (! ReservationOptions::get($propertyId)['assign_only_room']) {
+            return null;
+        }
+        $rooms = Room::query()->where('property_id', $propertyId)->where('room_type_id', $roomTypeId)->where('is_active', true)->limit(2)->get();
+
+        return $rooms->count() === 1 ? $rooms->first() : null;
     }
 
     /** HATA-140: oda tipi değişir, fiyat oda tipi (charge), fiyat ve fiyat kodu kalır; gelmemiş gecelerin oda tipi de değişir. */
@@ -862,7 +883,7 @@ class ReservationService
                 $stays = Reservation::query()->where('room_id', $previous)->where('status', 'in_house')->where('id', '<>', $reservation->id)->orderBy('id')->pluck('id');
                 if ($stays->isEmpty()) {
                     $old?->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
-                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $previous, 'room_move', $userId);   // MUR / DND kalkar
+                    app(RoomServiceFlagService::class)->clear($reservation->property_id, (int) $previous, 'room_move', $userId);   // MUR / DND kalkar
                 } elseif ($old) {
                     $old->update(['fo_status' => 'occupied', 'current_reservation_id' => $stays->contains((int) $old->current_reservation_id) ? $old->current_reservation_id : $stays->first()]);
                 }
@@ -936,14 +957,9 @@ class ReservationService
             // İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda sorulmaz: oda, girişte / gece kapanışında dolu oda Dirty
             // ayarıyla kirlidir (Room Status after Check In / N/A if occupied); temizliği içerideki misafirin odası olarak yapılır
             $dirty = ! $sync && $room->fo_status !== 'occupied' && in_array($room->hk_status, ['dirty', 'pickup'], true);
-            // Suite8 Reservation 2 → Number of adults must match linked guests (otelde kapalı): açıkken yetişkin sayısı ana misafir ve bağlı
-            // yetişkin ek misafirlerin (çocuk türü sayılmaz) toplamını tutmayan rezervasyon girilmez
-            if (! $sync && ReservationOptions::get($reservation->property_id)['adults_match_linked_guests']) {
-                $linked = 1 + DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->where('profile_id', '!=', (int) $reservation->profile_id)
-                    ->where('role', '!=', 'child')->count();
-                if ($linked !== (int) $reservation->adults) {
-                    throw new ReservationException(__('pms.companion.err_adults_match', ['adults' => (int) $reservation->adults, 'linked' => $linked]));
-                }
+            // Suite8 Reservation 2 → Multi guest link: kişi sayısı, eksik belge ve yaş (otelde kapalı)
+            if (! $sync && ($errors = LinkedGuestRules::checkInErrors($reservation))) {
+                throw new ReservationException(implode(' ', $errors));
             }
             if ($dirty && $dirtyMode === 'block') {
                 throw new ReservationException(__('pms.res.dirty_blocked', ['room' => $room->number]));
@@ -1050,7 +1066,7 @@ class ReservationService
                     $status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_out');
                     Room::query()->whereKey($reservation->room_id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]
                         + ($status ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
-                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $reservation->room_id, 'check_out', $userId);   // MUR / DND kalkar
+                    app(RoomServiceFlagService::class)->clear($reservation->property_id, (int) $reservation->room_id, 'check_out', $userId);   // MUR / DND kalkar
                 }
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
@@ -1091,7 +1107,7 @@ class ReservationService
         $before = $balance();
         DB::transaction(function () use ($reservation, $userId) {
             ReservationLock::rows([$reservation->id]);   // rezervasyon haklardan önce (çek kaydıyla aynı sıra)
-            app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId);
+            app(AllowanceService::class)->settle(null, $reservation->id, null, $userId);
         });
 
         return round($balance() - $before, 2);
@@ -1115,8 +1131,8 @@ class ReservationService
                 }
                 try {
                     $round = DB::table('pms_postings')->where('idempotency_key', 'like', "dayuse:{$night->id}:%:room")->count() + 1;
-                    app(\App\Domain\NightAudit\Services\NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
-                } catch (\App\Domain\Cashiering\Exceptions\PostingException $e) {
+                    app(NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
+                } catch (PostingException $e) {
                     throw new ReservationException($e->getMessage());
                 }
             });

@@ -43,7 +43,7 @@ class ReservationOptions
         'inspection_checklist' => 'optional',        // B5: Inspected için kontrol listesi: optional (Varsayılan (Suite8)) / required
         // Web sitesinden gelen rezervasyonlar (Web API POST /reservations): kodlar boşsa web rezervasyonu kapalıdır
         'web_reservation_type' => null, 'web_market' => null, 'web_source' => null, 'web_status' => 'confirmed',
-        'market_code_mandatory' => true,
+        'market_code_mandatory' => true,             // sabit: rezervasyonda ve gecede pazar kodu her zaman zorunlu (docs/29); ekranda yok
         'deposit_applied_code' => '905',             // HATA-55: güvence depozitosu kesintisinde folyoya yazılan "depozitodan mahsup" ödeme kodu
         'calculate_share_price_together' => false,   // SORU-50, Varsayılan (Suite8): Reservation 3 → Calculate Share Price Together (ShareRate)
         // Otelin Fidelio Reservation 1 ekranı (açık olanlar)
@@ -68,6 +68,18 @@ class ReservationOptions
         'copy_guests_to_add_on' => true,             // "Do not copy multi guests to add on reservation" kapalı: kopyalanan rezervasyona ek misafirler de geçer
         // Reservation 3 / 4
         'block_code_format' => 'CCCMMYY',            // Block code format: yeni blokta kod bu biçimle dolar (değiştirilebilir)
+        // Suite8'de olup önce eksik kalanlar (docs/29). Otelin değeri bilinmiyor: hepsi kapalı / boş = önceki davranış
+        'default_room_type' => null,                 // Reservation 1 → Default Room Type
+        'default_rate_code' => null,                 // Reservation 1 → Default Rate Code
+        'assign_only_room' => false,                 // Reservation 1 → Assign room if room type has only one room
+        'ask_credit_card_at_check_in' => false,      // Reservation 1 → Ask for Credit Card at Check-In
+        'match_children_number' => false,            // Reservation 2 → Match children number (LinkedGuestRules)
+        'guest_documents_warn' => false,             // Reservation 2 → Warning if guest documents are not entered when saving
+        'guest_documents_deny_check_in' => false,    // Reservation 2 → Deny check in if documents are not entered
+        'guest_age_warn' => false,                   // Reservation 2 → Warning if guest age is not entered when saving
+        'guest_age_deny_check_in' => false,          // Reservation 2 → Deny check in if age is not entered
+        'room_move_reason_mandatory' => false,       // Reservation 3 → Mandatory room move reason for checked in guests
+        'show_billing_after_check_in' => false,      // Reservation 3 → Show billing after check-in
         // Rates 5
         'calculate_rate_promotions' => true,         // Calculate Rate Promotions (posting: No posting — indirim gece fiyatından düşülür)
         'day_type_rates' => false,                   // Calculate day type rates: kapalıyken gün tipi takvimi fiyata uygulanmaz
@@ -84,14 +96,21 @@ class ReservationOptions
     public const SHOW_WHEN = [
         'refresh_value' => ['refresh_method', ['day_of_month', 'x_days_after_arrival']],
         'refresh_day' => ['refresh_method', ['day_of_week']],
+        'match_children_number' => ['adults_match_linked_guests', ['1']],
+        'guest_documents_warn' => ['adults_match_linked_guests', ['1']],
+        'guest_documents_deny_check_in' => ['adults_match_linked_guests', ['1']],
+        'guest_age_warn' => ['show_guest_age', ['1']],
+        'guest_age_deny_check_in' => ['show_guest_age', ['1']],
     ];
 
     public const TABS = [
-        'general' => ['check_out_time', 'check_in_time', 'day_use_check_out_time', 'day_use_check_in_time', 'day_use_same_day_arrival', 'queue_rooms', 'show_acceptable_waitlist'],
+        'general' => ['check_out_time', 'check_in_time', 'day_use_check_out_time', 'day_use_check_in_time', 'day_use_same_day_arrival', 'default_room_type', 'default_rate_code', 'assign_only_room',
+            'room_move_reason_mandatory', 'ask_credit_card_at_check_in', 'show_billing_after_check_in', 'queue_rooms', 'show_acceptable_waitlist'],
         'room_status' => ['status_after_check_in', 'status_after_check_out', 'status_after_audit_occupied', 'status_after_no_show', 'dirty_room_check_in', 'inspection_checklist'],
         'meal_plan' => ['meal_plan', 'meal_forecast_guests', 'blocks_in_meal_plan', 'block_meal_plan_default', 'meals'],
         'exchange' => ['global:exchange'],
-        'guests' => ['multiple_guest_profile', 'adults_match_linked_guests', 'show_guest_age', 'copy_guests_to_add_on', 'calculate_share_price_together'],
+        'guests' => ['multiple_guest_profile', 'adults_match_linked_guests', 'match_children_number', 'guest_documents_warn', 'guest_documents_deny_check_in',
+            'show_guest_age', 'guest_age_warn', 'guest_age_deny_check_in', 'copy_guests_to_add_on', 'calculate_share_price_together'],
         'rates' => ['show_original_rate', 'show_extra_charges', 'calculate_rate_promotions', 'day_type_rates'],
         'block' => ['block_code_format', 'group_nationality'],
         'policies' => ['global:policies', 'global:billing.penalty_transaction_code', 'deposit_include_fixed_charges', 'deposit_applied_code'],
@@ -103,6 +122,7 @@ class ReservationOptions
         'check_in_time' => 'time', 'check_out_time' => 'time', 'day_use_check_in_time' => 'time', 'day_use_check_out_time' => 'time',
         'status_after_check_in' => 'status', 'status_after_check_out' => 'status', 'status_after_audit_occupied' => 'status', 'status_after_no_show' => 'status',
         'dirty_room_check_in' => 'select:allow|warn|block', 'inspection_checklist' => 'select:optional|required',
+        'default_room_type' => 'code:pms_room_types', 'default_rate_code' => 'code:pms_rate_codes',
         'web_reservation_type' => 'code:pms_reservation_types', 'web_market' => 'code:pms_market_segments', 'web_source' => 'code:pms_source_codes',
         'web_status' => 'select:confirmed|tentative', 'deposit_applied_code' => 'payment_code', 'block_code_format' => 'block_format', 'meals' => 'meals',
     ];
@@ -189,6 +209,18 @@ class ReservationOptions
         }
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY],
             ['value' => json_encode($value), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+    }
+
+    /**
+     * Resmî giriş ve çıkış saati (Suite8 Default Check In / Check Out Time; günübirlikte Day use değerleri).
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function officialTimes(int $propertyId, bool $dayUse): array
+    {
+        $o = self::get($propertyId);
+
+        return $dayUse ? [$o['day_use_check_in_time'], $o['day_use_check_out_time']] : [$o['check_in_time'], $o['check_out_time']];
     }
 
     /** Ayardaki oda durumu; "none" ise null (dokunulmaz). */
