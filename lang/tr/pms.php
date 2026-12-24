@@ -1778,7 +1778,7 @@ Kaya, Ayşe
         'imported_hint' => 'Bu paylaşım Fidelio\'dan aktarıldı; gece tutarları Fidelio\'daki gibi kalır.',
         'err_imported' => 'Bu paylaşım Fidelio\'dan aktarıldı; gece tutarları Fidelio\'daki gibi kalır. Gerekirse Fiyatlar sekmesinden gece fiyatını değiştirin.',
         'new' => 'Yeni rezervasyonla paylaş',
-        'new_short' => 'Yeniyle paylaş',
+        'new_short' => 'Yeni paylaş.',
         'new_hint' => 'Bu rezervasyonun kopyasını aynı odada başka misafirle açar.',
         'new_copied' => 'Asıl rezervasyondan kopyalanan',
         'new_not_copied' => 'Kopyalanmaz: elle girilen fiyat, promosyon, depozito, ek misafirler, çocuklar, ek yatak, ek ücretler, paketler ve notlar.',

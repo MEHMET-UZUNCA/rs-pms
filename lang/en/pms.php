@@ -1775,7 +1775,7 @@ Müller, Anna
         'imported_hint' => 'This share came from Fidelio; the night amounts stay as they are in Fidelio.',
         'err_imported' => 'This share came from Fidelio; the night amounts stay as they are in Fidelio. If needed, change the night price on the Rates tab.',
         'new' => 'Share with new reservation',
-        'new_short' => 'Share with new',
+        'new_short' => 'Share new',
         'new_hint' => 'Opens a copy of this reservation for another guest in the same room.',
         'new_copied' => 'Copied from the original reservation',
         'new_not_copied' => 'Not copied: price entered by hand, promotion, deposit, accompanying guests, children, extra bed, extra charges, packages and notes.',
