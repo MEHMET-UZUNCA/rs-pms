@@ -8,6 +8,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationGuestService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\BusinessDateInput;
@@ -23,6 +24,14 @@ class ReservationGuestController extends Controller
     {
         $p = app(Property::class);
         abort_unless((int) $reservation->property_id === (int) $p->id, 404);
+        // Suite8 Reservation 2: Multiple guest profile functionality kapalıyken ek misafir eklenmez; yaş sütunu kapalıyken yaş alınmaz
+        $options = ReservationOptions::get($p->id);
+        if (! $options['multiple_guest_profile']) {
+            return back()->with('error', __('pms.companion.err_disabled'));
+        }
+        if (! $options['show_guest_age']) {
+            $request->request->remove('age');
+        }
         $raw = trim((string) $request->input('birth_date'));
         $request->merge(['birth_date' => $raw === '' ? null : (BusinessDateInput::parse($raw, $p->current_business_date->toImmutable())?->toDateString() ?? 'x')]);
         $data = $request->validate([

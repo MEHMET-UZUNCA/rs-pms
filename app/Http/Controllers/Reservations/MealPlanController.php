@@ -25,9 +25,14 @@ class MealPlanController extends Controller
         $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
         $days = max(1, min(31, (int) $request->query('days', 7)));
 
+        // Günün misafir listesi (Suite8 Display guests on mealplan forecast screen): ?day= aralıktaki gün, yoksa ilk gün
+        $day = BusinessDateInput::parse((string) $request->query('day', ''), $bd);
+        $day = $day && $day->betweenIncluded($from, $from->addDays($days - 1)) ? $day : $from;
+
         return view('reservations.meal-forecast', [
             'rows' => $this->meals->forecast($p->id, $from, $from->addDays($days - 1)), 'from' => $from, 'days' => $days,
             'blocks' => $this->meals->blocks($p->id, $from, $from->addDays($days - 1)),
+            'guestDay' => $day, 'guests' => $this->meals->guestsOn($p->id, $day),
             'boards' => DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
                 ->leftJoin('pms_packages as pk', 'pk.id', '=', 'n.package_id')
                 ->where('n.property_id', $p->id)->where('n.status', '!=', 'cancelled')->whereIn('r.status', ['confirmed', 'tentative', 'in_house', 'checked_out'])

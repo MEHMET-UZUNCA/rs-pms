@@ -36,7 +36,8 @@ class HousekeepingScreenTest extends DomainTestCase
         }
         $this->assertStringContainsString('Yılmaz, Ahmet', $html);   // 1102 içeride
         $this->assertMatchesRegularExpression('/data-count="vacant_dirty">2</', $html);   // 1106, 1107 (çıkış yaptı)
-        $this->assertMatchesRegularExpression('/data-count="occupied_clean">6</', $html);   // girişte kat durumu değişmez
+        $this->assertMatchesRegularExpression('/data-count="occupied_clean">0</', $html);   // otelin ayarı: girişte oda Dirty olur
+        $this->assertMatchesRegularExpression('/data-count="occupied_dirty">6</', $html);
 
         $vd = $this->actingAs($this->user)->get('/housekeeping?f=vd')->getContent();
         $this->assertSame(2, substr_count($vd, 'data-room="'));
@@ -220,7 +221,9 @@ class HousekeepingScreenTest extends DomainTestCase
         $html = $this->actingAs($this->user)->get('/housekeeping/mobile')->assertOk()->getContent();
         $this->assertStringContainsString('data-mobile-room="1107"', $html);
         $this->assertStringContainsString('width=device-width', $html);
-        $this->assertStringNotContainsString('data-mobile-room="1102"', $html);   // dolu ve temiz oda kirli listesinde yok
+        $this->assertStringContainsString('data-mobile-room="1102"', $html);   // girişte Dirty olan dolu oda kirli listesinde (otelin ayarı)
+        DB::table('pms_rooms')->where('number', '1102')->update(['hk_status' => 'clean']);
+        $this->assertStringNotContainsString('data-mobile-room="1102"', $this->actingAs($this->user)->get('/housekeeping/mobile')->getContent());   // dolu ve temiz oda kirli listesinde yok
         $guest = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.status', 'in_house')->value('p.last_name');
         $this->assertStringNotContainsString((string) $guest, $this->actingAs($this->user)->get('/housekeeping/mobile?f=all')->getContent());   // misafir adı yok
 

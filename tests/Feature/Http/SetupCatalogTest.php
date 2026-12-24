@@ -158,7 +158,8 @@ class SetupCatalogTest extends DomainTestCase
     public function test_top_setup_menu_is_grouped_like_the_tree(): void
     {
         $links = function (string $html, string $from, string $to): array {
-            preg_match_all('/href="([^"]+)"/', (string) strstr((string) strstr($html, $from), $to, true), $m);
+            // yalnız aramada görünen alt bağlantılar (Rezervasyon seçenekleri sekmeleri, data-search-only) ağaçta yok
+            preg_match_all('/<a\b(?![^>]*data-search-only)[^>]*href="([^"]+)"/', (string) strstr((string) strstr($html, $from), $to, true), $m);
 
             return $m[1];
         };

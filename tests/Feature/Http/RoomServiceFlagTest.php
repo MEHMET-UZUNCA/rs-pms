@@ -57,6 +57,7 @@ class RoomServiceFlagTest extends DomainTestCase
 
     public function test_mur_is_independent_of_room_status_and_shown_everywhere(): void
     {
+        DB::table('pms_rooms')->where('number', '1102')->update(['hk_status' => 'clean']);   // girişte Dirty olmuştu (otelin ayarı); MUR kat durumuna dokunmaz
         $this->flag('1102', 'mur')->assertSessionHas('status', '1 rooms updated.');
         $r = $this->room('1102');
         $this->assertSame(['mur', 'user', $this->user->id, 'clean'], [$r->service_flag, $r->service_flag_source, (int) $r->service_flag_by, $r->hk_status]);

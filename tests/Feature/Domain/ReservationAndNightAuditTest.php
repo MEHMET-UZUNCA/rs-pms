@@ -17,6 +17,7 @@ use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\MealPlanService;
 use App\Domain\Reservations\Services\NightPriceService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -289,22 +290,30 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_night_audit_steps')->where('code', 'room_charges')->where('result', 'like', '%"fixed_charges_posted":1%')->count());   // 3. gece
     }
 
-    public function test_only_check_out_and_room_move_make_rooms_dirty(): void
+    public function test_check_in_night_audit_and_room_move_make_rooms_dirty(): void
     {
+        // Otelin Fidelio Reservation 1 değerleri (24.12.2026): girişten sonra ve gece kapanışında dolu oda Dirty; oda değişiminde eski oda Dirty
         Room::query()->whereIn('number', ['DBL1', 'DBL2'])->update(['hk_status' => 'inspected']);
         $res = $this->book();
         $this->reservations->assignRoom($res, $this->room());
         $res = $this->reservations->checkIn($res->fresh());
-        $this->assertSame('inspected', $this->room()->hk_status);              // giriş kat durumunu değiştirmez
+        $this->assertSame('dirty', $this->room()->hk_status);
 
+        Room::query()->where('number', 'DBL1')->update(['hk_status' => 'clean']);
         app(NightAuditService::class)->run($this->property);
-        $this->assertSame('inspected', $this->room()->hk_status);              // gece kapanışı da değiştirmez
+        $this->assertSame('dirty', $this->room()->hk_status);
 
         $this->reservations->assignRoom($res->fresh(), $this->room('DBL2'));   // oda değişimi
         $this->assertSame('dirty', $this->room()->hk_status);                  // eski oda Dirty
         $this->assertSame('vacant', $this->room()->fo_status);
-        $this->assertSame('inspected', $this->room('DBL2')->hk_status);
+        $this->assertSame('inspected', $this->room('DBL2')->hk_status);       // yeni odanın kat durumu değişmez
         $this->assertSame('occupied', $this->room('DBL2')->fo_status);
+
+        // "Değişmez" seçilirse giriş ve kapanış dokunmaz
+        ReservationOptions::save($this->property, ['status_after_check_in' => 'none', 'status_after_audit_occupied' => 'none'], null);
+        $this->travel(1)->days();
+        app(NightAuditService::class)->run($this->property);
+        $this->assertSame('inspected', $this->room('DBL2')->hk_status);
     }
 
     public function test_night_audit_is_held_when_a_departure_is_still_in_house(): void

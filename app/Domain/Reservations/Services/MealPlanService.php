@@ -9,6 +9,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -101,6 +102,77 @@ class MealPlanService
     }
 
     /**
+     * Bir rezervasyonun o gün aldığı öğünler ve kişi sayısının alındığı gece: giriş / çıkış / günübirlik günlerinde Meal Plan defaults,
+     * aradaki günlerde kahvaltı önceki gecenin, öğle ve akşam o gecenin pansiyonundan.
+     *
+     * @return array{0: array<string, bool>, 1: ?object}
+     */
+    private static function mealsOn(object $r, Collection $byDate, CarbonImmutable $d, array $options, \Closure $meals): array
+    {
+        $arrival = CarbonImmutable::parse($r->arrival_date);
+        $departure = CarbonImmutable::parse($r->departure_date);
+        $tonight = $byDate[$d->toDateString()] ?? null;
+        $lastNight = $byDate[$d->subDay()->toDateString()] ?? null;
+        if ($r->is_day_use) {
+            return [array_intersect_key($meals($tonight?->package_id), array_filter($options['meals_day_use'])), $tonight];
+        }
+        if ($d->equalTo($arrival)) {
+            return [array_intersect_key($meals($tonight?->package_id), array_filter($options['meals_first_day'])), $tonight];
+        }
+        if ($d->equalTo($departure)) {
+            return [array_intersect_key($meals($lastNight?->package_id), array_filter($options['meals_departure_day'])), $lastNight];
+        }
+
+        return [['breakfast' => $meals($lastNight?->package_id)['breakfast'], 'lunch' => $meals($tonight?->package_id)['lunch'], 'dinner' => $meals($tonight?->package_id)['dinner']],
+            $tonight ?? $lastNight];
+    }
+
+    /**
+     * Suite8 "Display guests on mealplan forecast screen": günün öğün alan rezervasyonları — oda, ana misafir, kişi, pansiyon, öğünler; ayar
+     * açıkken ek misafirlerin adları da (sayılar forecast() ile aynı kuraldan).
+     *
+     * @return list<array{reservation_id: int, room: ?string, guest: string, companions: list<string>, adults: int, children: int, board: ?string, meals: list<string>}>
+     */
+    public function guestsOn(int $propertyId, CarbonImmutable $day): array
+    {
+        $options = ReservationOptions::get($propertyId);
+        $boards = DB::table('pms_packages')->where('property_id', $propertyId)->where('type', 'board')->get()->keyBy('id');
+        $meals = fn (?int $packageId) => $packageId && isset($boards[$packageId])
+            ? ['breakfast' => (bool) $boards[$packageId]->includes_breakfast, 'lunch' => (bool) $boards[$packageId]->includes_lunch, 'dinner' => (bool) $boards[$packageId]->includes_dinner]
+            : ['breakfast' => false, 'lunch' => false, 'dinner' => false];
+        $key = $day->toDateString();
+        $reservations = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
+            ->where('r.property_id', $propertyId)->whereIn('r.status', ['confirmed', 'tentative', 'in_house', 'checked_out'])
+            ->where('r.arrival_date', '<=', $key)->where('r.departure_date', '>=', $key)
+            ->orderBy('rm.number')->orderBy('p.display_name')
+            ->get(['r.id', 'r.profile_id', 'r.arrival_date', 'r.departure_date', 'r.is_day_use', 'rm.number AS room', 'p.display_name AS guest']);
+        $nights = DB::table('pms_reservation_nights')->whereIn('reservation_id', $reservations->pluck('id'))->where('status', '!=', 'cancelled')
+            ->whereIn('stay_date', [$key, $day->subDay()->toDateString()])
+            ->get(['reservation_id', 'stay_date', 'package_id', 'adults', 'children'])->groupBy('reservation_id');
+        $companions = $options['meal_forecast_guests']
+            ? DB::table('pms_reservation_guests as g')->join('pms_profiles as p', 'p.id', '=', 'g.profile_id')->whereIn('g.reservation_id', $reservations->pluck('id'))
+                ->orderBy('g.id')->get(['g.reservation_id', 'g.profile_id', 'p.display_name'])->groupBy('reservation_id')
+            : collect();
+        $out = [];
+        foreach ($reservations as $r) {
+            $byDate = ($nights[$r->id] ?? collect())->keyBy(fn ($n) => (string) substr((string) $n->stay_date, 0, 10));
+            if ($r->is_day_use && $key !== substr((string) $r->arrival_date, 0, 10)) {
+                continue;
+            }
+            [$take, $pax] = self::mealsOn($r, $byDate, $day, $options, $meals);
+            $take = array_keys(array_filter($take));
+            if (! $pax || ! $take) {
+                continue;
+            }
+            $out[] = ['reservation_id' => (int) $r->id, 'room' => $r->room, 'guest' => (string) $r->guest,
+                'companions' => ($companions[$r->id] ?? collect())->where('profile_id', '!=', $r->profile_id)->pluck('display_name')->values()->all(),
+                'adults' => (int) $pax->adults, 'children' => (int) $pax->children, 'board' => isset($boards[$pax->package_id]) ? $boards[$pax->package_id]->code : null, 'meals' => $take];
+        }
+
+        return $out;
+    }
+
+    /**
      * Gün gün öğün sayıları (rezervasyonlar + öğün planına eklenen bloklar): [tarih => [meal => [adults, children]]], ayrıca pansiyon bazında gece sayısı.
      *
      * @return array<string, array<string, array{adults: int, children: int}>>
@@ -138,18 +210,7 @@ class MealPlanService
                 if (! isset($days[$key])) {
                     continue;
                 }
-                $tonight = $byDate[$key] ?? null;
-                $lastNight = $byDate[$d->subDay()->toDateString()] ?? null;
-                if ($r->is_day_use) {
-                    [$take, $pax] = [array_intersect_key($meals($tonight?->package_id), array_filter($options['meals_day_use'])), $tonight];
-                } elseif ($d->equalTo($arrival)) {
-                    [$take, $pax] = [array_intersect_key($meals($tonight?->package_id), array_filter($options['meals_first_day'])), $tonight];
-                } elseif ($d->equalTo($departure)) {
-                    [$take, $pax] = [array_intersect_key($meals($lastNight?->package_id), array_filter($options['meals_departure_day'])), $lastNight];
-                } else {
-                    $take = ['breakfast' => $meals($lastNight?->package_id)['breakfast'], 'lunch' => $meals($tonight?->package_id)['lunch'], 'dinner' => $meals($tonight?->package_id)['dinner']];
-                    $pax = $tonight ?? $lastNight;
-                }
+                [$take, $pax] = self::mealsOn($r, $byDate, $d, $options, $meals);
                 if (! $pax) {
                     continue;
                 }

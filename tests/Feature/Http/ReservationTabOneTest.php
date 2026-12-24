@@ -272,9 +272,8 @@ class ReservationTabOneTest extends DomainTestCase
         $o = ReservationOptions::get($this->property);
         $this->assertSame([true, true, true, true, true, true, false], [$o['deposit_include_fixed_charges'], $o['show_acceptable_waitlist'], $o['show_original_rate'],
             $o['show_extra_charges'], $o['group_nationality'], $o['blocks_in_meal_plan'], $o['block_meal_plan_default']]);
-        $page = $this->get('/settings/reservation-options')->assertOk();
-        foreach (ReservationOptions::FLAGS as $flag) {
-            $page->assertSee('name="'.$flag.'"', false);
+        foreach (['general' => 'show_acceptable_waitlist', 'meal_plan' => 'blocks_in_meal_plan', 'rates' => 'show_original_rate', 'block' => 'group_nationality', 'policies' => 'deposit_include_fixed_charges'] as $tab => $flag) {
+            $this->get('/settings/reservation-options?tab='.$tab)->assertOk()->assertSee('name="'.$flag.'"', false);
         }
     }
 }
