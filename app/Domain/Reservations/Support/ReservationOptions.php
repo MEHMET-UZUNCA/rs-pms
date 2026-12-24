@@ -94,7 +94,7 @@ class ReservationOptions
         'guests' => ['multiple_guest_profile', 'adults_match_linked_guests', 'show_guest_age', 'copy_guests_to_add_on', 'calculate_share_price_together'],
         'rates' => ['show_original_rate', 'show_extra_charges', 'calculate_rate_promotions', 'day_type_rates'],
         'block' => ['block_code_format', 'group_nationality'],
-        'policies' => ['global:policies', 'global:billing.penalty_transaction_code', 'deposit_include_fixed_charges', 'deposit_applied_code'],
+        'policies' => ['global:policies', 'global:billing.penalty_transaction_code', 'deposit_include_fixed_charges', 'deposit_applied_code', 'global:early_late'],
         'web' => ['web_reservation_type', 'web_market', 'web_source', 'web_status'],
     ];
 

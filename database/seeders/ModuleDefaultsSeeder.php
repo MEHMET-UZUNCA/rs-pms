@@ -61,6 +61,10 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('setup.policies', 'İptal ve depozito politikaları', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
         // İptal / no-show cezasını değiştirme ya da sıfırlama (neden zorunlu); hesaplanan cezayı yazmak rezervasyon düzenleme yetkisiyle
         $this->permission('reservations.cancel_penalty', 'İptal cezasını değiştirme / sıfırlama', 'reservations', ['SUP', 'IT1', 'FOM']);
+        // Suite8 Rights → Early Arrival / Late Departure: Allow overwrite calculated amount ve Allow cancel posting (ayrı haklar; ikisi de
+        // yoksa hesaplanan ücret yazılmak zorunda). Dağılım iptal cezası yetkisi gibi
+        $this->permission('reservations.early_late_overwrite', 'Erken geliş / geç ayrılış ücretini değiştirme', 'reservations', ['SUP', 'IT1', 'FOM']);
+        $this->permission('reservations.early_late_cancel', 'Erken geliş / geç ayrılış ücretini yazmadan geçme', 'reservations', ['SUP', 'IT1', 'FOM']);
         // Kredi limitini aşan kaydı amir onayıyla geçirme (neden zorunlu, denetim kaydı)
         $this->permission('cashiering.credit_override', 'Kredi limiti aşımını onaylama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
         $this->permission('cashiering.post_negative', 'Eksi tutarlı harcama kaydı (SORU-33)', 'cashiering', ['SUP', 'ACC']);

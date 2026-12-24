@@ -116,11 +116,16 @@
                         @foreach ((array) session('alerts_fields', []) as $field => $value)
                             @foreach (is_array($value) ? $value : [$value] as $v)<input type="hidden" name="{{ is_array($value) ? $field.'[]' : $field }}" value="{{ $v }}">@endforeach
                         @endforeach
+                        @if (session('alerts_fee'))
+                            {{-- Toplu giriş / çıkışta Early Arrival / Late Departure (Ask): yazmamak ayrı yetki ister --}}
+                            <label class="flex items-center gap-2 mb-1"><input type="checkbox" name="fee_post" value="1" checked @disabled(! session('alerts_fee')['can_cancel']) data-bulk-fee> {{ __('pms.elf.bulk_post_'.session('alerts_fee')['type']) }}</label>
+                        @endif
                         <button class="btn" data-autofocus>{{ session('alerts_button', __('pms.opt.check_out_anyway')) }}</button></form>
                 @endif
             </div>
         @endif
         @yield('content')
+        @includeWhen(session('early_late_fee') ?? $earlyLateFee ?? null, 'reservations._early-late-fee', ['fee' => session('early_late_fee') ?? $earlyLateFee ?? null])
     </main>
 
     <footer class="flex items-center gap-4 px-3 h-7 bg-panel border-t border-line text-[12px] text-muted shrink-0">

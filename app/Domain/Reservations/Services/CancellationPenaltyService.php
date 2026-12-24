@@ -70,15 +70,8 @@ class CancellationPenaltyService
         if (! $rule) {
             return null;
         }
-        // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
-        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
-            ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
-            ->orderBy('stay_date')->get(['amount', 'currency_code', 'stay_date', 'status', 'exchange_rate']);
-        // FD-11: ceza otel para birimindedir; dövizli gece rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate; sözleşmesizde
-        // cezanın günündeki kur). Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
-        $rates = $nights->map(fn ($n) => ContractExchangeRate::rate($reservation, $n->currency_code, $at->toDateString(), $n));
-        $missing = ! in_array($rule->penalty_type, ['nights', 'percent'], true) ? '' : $nights->filter(fn ($n, $i) => $rates[$i] === null)->pluck('currency_code')->unique()->implode(', ');
-        $nights = $nights->map(fn ($n, $i) => round((float) $n->amount * (float) $rates[$i], 2));
+        ['amounts' => $nights, 'missing' => $missing] = $this->nightAmounts($reservation, $at->toDateString());
+        $missing = in_array($rule->penalty_type, ['nights', 'percent'], true) ? $missing : '';
         $amount = match ($rule->penalty_type) {
             'nights' => $nights->take(max(0, (int) round((float) $rule->penalty_value)))->sum(),
             'percent' => $nights->sum() * (float) $rule->penalty_value / 100,
@@ -91,6 +84,25 @@ class CancellationPenaltyService
                 'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)])
                 .($missing !== '' ? ' — '.__('pms.pol.no_rate', ['currency' => $missing]) : ''),
         ];
+    }
+
+    /**
+     * Gecelerin otel para birimindeki tutarları (sırayla) ve kuru olmayan dövizler. Erken geliş / geç ayrılış ücreti de bunu kullanır.
+     *
+     * @return array{amounts: Collection<int, float>, missing: string}
+     */
+    public function nightAmounts(Reservation $reservation, string $date): array
+    {
+        // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
+            ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
+            ->orderBy('stay_date')->get(['amount', 'currency_code', 'stay_date', 'status', 'exchange_rate']);
+        // FD-11: ceza otel para birimindedir; dövizli gece rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate; sözleşmesizde
+        // cezanın günündeki kur). Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
+        $rates = $nights->map(fn ($n) => ContractExchangeRate::rate($reservation, $n->currency_code, $date, $n));
+
+        return ['amounts' => $nights->map(fn ($n, $i) => round((float) $n->amount * (float) $rates[$i], 2)),
+            'missing' => $nights->filter(fn ($n, $i) => $rates[$i] === null)->pluck('currency_code')->unique()->implode(', ')];
     }
 
     /** Ceza folyoda vergili mi (pencerede "vergi dahil" yazar): kodun vergisi var ve rezervasyon bu koddan muaf değil. */

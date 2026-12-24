@@ -22,7 +22,7 @@ use Tests\Feature\Domain\DomainTestCase;
 class AuditFieldNamesTest extends DomainTestCase
 {
     /** Adı çalışırken seçilen tablolar (PolicyController, silmenin alt satırları) */
-    private const TABLES = ['pms_cancellation_policy_rules', 'pms_deposit_policy_rules', 'pms_day_types', 'pms_reservation_items', 'pms_reservation_rebates',
+    private const TABLES = ['pms_cancellation_policy_rules', 'pms_deposit_policy_rules', 'pms_early_late_policy_rules', 'pms_day_types', 'pms_reservation_items', 'pms_reservation_rebates',
         'pms_reservation_amenity_deliveries', 'pms_reservation_features', 'pms_profile_preferences', 'pms_profile_addresses', 'pms_profile_memberships', 'pms_profile_stats'];
 
     /** Değişkenle verilen alanlar: işlem özetleri ve Geçiş Merkezi, tarama, giriş ekranı, rezervasyon ayarları */

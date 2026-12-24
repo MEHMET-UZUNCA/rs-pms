@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Services\ContractExchangeRate;
+use App\Domain\Reservations\Services\EarlyLateFeeService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
@@ -62,6 +63,9 @@ class ReservationOptionsController extends Controller
             $rules[$f] = $this->rule(ReservationOptions::type($f), $f, $p);
         }
         $globals = ReservationOptions::tabGlobals($tab);
+        if (! $request->has('early_arrival_action')) {   // bu alanları göndermeyen istek (önceden açık kalmış sayfa) Early / Late ayarını silmez
+            unset($globals['early_late']);
+        }
         foreach ($globals as $group => $list) {
             foreach ($list as $f) {
                 $rules[$f] = $this->rule(GlobalSettings::GROUPS[$group][$f][0], $f, $p);
@@ -70,11 +74,17 @@ class ReservationOptionsController extends Controller
         if (isset($rules['refresh_value'])) {   // Suite8 Exchange rates: değer yönteme göre (ContractExchangeRate)
             $rules['refresh_value'] = ContractExchangeRate::valueRule((string) $request->input('refresh_method', GlobalSettings::value($p, 'exchange', 'refresh_method')));
         }
+        foreach (array_intersect(['early_arrival_buffer', 'late_departure_buffer'], array_keys($rules)) as $f) {
+            $rules[$f] = ['nullable', 'integer', 'between:0,1439'];
+        }
         $moneyFields = collect($globals)->flatMap(fn ($list, $group) => array_filter($list, fn ($f) => GlobalSettings::GROUPS[$group][$f][0] === 'money'))->all();
         $request->merge(array_map(fn ($v) => AmountInput::normalize($v), $request->only($moneyFields)));
         $request->merge(['block_code_format' => mb_strtoupper(trim((string) $request->input('block_code_format')))]);
         $rules = array_filter($rules);
         $data = $request->validate($rules, [], array_combine(array_keys($rules), array_map(fn ($f) => self::label($f), array_keys($rules))));
+        if (isset($globals['early_late'])) {
+            EarlyLateFeeService::assertSettings($data);   // kodsuz Ask / Automatic kaydedilmez
+        }
 
         $values = [];
         foreach ($fields as $f) {

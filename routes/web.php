@@ -627,6 +627,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/postings/{posting}/adjust', [BillingController::class, 'adjust'])->middleware('permission:cashiering.adjust')->name('adjust');   // Geliştirici 1: Suite8 Adjust
         Route::post('/account/{folio}/close', [QuickPostingController::class, 'closeAccount'])->middleware('permission:cashiering.post')->name('close-account');
         Route::post('/reservations/{reservation}/check-out', [BillingController::class, 'checkOut'])->middleware('permission:reservations.checkout')->name('check-out');
+        Route::post('/reservations/{reservation}/early-late-fee/{type}', [BillingController::class, 'postEarlyLateFee'])->whereIn('type', ['early_arrival', 'late_departure'])->middleware('permission:cashiering.post')->name('early-late-fee.post');   // Suite8 C/O Options
         Route::get('/{folio}/print', [InvoiceController::class, 'folio'])->whereNumber('folio')->name('print');
         Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // Geliştirici 1: paid-out makbuzu
         Route::post('/{folio}/invoice', [InvoiceController::class, 'issue'])->whereNumber('folio')->middleware('permission:cashiering.post')->name('invoice');
@@ -744,11 +745,11 @@ Route::middleware(['auth', 'property'])->group(function () {
     // --- Geliştirici 1, SORU-19 (iptal / depozito politikaları, kredi limiti) ---
     Route::middleware('permission:setup.policies')->prefix('settings/policies')->name('setup.policies.')->group(function () {
         Route::get('/', [PolicyController::class, 'index'])->name('index');
-        Route::post('/{type}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->name('store');
-        Route::put('/{type}/{id}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('update');
-        Route::delete('/{type}/{id}', [PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('destroy');
-        Route::post('/{type}/{id}/rules', [PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('rules.store');
-        Route::delete('/{type}/{id}/rules/{rule}', [PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+        Route::post('/{type}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit', 'early_late'])->name('store');
+        Route::put('/{type}/{id}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit', 'early_late'])->whereNumber('id')->name('update');
+        Route::delete('/{type}/{id}', [PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit', 'early_late'])->whereNumber('id')->name('destroy');
+        Route::post('/{type}/{id}/rules', [PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit', 'early_late'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{type}/{id}/rules/{rule}', [PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit', 'early_late'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
     Route::middleware('permission:reservations.edit')->prefix('reservations/{reservation}/no-show')->whereNumber('reservation')->group(function () {

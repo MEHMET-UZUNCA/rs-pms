@@ -224,6 +224,13 @@
                     <button class="btn btn-side" data-hotkey="alt+o">{{ __('pms.billing.check_out') }} <span class="kbd ml-auto">Alt+O</span></button>
                 </form>
             @endif
+            @if ($reservation && in_array($reservation->status, ['in_house', 'checked_out'], true))
+                {{-- Suite8 C/O Options → Early Arrival / Late Departure: elle kayıt ve ücret geçmişi --}}
+                <div class="mt-3 grid gap-1.5" role="group" aria-label="{{ __('pms.elf.co_options') }}" data-co-options>
+                    <span class="text-[12px] text-muted">{{ __('pms.elf.co_options') }}</span>
+                    @foreach (\App\Domain\Reservations\Services\EarlyLateFeeService::TYPES as $feeType)<a href="{{ route('billing.reservation', [$reservation, 'fee' => $feeType]) }}" class="btn btn-side">{{ __('pms.elf.types.'.$feeType) }}</a>@endforeach
+                </div>
+            @endif
             @if (! $reservation && $folio && Gate::allows('permission', 'cashiering.accounts'))
                 <a href="{{ route('accounts.edit', $folio) }}" class="btn btn-side mt-3" data-hotkey="alt+a">{{ __('pms.fa.edit') }} <span class="kbd ml-auto">Alt+A</span></a>
                 @if ($folio->status === 'open')

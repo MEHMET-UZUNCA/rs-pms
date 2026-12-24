@@ -21,11 +21,14 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Exceptions\EarlyLateFeeException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Services\EarlyLateFeeService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\EarlyLateDecision;
 use App\Domain\Reservations\Support\ReservationLock;
 use App\Http\Controllers\Controller;
 use App\Rules\NonZeroAmount;
@@ -377,24 +380,35 @@ class BillingController extends Controller
         $account = null;
         // HATA-124 (Suite8): günübirlik oda ücreti çıkış başlarken, çıkış işleminden önce ve ayrı yazılır; çıkış bakiye yüzünden reddedilse
         // de folyoda kalır, kasiyer tahsil edip yeniden çıkış yapar
+        $fee = EarlyLateDecision::fromRequest($request);
         try {
+            // Suite8 Late Departure (Ask): soru her kayıttan önce gelir; pencereden vazgeçilirse hiçbir şey yazılmamış olur
+            if ($reservation->status === 'in_house') {
+                app(EarlyLateFeeService::class)->decide($reservation, 'late_departure', $fee);
+            }
             $dayUse = $service->postDayUse($reservation, $request->user()->id);
             // HATA-127: kullanılmayan "credit" hakkı da çıkıştan önce ve ayrı yazılır; reddedilen çıkışta iade edilecek tutar görünür
             $credit = $service->settleAllowances($reservation, $request->user()->id);
+            // Suite8 Late Departure ücreti de öyle
+            $late = $service->postLateDeparture($reservation, $request->user()->id, $fee);
+        } catch (EarlyLateFeeException $e) {
+            return $this->askLateDeparture($request, $reservation, $e);
         } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
         try {
-            DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
+            DB::transaction(function () use ($request, $reservation, $service, $opt, $options, $fee, &$account) {
                 $service->lockForWrite($reservation);
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
                 $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
                 if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {
                     $account = $this->balanceToAccount($reservation, $open, $request->user()->id);
                 }
-                $service->checkOut($reservation, $request->user()->id);
+                $service->checkOut($reservation, $request->user()->id, $fee);
                 $options->releaseAuthorizations($reservation);   // kart ön provizyonları çıkışta bırakılır
             });
+        } catch (EarlyLateFeeException $e) {   // tampon tam bu arada doldu
+            return $this->askLateDeparture($request, $reservation, $e);
         } catch (ReservationException|PostingException $e) {
             $balance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
             // Düşük o: bakiye eksiyse (misafirin alacağı) "iade edilecek tutar" (HATA-127 iletisi gibi)
@@ -403,6 +417,9 @@ class BillingController extends Controller
             if ($credit != 0) {
                 $due .= __($balance < 0 ? 'pms.billing.allowance_credited_refund' : 'pms.billing.allowance_credited', ['amount' => self::money(-$credit),
                     'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ';
+            }
+            if ($late != 0) {
+                $due .= __('pms.elf.late_posted', ['amount' => self::money($late), 'currency' => app(Property::class)->base_currency, 'balance' => self::money($balance)]).' ';
             }
 
             return back()->with('error', $due.$e->getMessage());
@@ -413,6 +430,42 @@ class BillingController extends Controller
 
         return redirect()->route('reservations.navigator', ['f' => 'departed'])
             ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]))->with('warning', $service->takeWarnings());
+    }
+
+    /** Late Departure sorusu: ilk isteğin alanları ve görülmüş çıkış uyarısı pencereyle birlikte yeniden gönderilir. */
+    private function askLateDeparture(Request $request, Reservation $reservation, EarlyLateFeeException $e): RedirectResponse
+    {
+        return back()->with('early_late_fee', app(EarlyLateFeeService::class)->dialog($reservation, 'check_out', route('billing.check-out', $reservation), $e->quote,
+            ['alerts_seen' => '1'] + $request->all(), $e->error));
+    }
+
+    /** Folyo → C/O Options → Early Arrival / Late Departure: elle kayıt (eylem Do nothing iken de). Pencere folyonun ?fee=<tür> adresinde açılır. */
+    public function postEarlyLateFee(Request $request, Reservation $reservation, string $type, EarlyLateFeeService $fees): RedirectResponse
+    {
+        $this->own($reservation->property_id);
+        $decision = EarlyLateDecision::fromRequest($request);
+        if (! $decision?->post) {
+            return redirect()->route('billing.reservation', [$reservation, 'fee' => $type]);
+        }
+        try {
+            $posting = $fees->postManual($reservation, $type, $decision, $request->user()->id, $this->cashiers->shiftFor($reservation->property_id, $request->user())->id);
+        } catch (EarlyLateFeeException $e) {
+            return redirect()->route('billing.reservation', $reservation)->with('early_late_fee', $this->earlyLateDialog($reservation, $type, $e->quote, $e->error));
+        } catch (ReservationException|PostingException $e) {
+            return redirect()->route('billing.reservation', $reservation)->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('billing.reservation', $reservation)->with('status', __('pms.elf.posted', ['type' => __('pms.elf.types.'.$type),
+            'amount' => self::money($posting->amount).' '.app(Property::class)->base_currency]));
+    }
+
+    /** @return array<string, mixed> */
+    private function earlyLateDialog(Reservation $reservation, string $type, array $quote, ?string $error = null): array
+    {
+        $fees = app(EarlyLateFeeService::class);
+        $blocker = $fees->manualBlocker($reservation, $type) ?? (Gate::allows('permission', 'cashiering.post') ? null : __('pms.elf.err_post_right'));
+
+        return $fees->dialog($reservation, 'manual', route('billing.early-late-fee.post', [$reservation, $type]), $quote, [], $error, $blocker);
     }
 
     /** Şehir hesabı için cari hesap: seçilen; yoksa rezervasyonun şirketi / acentası ya da folyonun ödeyicisi (ayar açıksa hesap açılır). */
@@ -532,8 +585,10 @@ class BillingController extends Controller
             ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
                 'p.reference', 'p.kind', 'p.invoice_id', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
         $p = app(Property::class)->id;
+        $fee = $reservation && in_array($request->query('fee'), EarlyLateFeeService::TYPES, true) ? $request->query('fee') : null;
 
         return view('cashiering.billing', [
+            'earlyLateFee' => $fee ? $this->earlyLateDialog($reservation, $fee, app(EarlyLateFeeService::class)->quote($reservation, $fee)) : null,   // C/O Options
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
             'sources' => PostingSource::labels($postings->pluck('id')),   // HATA-160: yönlendirilen kaydın odası ve misafiri
             'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde

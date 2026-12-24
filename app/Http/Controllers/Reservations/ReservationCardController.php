@@ -312,6 +312,7 @@ class ReservationCardController extends Controller
             }],
             'rate_code_id' => ['required', 'integer', $active('pms_rate_codes', 'rate_code_id')],
             'promotion_id' => ['nullable', 'integer', $active('pms_promotions', 'promotion_id')],   // SORU-19 / 3b
+            'early_late_policy_id' => ['nullable', 'integer', $own('pms_early_late_policies')->whereNull('deleted_at')],   // boş = fiyat kodu / varsayılan
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'manual_reason_code_id' => ['nullable', 'integer', Rule::requiredIf(fn () => $request->filled('manual_amount') && Gate::allows('permission', 'reservations.rate_override')),
                 Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'rate_override')],
@@ -341,7 +342,7 @@ class ReservationCardController extends Controller
             ...WaitlistController::labels(), 'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
-            'tax_exemption_id' => __('pms.tax_ex.field'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
+            'tax_exemption_id' => __('pms.tax_ex.field'), 'early_late_policy_id' => __('pms.elf.policy'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'is_day_use' => $request->boolean('is_day_use'), 'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
 
@@ -405,7 +406,7 @@ class ReservationCardController extends Controller
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
             'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'is_day_use', 'wants_turndown', 'eta', 'etd',
-            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id', 'waitlist_priority', 'waitlist_reason_code_id']));
+            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id', 'early_late_policy_id', 'waitlist_priority', 'waitlist_reason_code_id']));
     }
 
     /** SORU-13: kartta muafiyet alanı (genel ayar açık ve reservations.tax_exemption yetkisi). */
@@ -671,6 +672,7 @@ class ReservationCardController extends Controller
             'childInputs' => ChildCategories::inputs($p, $reservation->childBands()), 'childSuggest' => ChildCategories::suggest($reservation),
             'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'),
             'promotions' => $list('pms_promotions', 'code', 'promotion_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
+            'earlyLatePolicies' => DB::table('pms_early_late_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
             'pbxRights' => DB::table('pms_pbx_rights')->where('property_id', $p)->where('kind', 'cos')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,

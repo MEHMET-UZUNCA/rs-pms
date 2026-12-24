@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Erken geliş / geç ayrılış ücreti (Suite8 Early Arrival / Late Departure):** politika ekranında üçüncü tür (saatlik, varsayılan saatlik ve düz
+  ücret; bireysel ve grup varsayılanı), fiyat koduna ve rezervasyona bağlanır. Rezervasyon seçenekleri → Politikalar: eylem Do nothing / Ask /
+  Automatic, tampon, departman kodu, metin. Varsayılan otelin değeri: Do nothing, tampon 0; hiçbir ücret kendiliğinden yazılmaz ve kod seçilmeden
+  Ask / Automatic açılmaz. Ask girişte / çıkışta sorar; folyoda C/O Options elle yazar ve ücret geçmişini gösterir. İki yeni yetki (değiştirme,
+  atlama; SUP, IT1, FOM); ikisi de yoksa ücret yazılmak zorunda. Girişi geri alma ücreti de çevirir. Yeni tablolar `pms_early_late_policies`,
+  `_policy_rules`, `pms_early_late_fees`. docs/03, 22, 27. Test: `EarlyLateFeeTest`, e2e `13-early-late-fee`. (M.U)
 - **Girişi geri al odanın durumunu sorar (Suite8 Undo Check In → Select room status):** pencerede Clean / Inspected / Dirty / Pick Up
   seçilir (kapalı housekeeping kodu ve zorunlu kontrol listesi geçilmemiş Inspected çıkmaz). Hazır seçim girişten önceki durum; girişten
   sonra değiştirildiyse bugünkü. Seçilmeden çağrılırsa aynı değer uygulanır; önceden oda Dirty kalır, ikinci giriş kirli oda uyarısına

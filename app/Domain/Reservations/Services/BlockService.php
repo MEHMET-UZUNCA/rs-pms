@@ -10,6 +10,7 @@ use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Exceptions\BlockOverbookingException;
+use App\Domain\Reservations\Exceptions\EarlyLateFeeException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
@@ -722,15 +723,17 @@ class BlockService
      * provizyonları bırakılır.
      *
      * @param  list<int>  $ids
-     * @return array{checked_out: int, errors: list<string>, held: array<int, string>}
+     * @param  array<int, EarlyLateDecision>  $fees  Late Departure Ask: listede gösterilen ücretin kararı (rezervasyon => karar)
+     * @return array{checked_out: int, errors: list<string>, held: array<int, string>, fees: array<int, float>}
      */
-    public function checkOutMany(Block $block, array $ids, ?int $userId, bool $confirmed = false): array
+    public function checkOutMany(Block $block, array $ids, ?int $userId, bool $confirmed = false, array $fees = []): array
     {
         $bd = Property::query()->findOrFail($block->property_id)->current_business_date->toDateString();
         $options = app(ReservationOptionsService::class);
         $count = 0;
         $errors = [];
         $held = [];
+        $asked = [];
         foreach ($this->members($block, $ids)->where('status', 'in_house') as $reservation) {
             if ($reservation->departure_date->toDateString() > $bd) {
                 $errors[] = $reservation->confirmation_number.': '.__('pms.err.block_not_due');
@@ -741,25 +744,35 @@ class BlockService
             if ($deposit = $options->depositHeld($reservation)) {
                 $messages[] = __('pms.opt.deposit_held', ['amount' => ReservationOptionsService::formatHeld($deposit)]);
             }
-            if ($messages && ! $confirmed) {
+            if ($ask = isset($fees[$reservation->id]) ? null : app(EarlyLateFeeService::class)->question($reservation, 'late_departure')) {
+                $messages[] = $this->feeMessage($ask);
+                $asked[$reservation->id] = $ask['amount'];
+            }
+            if ($messages && (! $confirmed || $ask)) {
                 $held[$reservation->id] = $this->memberLabel($reservation).': '.implode(' · ', $messages);
 
                 continue;
             }
+            $late = 0.0;
             try {
                 $this->reservations->postDayUse($reservation, $userId);   // HATA-124: ücret çıkış işleminin dışında yazılır, reddedilse de kalır
                 $this->reservations->settleAllowances($reservation, $userId);   // HATA-127: hak alacağı da öyle
-                DB::transaction(function () use ($reservation, $userId, $options) {
-                    $this->reservations->checkOut($reservation, $userId);
+                $fee = $fees[$reservation->id] ?? null;
+                $late = $this->reservations->postLateDeparture($reservation, $userId, $fee);
+                DB::transaction(function () use ($reservation, $userId, $options, $fee) {
+                    $this->reservations->checkOut($reservation, $userId, $fee);
                     $options->releaseAuthorizations($reservation);   // tekli çıkıştaki gibi kart ön provizyonları bırakılır
                 });
                 $count++;
+            } catch (EarlyLateFeeException $e) {   // gösterilen tutar bu arada değişti: yeni tutarla yeniden sorulur
+                $held[$reservation->id] = $this->memberLabel($reservation).': '.$this->feeMessage($e->quote);
+                $asked[$reservation->id] = $e->quote['amount'];
             } catch (ReservationException|PostingException $e) {
-                $errors[] = $reservation->confirmation_number.': '.$e->getMessage();
+                $errors[] = $reservation->confirmation_number.': '.($late > 0 ? __('pms.elf.late_posted_short', ['amount' => number_format($late, 2, ',', '.')]).' ' : '').$e->getMessage();
             }
         }
 
-        return ['checked_out' => $count, 'errors' => $errors, 'held' => $held];
+        return ['checked_out' => $count, 'errors' => $errors, 'held' => $held, 'fees' => $asked];
     }
 
     /**
@@ -768,15 +781,17 @@ class BlockService
      * HATA-94: kirli odalı üyeler ($canDirty = reservations.dirty_check_in) "held" listesinde onaya düşer, yetkisizde "dirty_skipped".
      *
      * @param  list<int>  $ids
-     * @return array{checked_in: int, errors: list<string>, held: array<int, string>, dirty_skipped: list<string>}
+     * @param  array<int, EarlyLateDecision>  $fees  Early Arrival Ask: listede gösterilen ücretin kararı (rezervasyon => karar)
+     * @return array{checked_in: int, errors: list<string>, held: array<int, string>, dirty_skipped: list<string>, fees: array<int, float>}
      */
-    public function checkInMany(Block $block, array $ids, ?int $userId, bool $confirmed = false, bool $canDirty = false): array
+    public function checkInMany(Block $block, array $ids, ?int $userId, bool $confirmed = false, bool $canDirty = false, array $fees = []): array
     {
         $options = app(ReservationOptionsService::class);
         $count = 0;
         $errors = [];
         $held = [];
         $dirtySkipped = [];
+        $asked = [];
         foreach ($this->members($block, $ids)->whereIn('status', ['confirmed', 'tentative']) as $reservation) {
             // HATA-94: "uyar" kipinde kirli odalı üye — yetkili kullanıcıya listelenir ve onayla girilir; yetkisizde atlanır ve raporlanır
             $dirtyRoom = $this->reservations->dirtyRoomToConfirm($reservation);
@@ -789,20 +804,33 @@ class BlockService
             if (! $confirmed && $dirtyRoom !== null) {
                 $messages[] = __('pms.res.dirty_confirm', ['room' => $dirtyRoom]);
             }
+            if ($ask = isset($fees[$reservation->id]) ? null : app(EarlyLateFeeService::class)->question($reservation, 'early_arrival')) {
+                $messages[] = $this->feeMessage($ask);
+                $asked[$reservation->id] = $ask['amount'];
+            }
             if ($messages) {
                 $held[$reservation->id] = $this->memberLabel($reservation).': '.implode(' · ', $messages);
 
                 continue;
             }
             try {
-                $this->reservations->checkIn($reservation, $userId, $confirmed && $canDirty);
+                $this->reservations->checkIn($reservation, $userId, $confirmed && $canDirty, $fees[$reservation->id] ?? null);
                 $count++;
+            } catch (EarlyLateFeeException $e) {
+                $held[$reservation->id] = $this->memberLabel($reservation).': '.$this->feeMessage($e->quote);
+                $asked[$reservation->id] = $e->quote['amount'];
             } catch (ReservationException $e) {
                 $errors[] = $reservation->confirmation_number.': '.$e->getMessage();
             }
         }
 
-        return ['checked_in' => $count, 'errors' => $errors, 'held' => $held, 'dirty_skipped' => $dirtySkipped];
+        return ['checked_in' => $count, 'errors' => $errors, 'held' => $held, 'dirty_skipped' => $dirtySkipped, 'fees' => $asked];
+    }
+
+    /** @param array<string, mixed> $quote */
+    private function feeMessage(array $quote): string
+    {
+        return __('pms.elf.bulk_'.$quote['type'], ['amount' => number_format((float) $quote['amount'], 2, ',', '.').' '.$quote['currency'], 'n' => $quote['hours']]);
     }
 
     private function memberLabel(Reservation $reservation): string

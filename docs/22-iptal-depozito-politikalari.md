@@ -5,7 +5,7 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 
 ## Tanım (Ayarlar → İptal ve Depozito Politikaları, `/settings/policies`, yetki `setup.policies`)
 
-- İki sekme vardır: `?type=cancellation` ve `?type=deposit`. Her politikanın kodu ve adı olur; iptal politikasına açıklama da yazılabilir.
+- Üç sekme vardır: `?type=cancellation`, `?type=deposit` ve `?type=early_late` (erken geliş / geç ayrılış, aşağıda). Her politikanın kodu ve adı olur; iptal politikasına açıklama da yazılabilir.
 - Kurallar politika ekranında eklenir ve silinir. Fiyat koduna, etkinliğe ya da rezervasyona bağlı politika silinmez.
 - Fiyat kodu formunda "İptal politikası" ve "Depozito politikası" seçilir (`pms_rate_codes.cancellation_policy_id` / `deposit_policy_id`).
 - Rezervasyonun kendi `cancellation_policy_id` alanı doluysa o kullanılır, boşsa fiyat kodununki.
@@ -170,12 +170,82 @@ her ayar denetim kaydında, kaynak `migration`; yeniden çalışırsa bir şey y
 - İptal **Automatic**: önceki davranış — kutu yetkisizde kilitli; sıfırlamak / değiştirmek yetki ve neden ister.
 - **Varsayılan:** Web API iptalinde soracak kişi yoktur: Ask, Automatic gibi uygulanır (Do nothing ise ceza yok).
 - Ceza departman kodu `billing.penalty_transaction_code` (105) aynen; elle no-show'da ücreti personel belirler (aynen).
-- Early Arrival / Late Departure (Policies 6'nın diğer iki satırı) RS PMS'te yok; otelin ayarı Do nothing olduğundan eksik davranış yok.
+- Early Arrival / Late Departure (Policies 6'nın diğer iki satırı): aşağıdaki bölüm; otelin ayarı ikisinde de Do nothing.
+
+## Erken geliş / geç ayrılış ücreti (Suite8 Early Arrival / Late Departure, `EarlyLateFeeService`)
+
+Dayanak: How To Manual V8.9 s. 167–174 (metin 4633–4835; kural ve pencere ekran görüntüleri s. 169 ve 173), sürüm notu 8.9.4.0 (TT 18695,
+19345; metin 1060–1107), 8.9.4.3 (haklar; metin 816–820), Setup Manual (metin 18349–18385 ve 23571–23711). **[K]** = kılavuzda yazılı,
+**[S]** = kılavuz söylemiyor, bizim seçimimiz.
+
+**Ayar** (Rezervasyon seçenekleri → Politikalar, `GlobalSettings` grubu `early_late`; iki tür için ayrı ayrı):
+
+| Ayar | Değer | Varsayılan (otelin değeri) |
+|---|---|---|
+| `early_arrival_action` / `late_departure_action` | none / ask / automatic [K] | none (Do nothing) |
+| `early_arrival_buffer` / `late_departure_buffer` | dakika, 0–1439 [K] | 0 |
+| `early_arrival_code` / `late_departure_code` | gelir departman kodu [K] | boş: otelin kodu bilinmiyor. Kod seçilmeden Ask / Automatic kaydedilmez [S] |
+| `early_arrival_text` / `late_departure_text` | metin (60); boş = "Early Arrival / Late Departure (n hrs.)" [K: boş = varsayılan metin] | boş |
+
+**Politika** (Ayarlar → İptal ve Depozito Politikaları → Erken geliş / geç ayrılış): kod, ad, açıklama, *Default* (bireysel) ve *Group Default*
+(grup) [K]; her birinden bir tane olur. Kullanılan: rezervasyonunki (kart) → fiyat kodununki → varsayılan. Blok ya da grup profili olan
+rezervasyon grup sayılır [S]. Kuralsız politika bağlamak o rezervasyonu / fiyat kodunu ücretten muaf tutar.
+
+| Kural | Suite8 Hourly Fee sütunu | Anlamı |
+|---|---|---|
+| Saatlik ücret (`hours`) | `h` | tam o saat sayısının toplam ücreti (2 saat = 20) |
+| Varsayılan saatlik ücret (`default_hourly`) | `dh` | saat başına ücret; türde bir tane |
+| Düz ücret (`flat`) | boş | saatten bağımsız ücret |
+
+Tutar türleri iptal / depozito ile aynıdır: sabit tutar, konaklama yüzdesi (*En çok gün* ilk N geceyle sınırlar), gece. Sabit tutar otel para
+birimindedir, vergi dahildir; dövizli geceler iptal cezasındaki kurla çevrilir.
+
+**Süre:** gerçek giriş ↔ Default Check In Time, gerçek çıkış ↔ Default Check Out Time [K]; günübirlikte günübirlik saatleri [S].
+- Tampon içinde ücret yoktur: çıkış 12:00, tampon 15 dk, 12:10 → ücret yok [K].
+- Tampon aşılınca saatler **tamponun bitiminden** sayılır ve **başlayan saat tam sayılır** [S]: 12:16–13:15 = 1 saat, 13:16 = 2, 15:00 = 3.
+  Gerekçe: kılavuzun örneğinde 2 saat 45 dakika 3 saattir; tampon düşülmezse 12:16 ile 13:01 arası 45 dakikada iki saat dolardı. Dolan dakika
+  aşağı yuvarlanır (12:15:40 = 15 dakika).
+- Saat gerçek takvim saatidir: gece yarısından sonra, gün kapanmadan gelen misafir erken gelmiş sayılmaz [S]. İş günü takvimden bir günden
+  fazla ayrıysa iş gününün tarihi kullanılır (kapanış yapılmamış günler ücrete dönmez) [S].
+
+**Tutar** [S: kılavuz yalnız örnek gösterir]: o saatin kuralı → yoksa saat × varsayılan saatlik ücret → o da yoksa altındaki en yüksek saat kuralı
+(altında kural yoksa ücret yok) → saatli kural hiç yoksa düz ücret.
+
+**Girişte / çıkışta:**
+- *Do nothing*: sorulmaz, yazılmaz. *Automatic*: hesaplanan ücret sormadan yazılır. *Ask*: "Do you want to post … fee?" penceresi; karar
+  verilmeden giriş / çıkış yapılmaz.
+- Pencere [K]: Calculated Amount, Based on hours, Select other hours, New Amount, + Available flat fees, N × default hourly fee, ücret geçmişi.
+  Pencere açıkken tutar değiştiyse yazılmaz, yeni tutarla yeniden sorulur.
+- Haklar [K]: `reservations.early_late_overwrite` (Allow overwrite calculated amount; saat / tutar değişince neden zorunlu [S]) ve
+  `reservations.early_late_cancel` (Allow cancel posting; atlama denetim kaydında). İkisi de yoksa ücret hesaplandığı gibi yazılmak zorundadır [K];
+  sunucu yetkisizin gönderdiği değişikliği yok sayar.
+- Ücret misafirin 1. penceresine yazılır (yönlendirme ve indirim uygulanmaz) [K: misafirin faturasında görünür]. Kaynak `early_arrival_fee` /
+  `late_departure_fee`; satır `pms_early_late_fees`'te.
+- Geç ayrılış ücreti çıkıştan önce ayrı işlemde yazılır (günübirlik ücreti gibi): bakiye yüzünden reddedilen çıkışta folyoda kalır, ikinci denemede
+  yeniden yazılmaz. Erken geliş ücreti girişle aynı işlemdedir; kod yoksa / kapalıysa giriş de yapılmaz.
+- Kuru girilmemiş gece varsa ücret kendiliğinden yazılmaz, uyarı verilir [S].
+
+**Elle** (folyo → C/O Options → Early Arrival / Late Departure; `cashiering.post`): Do nothing iken de çalışır, geçmişi (Post Time, For Hours, Post
+Amount, Type EA / LD) gösterir [K]. Erken geliş ücreti geliş gününün tamamında yazılır [K], süre gerçek giriş saatindendir. Aynı türden geçerli ücret
+varken ikincisi değiştirme hakkı ve neden ister [S]. Çıkmış misafirde yalnız geçmiş görünür.
+
+**Uç durumlar** [S]:
+- *Çift ücret:* aynı türden geçerli ücret varsa girişte / çıkışta yenisi yazılmaz; kayıt anahtarı ve satır kilidi çift tıklamayı tutar.
+- *Paylaşılan oda:* aynı gün gelen / çıkan paylaşanlardan birine yazılır; ötekinde uyarı verilir, gerekirse elle yazılır.
+- *Oda değişimi:* süreyi ve tutarı etkilemez.
+- *Blok toplu giriş / çıkış:* Automatic yazar. Ask'ta ücretli üyeler onay listesine düşer; onayla gösterilen tutarlar yazılır, atlama hakkı olan
+  kutuyu kaldırabilir. Listede görünmemiş ya da değişmiş tutar yazılmaz, yeniden sorulur.
+- *Girişi geri alma:* erken geliş ücreti girişle birlikte çevrilir (pencerede yazar). Aktarılmış, bölünmüş ya da faturalı ücret geri almayı önceki
+  gibi engeller. *Çıkışı geri alma:* geç ayrılış ücreti folyoda kalır (uyarı), sonraki çıkışta yeniden yazılmaz.
+- *Fidelio eşitlemesi:* `SyncContext` içinde sorulmaz, yazılmaz.
+- *Web API ve hızlı çıkış:* API'de giriş / çıkış ucu, RS PMS'te ayrı bir hızlı çıkış ekranı yoktur. Servisi doğrudan çağıran kod Ask'ta
+  `EarlyLateFeeException` alır.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 
 - `setup.policies`: SUP, IT1, FOM, SLM.
 - `reservations.cancel_penalty`: SUP, IT1, FOM.
+- `reservations.early_late_overwrite`, `reservations.early_late_cancel`: SUP, IT1, FOM.
 - Hesaplanan cezayı yazmak `reservations.edit` ile olur (iptal yetkisi).
 
 ## Gece bazlı fiyat değişikliği (SORU-19 / 7)
