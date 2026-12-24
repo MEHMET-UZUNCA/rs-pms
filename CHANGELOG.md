@@ -5,6 +5,44 @@
 - Yeni numarasız raporlar: oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar), bekleme listesi (Waitlist ekranıyla aynı sıra, öncelik, neden, boş oda) ve vadesi gelen depozitolar (istenen / ödenen / kalan, para birimine göre ara toplam) (M.U)
 - P4556 Faturası basılmamış departman kodu toplamları (günlük), vergi grubuyla: günün gelir kayıtları kodun vergi grubuna göre gruplu, ara toplamlı; seçim "faturası basılmamış" (varsayılan) / "tüm kayıtlar" (M.U)
 - Raporlarda seçim kipi: P4333 geliş / çıkış tarihi, P4324 konaklama aralığı / içeridekiler (bugün) / oluşturma tarihi, P4329 konaklama aralığı / içeridekiler / geliş / çıkış; P4039 tarih aralığı (geçmiş geceler konaklayanlar, iş günü içeridekiler, sonraki geceler beklenen); P4375'e cut-off tarihi. Varsayılan kip ve gece kapanışı paketi eskisi gibi; kip basılı raporda ve favoride (M.U)
+- **Geçiş provası (ölçekli, belge sırasıyla):** `MigrationRehearsalScaleTest` docs/28 §28.7–28.8'i sahte Fidelio kaynağıyla ekrandan
+  baştan sona yürütür (profiller, Oracle kopması, bakım modu ve ölen parti, Tamamlama, eksik kodlar, rezervasyonlar, *Yeniden başlat*,
+  folyo arşivi, canlı eşitleme, mutabakat, geçiş gecesi ve devir) ve her adımda toplamları kaynakla karşılaştırır. 20 000 profil /
+  3 000 rezervasyonla MariaDB'de çalıştırıldı. Sahte kaynağın kimlik araması büyük listede doğrusal. docs/28. Test:
+  `MigrationRehearsalScaleTest`. (M.U)
+- **Mutabakat: aktarımdan önce çıkmış konaklama fark sayılmaz:** geçiş provasında (docs/28 adım 7.2) rezervasyonlar aktarılmadan önce
+  Fidelio'da çıkış yapmış bugünkü konaklamalar (bilerek aktarılmaz: yalnız ham kayıt, konaklama folyo arşivinde) "RS PMS'te yok (eski
+  PMS: Çıkış yaptı)" farkı olarak listeleniyordu; hiçbir işlemle kapanmadığı için 7.2 temiz olmuyordu. Artık bilgi satırıdır; içerideki
+  misafirin RS PMS'te olmaması yine farktır. Test: `ParallelPeriodFixesTest`. (M.U)
+- **Fidelio aktarımı: kilit dolu bekleyen kart "sırada" der:** geçiş provasında güncelleme sırasında parti süreci ölünce (sunucu yeniden
+  başladı) kilit bir süre tutulu kaldı; *Sürdür*'den sonra kart "Çalışıyor · sonraki parti 03:22" deyip hiçbir şey yapmıyordu, takılmış
+  gibiydi. Zamanlayıcı sırası gelmiş partinin kilidini 3 dk'dan uzun dolu bulursa kart "Sırada (… beri): aktarım kilidi başka bir işte …
+  en geç 20 dakikada kendiliğinden düşer, hata değil" yazar; parti çalışınca satır kalkar. docs/28. Test: `FidelioSyncTest`. (M.U)
+- **Fidelio aktarımı: son parti ayrıntısında kod türü ve atlama nedeni sözcükle:** kart iç anahtarları gösteriyordu ("missing vip_levels:
+  16", "skipped no_show: 2", "status_6", "changed_in_rs_pms"). Artık "eksik VIP: 16", "atlanan gelmedi (no-show): 2", "çıkmış (yalnız ham
+  kayıt)", "RS PMS'te elle değişmiş"; bilinmeyen Fidelio durumu numarasıyla. Geçiş provasında (docs/28) bulundu. Test: `FidelioSyncTest`. (M.U)
+- **Fidelio aktarımı → Tamamlama: bittikten sonra gelen kayıtlar kartta yazar:** geçiş provasında (20 000 profil, 3 000 rezervasyon)
+  eksik kodlar açılıp rezervasyonlar *Yeniden başlat*ıldığında ve canlı eşitleme yeni rezervasyon getirdiğinde bunlar tamamlamadan
+  geçmiyordu (kimlik bildirimi, bağ, kart, promosyon, sanal numara yok); kart "Bitti · 137 / 145 rezervasyon" diyordu. Kart artık kaç
+  profil / rezervasyonun sonradan geldiğini ve geçiş gecesinin son turunda (7.4) ya da *Başlat* ile işleneceğini yazar; sayılar binlik
+  ayraçlı. docs/28. Test: `FidelioCompletionTest`. (M.U)
+- **Fidelio aktarımı: eksik VIP / kanal / rezervasyon tipi kodu için "rezervasyonlar aktarılmaz" denmez:** geçiş provasında (docs/28)
+  Rezervasyonlar kartı yalnız eksik VIP 16 varken kırmızı "bu kodlu rezervasyonlar aktarılmaz" diyordu; oysa VIP, kanal ve rezervasyon tipi
+  rezervasyonu durdurmaz (alan boş kalır, kod açılınca önceden aktarılmış kayıtlara yazılır; tip yoksa varsayılan). Kart artık durduran
+  türleri (oda tipi, fiyat, pazar, kaynak, para birimi) kırmızı uyarıda, ötekileri ayrı bilgi satırında gösterir. docs/06. Test:
+  `FidelioReservationCodesTest`. (M.U)
+- **Kuyruk işçisi yanlış bağlantıyı dinliyorsa Arka plan servisleri ve `pms:health` nedenini ve çözümünü söyler:** canlıda `.env`
+  `QUEUE_CONNECTION=redis` iken crontab işçisi `queue:work database` dinliyordu; işler hiç alınmıyor, health yalnız "hiç sinyal yok" diyordu.
+  İşçi her döngüde dinlediği bağlantıyı kaydeder; çalışan işçi başka bağlantıdaysa ekranda kırmızı kutu ve health'te HATA: doğru satır
+  (`queue:work redis`) ve `pkill -u pms -f queue:work`. Ekrandaki crontab satırı artık `QUEUE_CONNECTION`'ın bağlantısını kullanır (sabit
+  `database` değil). İşçi hiç yoksa health crontab satırını sorar. docs/15. Test: `HealthCheckTest`, `GlobalSettingsTest`. (M.U)
+- **`guncelle.sh`: günlük dosyası ve "YARIDA KALDI" kutusu; `pms:health` bakım modunu HATA gösterir:** canlıda ilk güncelleme göçten
+  sonraki bir adımda çıktısız yarıda kaldı, site bakımda kaldı, 503 ile fark edildi. Betiğin bütün çıktısı `storage/logs/guncelleme-*.log`'a
+  da yazılır (`0600`, gizli değer yok); hata, Ctrl+C ya da sonlandırmada en sonda kutu içinde duran adım, adımın komutu, sitenin durumu
+  (açık / yeniden açıldı / bakımda) ve yapılacak komut yazar. SSH kopması güncellemeyi durdurmaz. `git pull`'dan sonra kalan adımlar çekilen
+  betikten çalışır; gövde tek işlev olduğundan dosya çalışırken değişse de betik bozulmaz (eski betikle başlayan güncelleme de biter).
+  `pms:health` "Bakım modu" satırı: site bakımdaysa HATA, son güncelleme günlüğü ve komut. docs/15. Test: `UpdateScriptTest`,
+  `HealthCheckTest`. (M.U)
 - **`guncelle.sh`: eksik OCR aracı uyarısı** AlmaLinux / CWP'de `apt` yerine `dnf` komutunu gösterir. (M.U)
 - **Eksik kod tamamlaması: profilde alan bazında koruma ve "sırada" durumu:** başka alanı (ör. telefonu) elle değişmiş profilin boş VIP'i
   artık yazılır (elle yazılan hiçbir şey ezilmez, aktarımın o profildeki elle değişiklik koruması aynı kalır); VIP'i elle değişmiş /

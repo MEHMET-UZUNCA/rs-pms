@@ -116,7 +116,9 @@ değiştirmediyse) dolar.
 
 Oda tipi, fiyat kodu, pazar, kaynak bulunamazsa rezervasyon aktarılmaz ve hata olarak yazılır; rezervasyon tipi bulunamazsa
 garantili / opsiyon varsayılanı kullanılır. Bir rezervasyonun bütün kodları (gece gece fiyat kodu ve pazar, VIP, kanal dahil) yazmadan önce
-aranır; eksiklerin hepsi tek turda listeye düşer.
+aranır; eksiklerin hepsi tek turda listeye düşer. Ayarlar → Fidelio aktarımı → *Rezervasyonlar* kartı eksikleri ikiye ayırır: durduran türler
+(oda tipi, fiyat, pazar, kaynak, para birimi) kırmızı "aktarılmaz" uyarısında; VIP, kanal ve rezervasyon tipi ayrı, hata olmayan satırda
+(rezervasyon gelir; VIP / kanal alanı kod açılınca önceden aktarılmış kayıtlara da yazılır).
 
 **Para birimi (tek eşleme, `App\Domain\Migration\FidelioCurrency`).** Varsayılan (Suite8): Fidelio eski kodları kullanır: **TRL → TRY**
 (yerel), **SFR → CHF**, **CDN → CAD**; başka kod aynı kodla aranır. **EUP** ("Pay Euro") ve **USP** ("Pay Dollar") otelin ayrı kurlu para

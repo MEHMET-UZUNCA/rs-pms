@@ -356,7 +356,13 @@ Fidelio en az 30 gün kurulu ve okunabilir kalır: kapatılmaz, silinmez. Geçmi
 2. yayın, Fidelio'dan **rezervasyonları** (gece satırlarıyla), **ek misafirleri** ve geçiş gecesinde **açık bakiyeleri** getirir; paralel
 dönemde canlı eşitleme ve mutabakat bunların üstünde çalışır. 1. yayın (profil aktarımı) çalışır durumda olmalıdır. Prova:
 `tests/Feature/Migration/ReleaseTwoRehearsalTest.php` (sıfırdan kurulmuş MariaDB'de profil → rezervasyon → devir → canlı eşitleme →
-mutabakat, iki kez; toplamlar değişmez).
+mutabakat, iki kez; toplamlar değişmez). Ölçekli prova: `tests/Feature/Migration/MigrationRehearsalScaleTest.php` bu bölümün ve §28.8'in
+sırasını ekrandan (düğme ve kart metinleriyle) yürütür: profiller (Oracle kopması, Duraklat → bakım → ölen parti → Sürdür, sonradan eklenen
+profil) → Tamamlama → eksik kodlar (Hepsini aç, elle oda tipi / kanal) → rezervasyonlar (çok odalı, paylaşımlı, grup, dövizli, iptal /
+no-show, içeride, geç konaklama) → *Yeniden başlat* → folyo arşivi → paralel dönem canlı eşitleme → geçiş gecesi (7.1–7.4, devir, ikinci
+devir 0). Her adımda toplamlar kaynakla karşılaştırılır. Varsayılan 600 profil / 160 rezervasyon; ölçek `PMS_PROVA_PROFILES=20000
+PMS_PROVA_RESERVATIONS=3000` (MariaDB'de çalıştırın: SQLite yabancı anahtarlara dizin açmaz, kolon genişliğini denetlemez),
+`PMS_PROVA_DUMP=klasör` ekran metinlerini, `PMS_PROVA_TRACE=dosya` komut sürelerini ve en pahalı sorguları yazar.
 
 ### Başlamadan önce (IT + FOM)
 
@@ -459,7 +465,7 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 | 1.1 | **Profiller → Duraklat** | Kart *Duraklatıldı*; "Son parti" satırı *Tamam* (süren parti biter, yarıda kesilmez) | Kart *Çalışıyor*da kalıyorsa son partinin bitmesi beklenir (en çok 15 dk, kesin sınır); 30 dk sonra yarıda kalmış sayılır |
 | 1.2 | `bash scripts/guncelle.sh` | Yedek, bakım kipi, göçler (folyo arşivi tabloları, gece kimliği dizini çevrimiçi), derleme, köprü | Betik hata verirse veritabanı değişmez, site açılır; çıktı geliştiriciye. Bakım kipinde zamanlayıcı yeni parti başlatmaz |
 | 1.3 | Bağlantı → *Bağlantıyı dene* | Yeşil, köprü "kaynakla aynı" | Kırmızı: §6.6 bilinen hatalar |
-| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* yerine "Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir" yazar | *Hazırlanıyor* duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
+| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* yerine "Rezervasyon aktarımı, profil aktarımı bitince başlatılabilir" yazar | *Hazırlanıyor* duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye. Kartta "Sırada (… beri): aktarım kilidi başka bir işte" yazıyorsa hata değildir: güncelleme sırasında ölen partinin kilidi en geç 20 dk'da düşer, parti kendiliğinden başlar (Son partiler'de "yarım kaldı" satırı; kayıt kaybı yok) |
 
 ### Adım 2 — Profillerin bitmesi
 
@@ -554,14 +560,16 @@ zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere
 ### Paralel dönem
 
 §28.7 adım 11–12. Profil ve rezervasyon imleçleri *Bitti*'dedir; yeni kayıtlar canlı eşitlemeyle gelir. Gerekirse rezervasyonlarda
-*Yenileri al*. Tamamlama ve folyo arşivi bitmiş kalır.
+*Yenileri al*. Tamamlama ve folyo arşivi bitmiş kalır. Tamamlamanın geçtiği aşamadan sonra gelen kayıtlar (eksik kod açılıp *Yeniden
+başlat*, *Yenileri al*, canlı eşitlemenin yeni rezervasyonu) o turda işlenmez: kart *Bitti* derken "… profil ve … rezervasyon geldi" satırını
+gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** ile) işlenir. Veri kaybı değildir, bekler.
 
 ### Adım 7 — Geçiş gecesi (Fidelio kapandıktan sonra, bu sırayla)
 
 | # | Adım | Panelde ne görülür | Sorun olursa |
 |---|---|---|---|
 | 7.1 | Profiller ve Rezervasyonlar → *Yenileri al* | Kart *Çalışıyor*, sonra *Bitti*; yeni = son kayıtlar | Hatalı satır: §28.7 adım 7 |
-| 7.2 | Miscellaneous → Mutabakat | İçerideki ve hareketler temiz | Temiz değilse 7.3'e geçilmez (§28.2) |
+| 7.2 | Miscellaneous → Mutabakat | İçerideki ve hareketler temiz | Temiz değilse 7.3'e geçilmez (§28.2). Aktarımdan önce çıkmış bugünkü çıkışlar bilgi satırıdır ("aktarılmaz, folyo arşivinde"), fark değil |
 | 7.3 | Önce Geçiş Merkezi → kontrol listesinde *Eski PMS'te son gece kapanışı* ve *Son rezervasyon eşitlemesi* işaretlenir; sonra **Açık bakiyeler → Açık bakiyeleri aktar** (yalnız bir kez) | Düğme açık; sonra "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına bir devir kaydı | Düğme kapalıysa kartta nedeni yazar: kip *Veri aktarımı* / *Paralel dönem* değil, rezervasyon aktarımı bitmemiş (7.1 sürüyor), ya da iki işaret yok / 12 saatten eski (eski provadan kalan işaret sayılmaz; geri alınıp yeniden işaretlenir). Sırada beklerken koşul bozulursa iş çalışmaz, nedeni istek listesinde görünür. §28.7 adım 13–14 |
 | 7.4 | **Folyo arşivi → Başlat** (son tur) ve **Tamamlama → Başlat** | Arşiv baştan gezer, satırlar güncellenir, çift kayıt yok; Fidelio'dan kalkanlar *Fidelio'da artık yok* | Kapanışı beklemez: canlıya geçtikten sonraki günlerde de sürebilir (RS PMS folyosuna, gün sonuna karışmaz) |
 | 7.5 | İş günü eşitlendikten sonra (`pms:set-business-date`, §28.3) **Rezervasyon → Müsaitlik → Yeniden hesapla** (Alt+R): paralel dönemin ilk gününden bugüne, 31 günlük parçalar hâlinde (başlangıç tarihi + *31 gün*, sonra sonraki 31 gün) | Her parçadan sonra "Müsaitlik yeniden hesaplandı"; paralel dönemde çıkmış misafirlerin kalınan geceleri artık satış (HATA-153: RS iş günü gerideyken çıkışta, RS iş gününden sonraki gece satış sayılmamıştı) | Fidelio tamamlamasının yazdığı geçmiş günlerin (RS PMS'in ilk kendi gününden önce) oda / OOO / OOS sayısı korunur, yalnız satış ve blok yeniden hesaplanır. Parça atlanırsa o aralık yeniden hesaplanır; işlem tekrarlanabilir, veri silmez |
@@ -577,3 +585,11 @@ zaman aşımı 300 sn (53 sn'lik sorguya yeter). Bütçe dolunca parti / pencere
 4. ~~Elle duraklatılan kartın sürdürme düğmesi de *Tekrar dene* yazıyordu.~~ Düzeltildi: elle duraklatılan kart *Sürdür*, üst üste hatayla
    duran kart *Tekrar dene* (profil, rezervasyon, tamamlama, folyo arşivi).
 5. ~~Tamamlamanın envanteri ilk boş 31 günlük dilimde bitiyordu.~~ Düzeltildi (proisv-tam): Fidelio'nun en eski gününe kadar gider.
+6. ~~Geçiş provası (20 000 profil, 3 000 rezervasyon): tamamlama bittikten sonra gelen rezervasyonlar işlenmiyor, kart yine "Bitti · 137 /
+   145" diyordu.~~ Düzeltildi: kart kaç kaydın sonradan geldiğini ve ne zaman işleneceğini yazar (paralel dönem paragrafı).
+7. ~~Rezervasyonlar kartı yalnız eksik VIP / kanal kodu varken de kırmızı "bu kodlu rezervasyonlar aktarılmaz" diyordu.~~ Düzeltildi:
+   durdurmayan türler ayrı bilgi satırında.
+8. ~~Güncelleme sırasında parti süreci ölünce (sunucu yeniden başladı) *Sürdür*'den sonra kart "Çalışıyor · sonraki parti …" deyip kilit
+   düşene dek (en çok 20 dk) hiçbir şey yapmıyordu, nedeni yazmıyordu.~~ Düzeltildi: 3 dk'dan uzun bekleyen kartta "Sırada" satırı (adım 1.4).
+9. ~~Mutabakat (7.2) aktarımdan önce Fidelio'da çıkmış bugünkü konaklamayı "RS PMS'te yok" farkı sayıyordu; bilerek aktarılmadığı için fark
+   hiç kapanmıyor, 7.2 temiz olmuyordu.~~ Düzeltildi: bilgi satırı. İçerideyken RS PMS'te olmayan misafir yine farktır.

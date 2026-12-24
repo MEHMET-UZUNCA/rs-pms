@@ -115,7 +115,10 @@ class FidelioSyncService
         // Bağlantı (Ayarlar → Fidelio aktarımı → Bağlantı): JDBC köprüsü varsayılan, ODBC seçenek (dsn / encoding yalnız ODBC'de)
         'driver' => 'jdbc', 'host' => null, 'port' => 1521, 'service' => null, 'service_form' => 'auto',
         'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null,
-        'fidelio_closed_date' => null, 'missing_views' => [], 'heartbeat_at' => null];
+        'fidelio_closed_date' => null, 'missing_views' => [], 'heartbeat_at' => null, 'lock_busy_since' => null, 'lock_busy_entity' => null];
+
+    /** Sırası gelmiş parti kilidi bu kadar dakikadır dolu buluyorsa kart "sırada" der (bir dakikalık bekleme olağan: arşiv, eşitleme) */
+    public const LOCK_BUSY_NOTICE_MINUTES = 3;
 
     /** Zamanlayıcı nabzı bundan eskiyse ekran uyarır (istekler sırada bekler) */
     public const HEARTBEAT_MINUTES = 3;
@@ -434,8 +437,20 @@ class FidelioSyncService
         }
         $this->releaseStale($propertyId);
         $best = $this->dueCursor($propertyId);
+        if (! $best) {
+            return null;
+        }
+        $c = $this->runIsolated($propertyId, $best->entity, $userId);
+        // Geçiş provası: kilit doluysa (başka parti, eşitleme, arşiv ya da ölen sürecin kilidi) kart takılmış gibi görünmesin; ne zamandan
+        // beri beklediği kaydedilir, parti çalışınca silinir
+        $busy = $this->settings($propertyId)['lock_busy_since'];
+        if ($c === null && $busy === null) {
+            $this->remember($propertyId, ['lock_busy_since' => now()->toDateTimeString(), 'lock_busy_entity' => $best->entity]);
+        } elseif ($c !== null && $busy !== null) {
+            $this->remember($propertyId, ['lock_busy_since' => null, 'lock_busy_entity' => null]);
+        }
 
-        return $best ? $this->runIsolated($propertyId, $best->entity, $userId) : null;
+        return $c;
     }
 
     /** Sırası gelmiş imleç (en uzun bekleyen) ya da null. Folyo arşivi bununla aktarım partisine yol verir. */

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioRequests;
@@ -31,7 +32,7 @@ class FidelioCompletionTest extends DomainTestCase
         ]);
         $this->app->instance(FidelioSource::class, $this->source);
         // Rezervasyon aktarımı bitmiş (tamamlamanın rezervasyon aşaması bitmemiş aktarımı bekler; bekleme FidelioCompletionWaitTest'te)
-        app(\App\Domain\Migration\Sync\FidelioSyncService::class)->cursors($this->property);
+        app(FidelioSyncService::class)->cursors($this->property);
         DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['status' => 'done']);
     }
 
@@ -370,5 +371,34 @@ class FidelioCompletionTest extends DomainTestCase
         } finally {
             FidelioSyncService::$clock = null;
         }
+    }
+
+    /**
+     * Geçiş provası bulgusu (docs/28 §28.7 adım 8, paralel dönem): tamamlama bittikten sonra gelen rezervasyonlar (eksik kod açılıp
+     * *Yeniden başlat*, canlı eşitleme) ve profiller işlenmez; kart "Bitti · 137 / 145" diyordu. Artık kaç kaydın sonradan geldiği ve ne
+     * zaman işleneceği yazar; *Başlat* ile işlenir.
+     */
+    public function test_finished_completion_says_how_many_records_arrived_after_it(): void
+    {
+        $this->importProfiles();
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        for ($i = 0; $i < 20 && $completion->state($this->property)['status'] !== 'done'; $i++) {
+            $completion->runBatch($this->property);
+        }
+        $this->assertSame('done', $completion->state($this->property)['status']);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-completion-behind', false);
+
+        // Sonradan: bir profil (Yenileri al) ve bir rezervasyon (Yeniden başlat / canlı eşitleme)
+        app(FidelioImporter::class)->importFrom('profiles', $this->property, [self::profile('3004', 'OZ', 'CAN')], 'test');
+        $type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->value('id');
+        $res = $this->reservation($type, $this->rateCode('BAR'), '2026-12-10', 2);
+        DB::table('pms_reservations')->where('id', $res)->update(['legacy_system' => 'fidelio', 'legacy_id' => '9001']);
+        $page = $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()
+            ->assertSee('data-completion-behind="1/1"', false)
+            ->assertSee(__('pms.fidelio_completion.behind', ['profiles' => 1, 'reservations' => 1]));
+        $this->assertStringContainsString('data-completion="done"', $page->getContent());
     }
 }

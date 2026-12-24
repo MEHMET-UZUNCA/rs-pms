@@ -198,4 +198,66 @@ class HealthCheckTest extends DomainTestCase
         exec('rm -rf '.escapeshellarg("{$this->dir}/scan"));
         $this->assertStringContainsString('okunamıyor', $this->health()[1]['Tarama klasörü (RCK)']['detail']);
     }
+
+    /**
+     * Canlı: güncelleme yarıda kaldı, site bakımda kaldı, kullanıcı 503 ile fark etti. pms:health bakım modunu HATA satırı olarak yazar:
+     * son güncelleme günlüğü ve yapılacak komutla.
+     */
+    public function test_maintenance_mode_is_an_explicit_failure(): void
+    {
+        $this->healthyServicesAndBackups();
+        $this->assertSame('ok', $this->health()[1]['Bakım modu']['status']);
+
+        $log = storage_path('logs/guncelleme-20261223-031500.log');
+        @mkdir(dirname($log), 0777, true);
+        touch($log);
+        $this->app->maintenanceMode()->activate([]);
+        try {
+            [$code, $checks] = $this->health();
+        } finally {
+            $this->app->maintenanceMode()->deactivate();
+            @unlink($log);
+        }
+        $this->assertSame(1, $code);
+        $this->assertSame('fail', $checks['Bakım modu']['status']);
+        $this->assertStringContainsString('503', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('storage/logs/guncelleme-20261223-031500.log', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('bash scripts/guncelle.sh', $checks['Bakım modu']['detail']);
+        $this->assertStringContainsString('php artisan up', $checks['Bakım modu']['detail']);
+    }
+
+    /**
+     * Canlı: .env QUEUE_CONNECTION=redis, crontab işçisi `queue:work database` dinliyordu; health yalnız "hiç sinyal yok" dedi. İşçi her
+     * döngüde dinlediği bağlantıyı kaydeder (gerçek işçi, --stop-when-empty); uyuşmazlık HATA, nedeni ve çözümüyle.
+     */
+    public function test_queue_worker_on_another_connection_is_reported_with_the_fix(): void
+    {
+        $this->healthyServicesAndBackups();
+        DB::table('pms_settings')->where('key', 'heartbeat.queue')->delete();
+        config(['queue.default' => 'redis']);
+        (new \ReflectionProperty(Heartbeat::class, 'last'))->setValue(null, []);   // süreç içi 30 sn sınırı önceki testten kalmasın
+        Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true]);
+        $this->assertNotNull(Heartbeat::last('queue-worker.database'));
+
+        [$code, $checks] = $this->health();
+        $this->assertSame(1, $code);
+        $queue = $checks['Servis: queue'];
+        $this->assertSame('fail', $queue['status']);
+        $this->assertStringContainsString("işçi 'database' dinliyor", $queue['detail']);
+        $this->assertStringContainsString("'redis' kuyruğuna", $queue['detail']);
+        $this->assertStringContainsString("'queue:work redis'", $queue['detail']);
+        $this->assertStringContainsString('pkill -u pms -f queue:work', $queue['detail']);
+
+        // Doğru bağlantıyı dinleyen işçi varsa uyuşmazlık yok
+        config(['queue.default' => 'database']);
+        Heartbeat::beat('queue', 0);
+        $this->assertSame('ok', $this->health()[1]['Servis: queue']['status']);
+
+        // İşçi hiç yoksa: durmuş ve crontab satırı sorulur
+        $this->travel(20)->minutes();
+        config(['queue.default' => 'redis']);
+        $detail = $this->health()[1]['Servis: queue']['detail'];
+        $this->assertStringContainsString('durmuş', $detail);
+        $this->assertStringContainsString("'queue:work redis' satırı var mı", $detail);
+    }
 }

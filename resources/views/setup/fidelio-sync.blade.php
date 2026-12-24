@@ -144,12 +144,24 @@
                         </div>
                     </div>
                     @if ($entity === 'reservations' && $missingCodes->isNotEmpty())
-                        {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı (bu kodlu rezervasyonlar aktarılmaz) --}}
-                        <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $missingCodes->count() }}">
-                            {{ __('pms.migration.missing.warning', ['count' => $missingCodes->count(),
-                                'codes' => $missingCodes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->label)->implode(', ').($missingCodes->count() > 10 ? ' …' : '')]) }}
-                            <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
-                        </div>
+                        {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı. Durduran türler (oda tipi, fiyat, pazar, kaynak, para birimi):
+                             bu kodlu rezervasyonlar aktarılmaz. VIP / kanal / rezervasyon tipi durdurmaz: ayrı, hata olmayan satır --}}
+                        @php
+                            [$optionalCodes, $blockingCodes] = $missingCodes->partition(fn ($m) => in_array($m->kind, \App\Domain\Migration\LegacyMissingCodes::OPTIONAL, true));
+                            $codeList = fn ($codes) => $codes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->label)->implode(', ').($codes->count() > 10 ? ' …' : '');
+                        @endphp
+                        @if ($blockingCodes->isNotEmpty())
+                            <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $blockingCodes->count() }}">
+                                {{ __('pms.migration.missing.warning', ['count' => $blockingCodes->count(), 'codes' => $codeList($blockingCodes)]) }}
+                                <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
+                            </div>
+                        @endif
+                        @if ($optionalCodes->isNotEmpty())
+                            <div class="mx-3 mt-2 rounded border border-line bg-panel px-3 py-1.5 text-[12px]" data-sync-missing-optional="{{ $optionalCodes->count() }}">
+                                {{ __('pms.migration.missing.warning_optional', ['count' => $optionalCodes->count(), 'codes' => $codeList($optionalCodes)]) }}
+                                <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
+                            </div>
+                        @endif
                     @endif
                     <div class="grid gap-4 p-3 lg:grid-cols-2 text-[12px]">
                         <div class="flex flex-col gap-1" data-sync-progress>
@@ -171,6 +183,12 @@
                                 · {{ __('pms.fidelio_sync.current_size', ['count' => $fmt($c->batch_size)]) }}</div>
                             @if ($p['next_at'] && ! $blocked)
                                 <div data-sync-next>{{ __('pms.fidelio_sync.next_batch', ['at' => $p['next_at']->format('H:i')]) }}</div>
+                            @endif
+                            @if ($settings['lock_busy_entity'] === $entity && $settings['lock_busy_since'] && $c->status === 'active'
+                                && \Illuminate\Support\Carbon::parse($settings['lock_busy_since'])->lte(now()->subMinutes(\App\Domain\Migration\Sync\FidelioSyncService::LOCK_BUSY_NOTICE_MINUTES)))
+                                {{-- Sırası gelmiş parti kilidi dolu buluyor: hata değil, neden ve en geç ne zaman (ölen sürecin kilidi kendiliğinden düşer) --}}
+                                <div class="text-amber-800" data-sync-lock-busy="{{ $entity }}">{{ __('pms.fidelio_sync.lock_busy', ['since' => \Illuminate\Support\Carbon::parse($settings['lock_busy_since'])->format('H:i'),
+                                    'minutes' => intdiv(\App\Domain\Migration\Sync\FidelioSyncService::LOCK_SECONDS, 60)]) }}</div>
                             @endif
                             <div class="text-muted">{{ __('pms.fidelio_sync.counts', ['processed' => $fmt($c->processed), 'created' => $fmt($c->created), 'updated' => $fmt($c->updated),
                                 'skipped' => $fmt($c->skipped), 'failed' => $fmt($c->failed)]) }} · {{ __('pms.fidelio_sync.batches', ['count' => $fmt($c->batches)]) }}</div>
@@ -221,9 +239,14 @@
                                 <div class="text-muted">{{ __('pms.fidelio_sync.details') }}:
                                     @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'cards_truncated', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
                                     @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
-                                    @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
+                                    {{-- Atlama nedeni ekranın dilinde: Fidelio çıkmış durumları (5, 6, 9) "çıkmış", bilinmeyen durum kodu numarasıyla --}}
+                                    @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['count' => $n,
+                                        'reason' => in_array($why, ['status_5', 'status_6', 'status_9'], true) ? __('pms.fidelio_sync.skip_reasons.checked_out')
+                                            : (str_starts_with((string) $why, 'status_') ? __('pms.fidelio_sync.skip_reasons.status', ['code' => substr((string) $why, 7)])
+                                            : (\Illuminate\Support\Facades\Lang::has('pms.fidelio_sync.skip_reasons.'.$why) ? __('pms.fidelio_sync.skip_reasons.'.$why) : $why))]) }}</span> @endforeach
                                     @if (! empty($d['double_booked']))<span class="whitespace-nowrap text-amber-800" data-sync-double="{{ $d['double_booked'] }}">{{ __('pms.fidelio_sync.detail.double_booked', ['count' => $d['double_booked']]) }}</span> @endif
-                                    @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
+                                    @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => \Illuminate\Support\Facades\Lang::has('pms.migration.missing.kinds.'.$kind) ? __('pms.migration.missing.kinds.'.$kind) : $kind,
+                                        'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
                                 </div>
                             @endif
                         </div>
@@ -327,12 +350,22 @@
                     <div class="font-semibold text-[13px]">{{ __('pms.fidelio_completion.title') }}
                         <span class="{{ $completion['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_completion.states.'.$completion['status']) }}</span></div>
                     <p class="text-[12px] text-muted">{{ __('pms.fidelio_completion.hint') }}</p>
-                    <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $completionProgress['total'] - $completionProgress['left'],
-                        'total' => $completionProgress['total'], 'filled' => $completion['filled'], 'tc' => $completion['tc_added'], 'links' => $completion['links_added'],
-                        'cards' => $completion['cards_added']]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
-                    <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $completionProgress['reservations'] - $completionProgress['reservations_left'],
-                        'total' => $completionProgress['reservations'], 'promotions' => $completion['promotions_added'], 'virtual' => $completion['virtual_added'],
-                        'inventory' => $completion['inventory_written'], 'days' => $completion['days_read']]) }}</p>
+                    <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $fmt($completionProgress['total'] - $completionProgress['left']),
+                        'total' => $fmt($completionProgress['total']), 'filled' => $fmt($completion['filled']), 'tc' => $fmt($completion['tc_added']), 'links' => $fmt($completion['links_added']),
+                        'cards' => $fmt($completion['cards_added'])]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
+                    <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $fmt($completionProgress['reservations'] - $completionProgress['reservations_left']),
+                        'total' => $fmt($completionProgress['reservations']), 'promotions' => $fmt($completion['promotions_added']), 'virtual' => $fmt($completion['virtual_added']),
+                        'inventory' => $fmt($completion['inventory_written']), 'days' => $fmt($completion['days_read'])]) }}</p>
+                    @php
+                        // Geçiş provası: tamamlama bir aşamayı geçtikten / bittikten sonra gelen kayıtlar (Yenileri al, Yeniden başlat, canlı eşitleme)
+                        // bu turda işlenmez; kart "Bitti" derken kaç kaydın beklediği ve ne zaman işleneceği yazar
+                        $behindProfiles = ($completion['status'] === 'done' || $completion['phase'] !== 'profiles') ? (int) $completionProgress['left'] : 0;
+                        $behindReservations = ($completion['status'] === 'done' || in_array($completion['phase'], ['history', 'inventory'], true)) ? (int) $completionProgress['reservations_left'] : 0;
+                    @endphp
+                    @if ($completion['status'] !== 'idle' && ($behindProfiles > 0 || $behindReservations > 0))
+                        <p class="text-[12px] text-amber-800" data-completion-behind="{{ $behindProfiles }}/{{ $behindReservations }}">{{ __('pms.fidelio_completion.behind',
+                            ['profiles' => $fmt($behindProfiles), 'reservations' => $fmt($behindReservations)]) }}</p>
+                    @endif
                     <p class="text-[12px]" data-completion-history>{{ __('pms.fidelio_completion.progress_history', ['count' => $completion['history_processed']]) }}</p>
                     @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
                         <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>

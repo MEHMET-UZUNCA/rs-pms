@@ -93,7 +93,11 @@ class ReconciliationService
                     $r = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $legacy)->where('legacy_id', $id)->first(['id', 'status']);
                 }
                 if (! $r) {
-                    if (! in_array($rec['status'], ['cancelled', 'no_show'], true)) {
+                    // Aktarımdan önce çıkmış konaklama bilerek aktarılmaz (FidelioImporter: yalnız ham kayıt, konaklama folyo arşivinde): fark
+                    // değil, hiçbir işlemle kapanmayacağı için 7.2'yi kilitlemesin (geçiş provası)
+                    if ($rec['status'] === 'checked_out') {
+                        $this->line('movements', 'info', trim(($rec['name'] ?? '').' #'.$id), __('pms.recon.checked_out_not_imported'));
+                    } elseif (! in_array($rec['status'], ['cancelled', 'no_show'], true)) {
                         $this->line('movements', 'diff', trim(($rec['name'] ?? '').' #'.$id), __('pms.recon.missing_in_rs', ['status' => __('pms.res.statuses.'.$rec['status'])]));
                     }
 

@@ -27,6 +27,41 @@ class BackgroundServices
         ];
     }
 
+    /** İşçinin kendi bağlantısıyla "çalışıyorum" kaydı (heartbeat.queue-worker.{bağlantı}; AppServiceProvider, Looping olayı) */
+    public const WORKER = 'queue-worker.';
+
+    /** Bağlantılar: işçinin dinleyebileceği (config/queue.php) */
+    public const CONNECTIONS = ['database', 'redis', 'sync', 'beanstalkd', 'sqs'];
+
+    /**
+     * Kuyruk uyuşmazlığı: uygulama işleri QUEUE_CONNECTION'a (expected) koyuyor, son 12 dk'da çalışan işçi(ler) başka bağlantıyı dinliyor
+     * ve beklenen bağlantıyı dinleyen yok (canlıda: .env redis, crontab `queue:work database`). İşler hiç alınmaz; kuyruk sinyali gelmez.
+     *
+     * @return array{expected: string, listening: list<string>}|null
+     */
+    public static function queueMismatch(): ?array
+    {
+        $expected = (string) config('queue.default');
+        if ($expected === 'sync') {
+            return null;
+        }
+        $alive = fn (string $c) => ($t = Heartbeat::last(self::WORKER.$c)) !== null && $t->gt(now()->subMinutes(12));
+        $listening = array_values(array_filter(self::CONNECTIONS, $alive));
+        if ($listening === [] || in_array($expected, $listening, true)) {
+            return null;
+        }
+
+        return ['expected' => $expected, 'listening' => $listening];
+    }
+
+    /** Kuyruk işçisinin crontab satırındaki bağlantı: uygulamanın işleri koyduğu bağlantı (QUEUE_CONNECTION) */
+    public static function queueConnection(): string
+    {
+        $c = (string) config('queue.default');
+
+        return $c === 'sync' ? 'database' : $c;
+    }
+
     /** @param array{key: string, needed: bool, limit: int} $service @return array{0: 'running'|'stopped'|'not_needed', 1: ?\Illuminate\Support\Carbon} */
     public static function state(array $service): array
     {

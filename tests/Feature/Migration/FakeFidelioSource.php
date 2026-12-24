@@ -324,8 +324,8 @@ class FakeFidelioSource implements FidelioSource
             return $this->rowsByIds($entity, array_map(fn ($r) => (string) $r[$idColumn], $keep));
         }
         if ($entity === 'reservations') {
-            $ids = array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep);
-            $keep = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], $ids, true)));
+            $ids = array_flip(array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep));
+            $keep = array_values(array_filter($this->reservations, fn ($r) => isset($ids[(string) $r['RESERVATION_ID']])));
             usort($keep, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
         }
 
@@ -366,8 +366,9 @@ class FakeFidelioSource implements FidelioSource
             $this->failSub[$entity]--;
             throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
         }
+        $set = array_flip(array_map('strval', $ids));   // büyük provada (20 bin profil) kimlik başına arama doğrusal kalsın
         if ($entity === 'reservations') {   // OdbcFidelioSource gibi: geceler rezervasyon, gece sırasıyla
-            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], array_map('strval', $ids), true)));
+            $rows = array_values(array_filter($this->reservations, fn ($r) => isset($set[(string) $r['RESERVATION_ID']])));
             usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
 
             yield from $this->emit($rows);
@@ -387,7 +388,7 @@ class FakeFidelioSource implements FidelioSource
             'revenue_fa' => [$this->list('revenue_fa'), 'FA_ID'],
         };
         foreach ($list as $row) {
-            if (in_array((string) $row[$column], array_map('strval', $ids), true)) {
+            if (isset($set[(string) $row[$column]])) {
                 yield $row;
             }
         }
