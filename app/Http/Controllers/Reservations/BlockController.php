@@ -6,7 +6,9 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\BlockOverbookingException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
+use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\FidelioGroupMembers;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\AmountInput;
@@ -72,9 +74,12 @@ class BlockController extends Controller
         return $this->save($request, $block);
     }
 
-    public function show(Block $block): View
+    public function show(Request $request, Block $block): View
     {
         $this->own($block);
+        // Fidelio grubundan bağla (docs/28 §28.2 4b): yalnız düzenleme yetkisiyle; grup seçilince üyeleri, otomatik bağlama yok
+        $fidelio = Gate::allows('permission', 'reservations.edit') ? FidelioGroupMembers::unlinked($block) : collect();
+        $group = trim((string) $request->query('fidelio_group', ''));
         $members = DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->where('r.block_id', $block->id)->orderBy('t.sort')->orderBy('rm.number')->orderBy('r.id')
@@ -84,6 +89,8 @@ class BlockController extends Controller
 
         return view('blocks.show', [
             'block' => $block, 'summary' => $this->blocks->summary($block), 'members' => $members, 'master' => $master, 'routed' => $routed,
+            'fidelioGroups' => $fidelio->countBy('group_name')->sortKeys()->all(), 'fidelioGroup' => $group,
+            'fidelioMembers' => $group === '' ? collect() : $fidelio->where('group_name', $group)->values(),
             'agent' => $block->profile_id ? DB::table('pms_profiles')->where('id', $block->profile_id)->value('display_name') : null,
             'rate' => DB::table('pms_rate_codes')->where('id', $block->rate_code_id)->first(['code', 'name']),
             'types' => DB::table('pms_reservation_types')->where('property_id', $block->property_id)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
@@ -121,6 +128,36 @@ class BlockController extends Controller
         }
 
         return back()->with('status', __('pms.block.picked', ['count' => count($created)]));
+    }
+
+    /**
+     * Fidelio grubundan bağla: seçilen rezervasyonlar bloğa bağlanır (kartın "Bloğa bağla"sı gibi, fiyat değişmez). Yalnız seçilen grubun
+     * bağlanmamış üyeleri kabul edilir; başka grubun ya da bağlanamayan rezervasyon ayrı hata satırıdır.
+     */
+    public function attachGroup(Request $request, Block $block): RedirectResponse
+    {
+        $this->own($block);
+        $data = $request->validate(['fidelio_group' => ['required', 'string', 'max:200'], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']]);
+        $allowed = FidelioGroupMembers::unlinked($block)->where('group_name', $data['fidelio_group'])->pluck('id')->flip();
+        [$done, $errors, $warnings] = [0, [], []];
+        foreach (array_unique(array_map('intval', $data['ids'])) as $id) {
+            $r = Reservation::query()->where('property_id', $block->property_id)->find($id);
+            if (! $r || ! $allowed->has($id)) {
+                $errors[] = __('pms.block.fidelio_group.not_member', ['res' => $r->confirmation_number ?? '#'.$id, 'group' => $data['fidelio_group']]);
+
+                continue;
+            }
+            try {
+                $res = $this->blocks->attach($r, (int) $block->id, false, $request->user()->id);
+                $done++;
+                $warnings = array_merge($warnings, (array) ($res['warnings'] ?? []));
+            } catch (ReservationException $e) {
+                $errors[] = $r->confirmation_number.': '.$e->getMessage();
+            }
+        }
+        $back = redirect()->route('blocks.show', [$block, 'fidelio_group' => $data['fidelio_group']])->with('status', __('pms.block.fidelio_group.attached', ['count' => $done]));
+
+        return $errors ? $back->with('error', implode(' · ', $errors))->with('warning', $warnings) : $back->with('warning', $warnings);
     }
 
     /** Toplu işlemler: oda ata, giriş, ana hesaba yönlendir / kaldır. */

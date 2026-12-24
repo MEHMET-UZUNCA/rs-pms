@@ -613,7 +613,7 @@ return [
         'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
     ],
     'block' => [
-        'attach_title' => 'Block', 'attach' => 'Add to block', 'detach' => 'Remove from block', 'attach_to' => 'Block to add to', 'choice_left' => ':n left',
+        'fidelio_group' => ['title' => 'Link from Fidelio group', 'show' => 'Show', 'hint' => 'The Fidelio import opens no blocks and links no members. Fidelio reservations within the block dates that are not yet in a block are listed by Fidelio group name (GROUPNAME); select the ones to link. Rates do not change; nothing is linked automatically.', 'attach' => 'Add selected to block', 'attached' => ':count reservations added to the block', 'none' => 'No unlinked reservations of group :group within the block dates', 'not_member' => ':res is not an unlinked member of group :group within the block dates', 'card' => 'Fidelio group: :group', 'card_hint' => 'Group name in Fidelio. The import does not link it to a block: open the block and use “Link from Fidelio group” on the block card, or link it here.'], 'attach_title' => 'Block', 'attach' => 'Add to block', 'detach' => 'Remove from block', 'attach_to' => 'Block to add to', 'choice_left' => ':n left',
         'no_choices' => 'No block fits these dates and this room type.', 'use_rate' => 'Use the block rate',
         'use_rate_hint' => 'If ticked, the rate code becomes the block\'s and nights not yet stayed are re-priced; manually priced nights do not change. If not ticked, the price stays as it is.',
         'attached_shared' => 'Reservation added to block :block; the allotment did not change (the room is already in the block with the sharing reservation).',

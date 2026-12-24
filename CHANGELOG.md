@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fidelio grubu blok kartında ve rezervasyon kartında; grupla süzüp seçerek bağlama:** Fidelio aktarımı blok açmaz, üyeyi bağlamaz;
+  grup adı (`GROUPNAME`) yalnız ham kayıttaydı ve Fidelio kaydı karşılığını yanlışlıkla `pms_blocks.name` gösteriyordu. Grup adı ham
+  kayıtla aranabilir tutulur (yeni sütun, var olanlar göçte doldurulur; Fidelio'ya sorgu yok). Rezervasyon kartının *Blok* satırı
+  "Fidelio grubu: …" der; blok kartında **Fidelio grubundan bağla**: grup seçilir, bloğun tarihleri içindeki bağlanmamış üyeler
+  listelenir, seçilenler bağlanır (fiyat değişmez, başka grubun rezervasyonu kabul edilmez). Otomatik bağlama yok. docs/28 §28.2,
+  docs/fidelio. Test: `BlockAttachTest`. (M.U)
 - **Fidelio kodu RS PMS kodundan uzunsa kırpılmaz, açılmaz, eşleme satırı gösterilir:** Fidelio kod genişliği belgede yok; RS PMS kanal /
   VIP / pazar / kaynak kodu 3 karakter. Uzun kod (ör. kanal `BOOKINGCOM`) kırpılmadan eksik kod satırında ve ham kayıtta kalır,
   rezervasyon isteğe bağlı alanda yine gelir. Geçiş Merkezi eksik kodlar listesi bu satırda *Tanımı aç* göstermez, *Hepsini aç* atlar

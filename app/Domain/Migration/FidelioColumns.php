@@ -111,7 +111,7 @@ final class FidelioColumns
             'COMPANYNAME' => 'Türetilir',
             'COMPANYNAME_ID' => 'pms_reservations.company_profile_id',
             'SOURCENAME' => 'Türetilir',
-            'GROUPNAME' => 'pms_blocks.name / group_profile_id',
+            'GROUPNAME' => 'Ham kayıt (blok elle bağlanır: blok kartı → Fidelio grubundan bağla)',
             'BILLINGINFO' => 'pms_reservations.payment_instructions',
             'REMARKS' => 'pms_reservations.guest_comments',
             'CRSRESNR' => 'pms_reservations.external_reference',
@@ -329,6 +329,7 @@ final class FidelioColumns
         'pms_inventory_daily.out_of_service → istatistikte rooms_oos' => 'pms_inventory_daily.out_of_service → rooms_oos in statistics',
         'Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı\'nda)' => 'Raw record (listed in Data gaps when different from rooms × beds of the room type)',
         'pms_inventory_daily.out_of_order → istatistikte rooms_ooo' => 'pms_inventory_daily.out_of_order → rooms_ooo in statistics',
+        'Ham kayıt (blok elle bağlanır: blok kartı → Fidelio grubundan bağla)' => 'Raw record (linked to a block by hand: block card → Link from Fidelio group)',
     ];
 
     /** Karşılığın ekrandaki metni: Türkçede belgedeki gibi, öteki dillerde İngilizce. */

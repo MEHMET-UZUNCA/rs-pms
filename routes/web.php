@@ -268,6 +268,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::put('/{block}', [BlockController::class, 'update'])->whereNumber('block')->name('update');
             Route::post('/{block}/reservations', [BlockController::class, 'pickUp'])->whereNumber('block')->name('pick-up');
             Route::post('/{block}/bulk', [BlockController::class, 'bulk'])->whereNumber('block')->name('bulk');
+            Route::post('/{block}/fidelio-group', [BlockController::class, 'attachGroup'])->whereNumber('block')->name('attach-group');
             Route::put('/{block}/inventory', [BlockController::class, 'inventory'])->whereNumber('block')->name('inventory');
         });
     });

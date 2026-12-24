@@ -613,7 +613,7 @@ return [
         'note' => 'Diğer çocuk (Other CA) için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
     ],
     'block' => [
-        'attach_title' => 'Blok', 'attach' => 'Bloğa bağla', 'detach' => 'Bloktan çıkar', 'attach_to' => 'Bağlanacak blok', 'choice_left' => 'kalan :n',
+        'fidelio_group' => ['title' => 'Fidelio grubundan bağla', 'show' => 'Göster', 'hint' => 'Fidelio aktarımı blok açmaz, üyeleri bağlamaz. Bloğun tarihleri içindeki, henüz bloğa bağlanmamış Fidelio rezervasyonları Fidelio grup adıyla (GROUPNAME) listelenir; bağlanacakları seçin. Fiyatlar değişmez; kendiliğinden bağlama yapılmaz.', 'attach' => 'Seçilenleri bloğa bağla', 'attached' => ':count rezervasyon bloğa bağlandı', 'none' => ':group grubunda bloğun tarihleri içinde bağlanmamış rezervasyon yok', 'not_member' => ':res bu bloğun tarihleri içinde :group grubunun bağlanmamış üyesi değil', 'card' => 'Fidelio grubu: :group', 'card_hint' => 'Fidelio\'daki grup adı. Aktarım bloğa bağlamaz: bloğu açıp blok kartındaki “Fidelio grubundan bağla” ile ya da buradan bağlayın.'], 'attach_title' => 'Blok', 'attach' => 'Bloğa bağla', 'detach' => 'Bloktan çıkar', 'attach_to' => 'Bağlanacak blok', 'choice_left' => 'kalan :n',
         'no_choices' => 'Bu tarihlere ve oda tipine uygun blok yok.', 'use_rate' => 'Blok fiyatını uygula',
         'use_rate_hint' => 'İşaretlenirse fiyat kodu bloğunki olur ve gelmemiş geceler yeniden fiyatlanır; elle fiyatlı geceler değişmez. İşaretlenmezse fiyat aynen kalır.',
         'attached_shared' => 'Rezervasyon :block bloğuna bağlandı; kota değişmedi (oda, paylaşan rezervasyonla zaten blokta).',

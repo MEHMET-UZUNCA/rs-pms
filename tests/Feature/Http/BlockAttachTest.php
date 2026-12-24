@@ -3,6 +3,8 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Migration\FidelioColumns;
+use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
@@ -310,5 +312,48 @@ class BlockAttachTest extends ReservationFixtureTestCase
         SyncContext::run('live', fn () => $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12', nightPrices: ['2026-12-11' => 1000.0]));
         $this->assertSame([0, 2, 0], $this->state($block, '2026-12-11'));
         $this->assertSame(2, Reservation::query()->where('block_id', $block->id)->count());
+    }
+
+    /**
+     * Fidelio grubu (RESERVATIONINFO GROUPNAME): aktarım blok açmaz, üyeyi bağlamaz (docs/28 §28.2 4b). Grup adı ham kayıtla birlikte
+     * aranabilir tutulur; rezervasyon kartında ve Fidelio kaydında görünür. Blok kartında "Fidelio grubundan bağla": grup seçilir, bloğun
+     * tarihindeki bağlanmamış üyeleri listelenir, seçilenler bağlanır. Otomatik bağlama yok; başka grubun rezervasyonu bu yoldan bağlanmaz.
+     */
+    public function test_fidelio_group_members_are_listed_by_group_and_attached_only_when_selected(): void
+    {
+        $this->actingAs($this->user());
+        $legacy = function (Reservation $r, string $id, ?string $group) {
+            $r->update(['legacy_system' => 'fidelio', 'legacy_id' => $id]);
+            $base = preg_replace('/-\d+$/', '', $id);
+            LegacyRawRecords::store($this->property, 'reservations', 'PRO_ISV_RESERVATIONINFO', $base,
+                [['RESERVATION_ID' => $base, 'GROUPNAME' => $group ?? '', 'DETAIL_DATE' => $r->arrival_date->toDateString()]]);
+        };
+        $legacy($a = $this->book('2026-12-10', '2026-12-12'), '9101', 'KONGRE 2026');
+        $legacy($b = $this->book('2026-12-12', '2026-12-14'), '9102', 'BASKA');
+        $legacy($c = $this->book('2026-12-12', '2026-12-14'), '9103-2', 'KONGRE 2026');   // çok odalı: ham kayıt ana numarada
+        $legacy($d = $this->book('2026-12-20', '2026-12-22'), '9104', 'KONGRE 2026');     // bloğun tarihi dışında
+        $this->assertSame('KONGRE 2026', DB::table('pms_legacy_raw_records')->where('legacy_id', '9103')->value('group_name'));
+        $this->assertNull(DB::table('pms_reservations')->whereIn('id', [$a->id, $c->id])->whereNotNull('block_id')->value('id'), 'otomatik bağlama yok');
+        $block = $this->block(2, ['code' => 'KNG', 'name' => 'Kongre', 'block_status' => 'TEN', 'status' => 'tentative', 'end_date' => '2026-12-14']);
+
+        // Kart: Blok satırında Fidelio grubu; Fidelio kaydında GROUPNAME'in karşılığı "elle bağlanır"
+        $this->get("/reservations/{$a->id}")->assertOk()->assertSee('data-legacy-group="KONGRE 2026"', false);
+        $this->get(route('reservations.fidelio', $a))->assertOk()->assertSee(FidelioColumns::label(FidelioColumns::target('PRO_ISV_RESERVATIONINFO', 'GROUPNAME')));
+
+        // Blok kartı: gruplar (bloğun tarihindeki bağlanmamış üye sayısıyla), seçilen grubun üyeleri
+        $this->get(route('blocks.show', $block))->assertOk()->assertSee('data-fidelio-group-option="KONGRE 2026" data-count="2"', false)
+            ->assertSee('data-fidelio-group-option="BASKA" data-count="1"', false)->assertDontSee('data-fidelio-group-member', false);
+        $page = $this->get(route('blocks.show', [$block, 'fidelio_group' => 'KONGRE 2026']))->assertOk()->getContent();
+        $this->assertStringContainsString('data-fidelio-group-member="'.$a->id.'"', $page);
+        $this->assertStringContainsString('data-fidelio-group-member="'.$c->id.'"', $page);
+        $this->assertStringNotContainsString('data-fidelio-group-member="'.$b->id.'"', $page);
+        $this->assertStringNotContainsString('data-fidelio-group-member="'.$d->id.'"', $page);
+
+        // Yalnız seçilenler; başka grubun rezervasyonu bu formdan bağlanmaz
+        $this->post(route('blocks.attach-group', $block), ['fidelio_group' => 'KONGRE 2026', 'ids' => [$a->id, $b->id]])->assertSessionHas('status')->assertSessionHas('error');
+        $this->assertSame([(int) $block->id, null, null], [(int) $a->fresh()->block_id, $b->fresh()->block_id, $c->fresh()->block_id]);
+        $this->post(route('blocks.attach-group', $block), ['fidelio_group' => 'KONGRE 2026', 'ids' => [$c->id]])->assertSessionHas('status');
+        $this->assertSame((int) $block->id, (int) $c->fresh()->block_id);
+        $this->get(route('blocks.show', $block))->assertOk()->assertDontSee('data-fidelio-group-option="KONGRE 2026"', false);
     }
 }
