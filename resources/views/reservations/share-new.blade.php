@@ -34,6 +34,7 @@
                     </div>
                     <p class="text-[12px] text-amber-700 mt-1">{{ __('pms.share.new_copy_hint') }}</p>
                 @endif
+                @if ($priceBlocked)<p class="text-[12px] text-amber-700 mt-1">{{ __('pms.share.new_price_blocked') }}</p>@endif
                 <p class="text-[12px] text-muted mt-2">{{ __('pms.share.new_not_copied') }}</p>
             </fieldset>
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-2 text-[13px]">

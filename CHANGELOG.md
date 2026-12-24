@@ -2,6 +2,16 @@
 
 ## Geliştirme
 
+- **Döviz kuru Suite8 kılavuzuyla karşılaştırıldı, farklar düzeltildi:** fiyat kodundan başka dövizdeki paket Fidelio'dan aktarılmış
+  içerideki misafirde giriş gününün kuruyla yazılır (önceden günün kuruyla, konaklama boyunca değişirdi). Otel parasındaki fiyatın dövizli
+  paketi de kur yenileme yöntemine uyar. No contracted rate'te aktarılmış kur kullanılmaz. Gelmemiş aktarılmış rezervasyonun uzatılan ya
+  da öne alınan gecesi rezervasyonun kurunu alır. Paylaşım uyarısının toplamı otel parasındadır. Tablo: docs/20 §14. Test:
+  `ImportedForeignStayTest`, `ForeignPackageContractRateTest`. (M.U)
+- **Yeni rezervasyonla paylaş asıl kaydı kopyalar (Suite8 "a copy of the original reservation"):** elle fiyat, promosyon, paketler ve sabit
+  ücretler ekranda işaretli gelir, kaldırılabilir; çocuk ve ek yatak işaretsiz. Elle fiyat kopyası fiyat girme yetkisi ister, 0 yetişkinli
+  kayda geçmez. Önceden hiçbiri kopyalanmazdı. docs/03. Test: `ShareWithNewReservationTest`. (M.U)
+- **Number of adults must match linked guests açıkken 0 yetişkinli paylaşan giriş yapabilir;** odayı ödeyen kaydın eksik yetişkini yerine
+  onun profili sayılır. docs/07. Test: `ShareWithNewReservationTest`. (M.U)
 - **Girişi geri al odanın durumunu sorar (Suite8 Undo Check In → Select room status):** pencerede Clean / Inspected / Dirty / Pick Up
   seçilir (kapalı housekeeping kodu ve zorunlu kontrol listesi geçilmemiş Inspected çıkmaz). Hazır seçim girişten önceki durum; girişten
   sonra değiştirildiyse bugünkü. Seçilmeden çağrılırsa aynı değer uygulanır; önceden oda Dirty kalır, ikinci giriş kirli oda uyarısına

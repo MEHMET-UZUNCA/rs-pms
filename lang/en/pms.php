@@ -1813,6 +1813,7 @@ Müller, Anna
         'new_copied' => 'Copied from the original reservation',
         'new_not_copied' => 'Not copied: deposit, credit card, credit limit, accompanying guests and notes.',
         'new_copy' => 'Also copy', 'copy' => ['manual_price' => 'Price entered by hand', 'promotion' => 'Promotion', 'packages' => 'Packages', 'fixed_charges' => 'Fixed charges', 'children' => 'Children and extra beds'],
+        'new_price_blocked' => 'The original has a price entered by hand. You have no right to enter prices, so the new reservation is priced from the rate code.',
         'new_copy_hint' => 'What you copy is charged on both reservations. A price entered by hand is not copied when the new reservation has 0 adults.',
         'new_adults_hint' => 'The original reservation has :n adult(s). With 0 adults the new reservation is priced 0; to split the room price, then choose "Spread the price" on the card.',
         'new_master_q' => 'Make the original reservation the master?',

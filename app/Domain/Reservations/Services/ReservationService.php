@@ -1879,7 +1879,7 @@ class ReservationService
                     'status' => $original->status === 'in_house' ? 'confirmed' : $original->status,
                     'profile_id' => $profileId, 'adults' => $adults, 'arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(),
                     'copy_nights' => $nights = $this->copyNights($original, $adults, $from, $copy),
-                    'is_rate_overridden' => $nights['prices'] !== [] && $original->is_rate_overridden,
+                    'is_rate_overridden' => $nights['prices'] !== [],
                 ], $userId);
                 if ($adults === 0) {
                     $this->assertZeroAdultsAllowed($new);
@@ -1951,7 +1951,7 @@ class ReservationService
     public function shareCopyChoices(Reservation $original): array
     {
         $has = ['manual_price' => ! $original->share_rate_mode && $original->activeNights()->where('is_overridden', true)->exists(),
-            'promotion' => (bool) $original->promotion_id,
+            'promotion' => $original->promotion_id && ReservationOptions::get((int) $original->property_id)['calculate_rate_promotions'],
             'packages' => DB::table('pms_reservation_packages')->where('reservation_id', $original->id)->exists()
                 || DB::table('pms_reservation_nights as n')->join('pms_rate_codes as c', 'c.id', '=', 'n.rate_code_id')->where('n.reservation_id', $original->id)->where('n.status', '<>', 'cancelled')
                     ->whereRaw('COALESCE(n.package_id, 0) <> COALESCE(c.package_id, 0)')->exists(),   // geceye göre değiştirilmiş pansiyon

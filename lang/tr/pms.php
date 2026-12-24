@@ -1816,6 +1816,7 @@ Kaya, Ayşe
         'new_copied' => 'Asıl rezervasyondan kopyalanan',
         'new_not_copied' => 'Kopyalanmaz: depozito, kredi kartı, kredi limiti, ek misafirler ve notlar.',
         'new_copy' => 'Ayrıca kopyala', 'copy' => ['manual_price' => 'Elle girilen fiyat', 'promotion' => 'Promosyon', 'packages' => 'Paketler', 'fixed_charges' => 'Sabit ücretler', 'children' => 'Çocuklar ve ek yatak'],
+        'new_price_blocked' => 'Asıl kayıtta elle girilen fiyat var. Fiyat girme yetkiniz olmadığı için yeni rezervasyon fiyat kodundan fiyatlanır.',
         'new_copy_hint' => 'Kopyalanan ücretler iki kayıtta da yazılır. Yeni kayıt 0 yetişkinliyse elle girilen fiyat kopyalanmaz.',
         'new_adults_hint' => 'Asıl rezervasyonda :n yetişkin var. 0 yetişkinle yeni rezervasyonun fiyatı 0 olur; oda fiyatını bölmek için sonra kartta "Fiyat bölüşülür" seçin.',
         'new_master_q' => 'İlk rezervasyon asıl kayıt (master) olsun mu?',

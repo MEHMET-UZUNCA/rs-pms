@@ -821,7 +821,13 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   açılır ve aynı işlemde paylaştırılır; bir adım olmazsa (yeni profil dahil) hiçbiri yazılmaz.
   - Kopyalanır: tarih (içeridekinde bugünden çıkışa), oda, oda tipi, fiyat oda tipi, fiyat kodu, durum (içerideki → kesin), opsiyon tarihi, blok,
     rezervasyon tipi, pazar / kaynak / kanal, firma / acenta / kaynak / grup profili, garanti türü, oda hesabına yazma izni.
-  - Kopyalanmaz (kılavuz söylemez): elle fiyat, promosyon, depozito, ek misafir, çocuk, ek yatak, ek ücret ve paket, notlar, kart, kredi limiti.
+    Kılavuz yalnız "a copy of the original reservation is created" der (Reservations.txt 7605), alan listesi vermez; bu yüzden ücretsiz / otel
+    kullanımı ve kur yenileme ayarı da kopyalanır.
+  - Ekranda işaretli gelir (yalnız asıl kayıtta olanlar): elle fiyat, promosyon, paketler (gecelerin pansiyonu dahil), sabit ücretler. Bunlar iki
+    kayıtta da ücretlenir. Paket ve sabit ücret kalan gecelere kısalır; geçmişte bir kez yazılmış olan (once, arrival) geçmez. Elle fiyat 0
+    yetişkinli kopyaya (fiyat 0, kılavuz 7585) ve paylaşım fiyatı seçilmiş odaya geçmez, `reservations.rate_override` ister. Promosyon yeni
+    kayıttaki gibi denetlenir ve sayılır; uymuyorsa kayıt açılmaz, işareti kaldırılır. Çocuk ve ek yatak işaretsiz gelir (kişi iki kez sayılmasın).
+  - Kopyalanmaz: kredi kartı ve notlar (kılavuzun Add On istisnası, Reservations.txt 3938–3942), depozito, kredi limiti, ek misafir.
     Fiyat kodunun depozito politikası varsa her yeni kayıttaki gibi kendi tutarından talep açar.
   - Kopya paylaşım grubunda doğar: overbooking, blok kotası ve müsaitlik ikinci oda saymaz; dolu ya da fazla satılmış gecede de açılır. Fiyat kodunun
     satış kuralları yeniden denetlenmez (oda o kodla zaten satılmıştır). Bekleme listesindeki kayıt da kopyalanır; günübirlik kayıt kopyalanmaz.
