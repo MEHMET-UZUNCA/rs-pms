@@ -34,7 +34,7 @@
             <label class="field-label !mb-0" for="payee_profile_id">{{ __('pms.fa.profile') }}</label>
             <select id="payee_profile_id" name="payee_profile_id" class="input">
                 <option value=""></option>
-                @foreach ($profiles as $pr)<option value="{{ $pr->id }}" @selected($sel('payee_profile_id') === (string) $pr->id)>{{ $pr->display_name }}</option>@endforeach
+                @foreach ($profiles as $pr)<option value="{{ $pr->id }}" @selected($sel('payee_profile_id') === (string) $pr->id)>{{ $pr->display_name }}@if ($pr->note) — {{ $pr->note }}@endif</option>@endforeach
             </select>
 
             <label class="field-label !mb-0" for="folio_number">{{ __('pms.fa.number') }}</label>

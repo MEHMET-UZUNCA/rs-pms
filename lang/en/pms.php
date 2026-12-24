@@ -763,7 +763,7 @@ Müller, Anna
         'same' => 'A profile cannot be merged with itself.', 'type' => 'Only profiles of the same type can be merged.', 'already' => 'One of the profiles is already merged.',
         'readonly' => 'This profile was merged into another profile on :date and is read-only.',
         'open_kept' => 'Open :name',
-        'err_merged' => 'Profile ":name" was merged into ":keep"; use that profile.',
+        'err_merged' => 'Profile ":name" was merged into ":keep"; use that profile.', 'list_merged' => 'merged into :keep', 'list_deleted' => 'deleted',
     ],
     'rowmenu' => ['card' => 'Reservation card', 'room' => 'Assign room', 'checkin' => 'Check in', 'folio' => 'Folio / payment', 'checkout' => 'Check out',
         'letter' => 'Confirmation letter', 'navigator' => 'Open in navigator'],

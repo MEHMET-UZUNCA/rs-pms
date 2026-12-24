@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Profil seçim listelerinde birleştirilmiş profil yok (QA br):** blok formunun firma listesi ve hesap (FA) ödeyici listesi
+  birleştirilmiş (düşen) profili gösteriyordu. Kaydın profili birleştirilmiş ya da etkin değilse seçili değer kayboluyordu, kaydetmek
+  profili sessizce değiştirirdi. Artık `ProfileOptions` listeden birleştirilmiş ve silinmiş profili çıkarıyor. Kaydın profili listede
+  yoksa seçili kalıyor ve nedeni yazıyor ("… profiline birleştirildi"); kaydedilirse NotMergedProfile reddediyor. Cari formu zaten
+  böyleydi. Öteki profil listeleri (komisyon süzgeci, bekleme listesi adları) seçim kaydetmiyor. docs/26. Test:
+  `MergedProfileSelectTest`. (M.U)
 - **Taşınan ayarlar yeni menüyle anılıyor (QA bq):** ceza penceresindeki "politika etkin değil" metni artık "Rezervasyon seçenekleri
   → Politikalar" diyor (EN "Reservation Options → Policies"). Fiyat kodu kur ipucu "Rezervasyon seçenekleri → Kur" diyor. Ceza kodu
   yok iletisi de Politikalar sekmesini gösteriyor. docs/20 ve docs/22 güncel. Tarama testi lang, docs, app ve görünümlerde eski

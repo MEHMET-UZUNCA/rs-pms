@@ -763,7 +763,7 @@ Kaya, Ayşe
         'same' => 'Profil kendisiyle birleştirilemez.', 'type' => 'Yalnız aynı tipteki profiller birleştirilir.', 'already' => 'Profillerden biri zaten birleştirilmiş.',
         'readonly' => 'Bu profil :date tarihinde başka bir profile birleştirildi; salt okunur.',
         'open_kept' => ':name profilini aç',
-        'err_merged' => '":name" profili ":keep" profiline birleştirildi; o profili kullanın.',
+        'err_merged' => '":name" profili ":keep" profiline birleştirildi; o profili kullanın.', 'list_merged' => ':keep profiline birleştirildi', 'list_deleted' => 'silindi',
     ],
     'rowmenu' => ['card' => 'Rezervasyon kartı', 'room' => 'Oda ata', 'checkin' => 'Giriş yap', 'folio' => 'Folyo / ödeme', 'checkout' => 'Çıkış yap',
         'letter' => 'Onay mektubu', 'navigator' => 'Navigatörde aç'],
