@@ -14,6 +14,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Http\Controllers\Controller;
@@ -22,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+
 
 /**
  * Web API v1 — web sitesinden rezervasyon (docs/11-web-api.md §11.5):
@@ -136,7 +138,9 @@ class ReservationApiController extends Controller
             return response()->json(['error' => 'too_late', 'message' => 'Cancellation on or after the arrival day must be made by the hotel.'], 409);
         }
         $reason = DB::table('pms_reason_codes')->where('property_id', $reservation->property_id)->where('category', 'cancellation')->orderByRaw("CASE code WHEN 'WCC' THEN 0 ELSE 1 END")->value('id');
-        $penalty = $penalties->penalty($reservation);
+        // Policies 6: Do nothing = ceza yok. Varsayılan: Web API'de soracak kişi yok, Ask Automatic gibi uygulanır (misafir iptal öncesi
+        // cezayı rezervasyon koşullarında görür).
+        $penalty = PolicyActions::cancellation((int) $reservation->property_id) === 'none' ? null : $penalties->penalty($reservation);
         $amount = (float) ($penalty['amount'] ?? 0);
         try {
             $id = $reservation->id;

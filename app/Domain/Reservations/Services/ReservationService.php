@@ -173,7 +173,7 @@ class ReservationService
             $this->log($reservation, null, $reservation->status, $userId);
             $this->refreshAvailability($reservation, $arrival, $departure);
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
-            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // SORU-19: depozito politikası talepleri
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId, created: true);   // SORU-19: depozito politikası talepleri
             $this->warnOverCapacity($reservation->fresh());
 
             return $reservation->fresh(['nightRows']);

@@ -12,6 +12,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationExtrasService;
@@ -333,8 +334,11 @@ class NavigatorController extends Controller
     {
         $this->authorizeProperty($reservation->property_id);
 
+        $action = PolicyActions::cancellation((int) $reservation->property_id);
+
         return view('reservations._cancel-penalty', [
-            'penalty' => $penalties->penalty($reservation), 'canOverride' => Gate::allows('permission', 'reservations.cancel_penalty'),
+            'action' => $action, 'askText' => PolicyActions::text((int) $reservation->property_id, 'cancellation') ?? __('pms.pol.penalty'),
+            'penalty' => $action === 'none' ? null : $penalties->penalty($reservation), 'canOverride' => $action !== 'none' && Gate::allows('permission', 'reservations.cancel_penalty'),
             'taxIncluded' => $penalties->taxIncluded($reservation), 'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
         ]);
     }
@@ -350,15 +354,21 @@ class NavigatorController extends Controller
         // Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen tutara güvenilmez. Yetkisiz kullanıcıda "folyoya yaz" kilitlidir:
         // gelen tutar ve kutu yok sayılır, hesaplanan ceza yazılır. Yetkili kullanıcı tutarı değiştirir ya da kutuyu kaldırır (ikisinde de neden
         // zorunlu). Ceza bölümü pencerede yüklenmediyse (penalty_shown yok) hesaplanan ceza yazılır.
-        $computed = $penalties->penalty($reservation);
+        // Suite8 Policies 6 (PolicyActions): Do nothing = ceza yok; Ask = pencerede sorulur, iptal eden kişi "folyoya yaz"ı kaldırırsa ceza
+        // yazılmaz (neden istenmez, denetim kaydı); Automatic = yalnız yetkili kişi sıfırlar ya da değiştirir (neden zorunlu).
+        $action = PolicyActions::cancellation((int) $reservation->property_id);
+        $computed = $action === 'none' ? null : $penalties->penalty($reservation);
         $computedAmount = round((float) ($computed['amount'] ?? 0), 2);
         $shown = $request->boolean('penalty_shown');
-        $override = $shown && Gate::allows('permission', 'reservations.cancel_penalty');
+        $override = $action !== 'none' && $shown && Gate::allows('permission', 'reservations.cancel_penalty');
         $reason = trim((string) ($data['penalty_reason'] ?? ''));
         $amount = $computedAmount;
         $post = $computedAmount > 0;
         $skipped = false;
-        if ($override) {
+        $declined = $action === 'ask' && $shown && $computedAmount > 0 && ! $request->boolean('post_penalty');
+        if ($declined) {
+            $post = false;
+        } elseif ($override) {
             if (($data['penalty_amount'] ?? '') !== '' && ($computedAmount <= 0 || $request->boolean('post_penalty'))) {
                 $amount = round((float) $data['penalty_amount'], 2);
             }
@@ -369,9 +379,12 @@ class NavigatorController extends Controller
             }
         }
         try {
-            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $data, $request, $post, $amount, $computed, $computedAmount, $reason, $skipped) {
+            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $data, $request, $post, $amount, $computed, $computedAmount, $reason, $skipped, $declined) {
                 $cancelled = $service->cancel($reservation, (int) $data['reason_code_id'], $request->user()->id);
-                if ($post) {
+                if ($declined) {   // Ask: iptal eden kişi cezayı yazmamayı seçti
+                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_declined', ['computed' => $computedAmount],
+                        ['amount' => 0, 'user' => $request->user()->username], $reason ?: null, $cancelled->property_id);
+                } elseif ($post) {
                     $penalties->post($cancelled, 'cancellation', $amount, $computed ? $computedAmount : null, $request->user()->id, $reason ?: null);
                 } elseif ($skipped) {   // yetkili kullanıcı "folyoya yaz"ı kaldırdı = cezayı sıfırladı: neden ve kullanıcı denetim kaydında
                     Audit::record('reservation', $cancelled->id, 'cancellation_penalty_skipped', ['computed' => $computedAmount],

@@ -39,6 +39,7 @@ use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
@@ -582,12 +583,13 @@ class NightAuditService
             }, 3);
         }
 
-        // No-show cezası (SORU-19/8; Varsayılan (Suite8): politika varsa yazılır, Genel ayarlar → Billing ile kapatılır). O günün bütün
+        // No-show cezası (SORU-19/8; Suite8 Policies 6 → No show: Automatic ise politika varsa yazılır, Do nothing ise yazılmaz; otelin
+        // ayarı Do nothing, PolicyActions). O günün bütün
         // no-show'ları için (gelişi daha önce geçmiş rezervasyona geriye dönük ceza yazılmaz) çağrılır: yarıda kalıp yeniden çalışan adımda önce çevrilenler de kapsanır; NoShowPenalty çift ceza yazmaz.
         $penalties = 0;
         $penaltyTotal = 0.0;
         $notGuaranteed = 0;
-        if (GlobalSettings::value($property->id, 'billing', 'night_audit_no_show_penalty')) {
+        if (PolicyActions::noShow((int) $property->id) === 'automatic') {
             $noShows = Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)
                 ->whereNull('no_show_fee_method')->get();   // elle no-show'da ücreti personel belirledi (ManualNoShow)
             // SORU-22: ceza yalnız garantili rezervasyon tipine (Suite8 guaranteed); garantisizlere Billing → "garantisiz no-show'a da ceza" ile

@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Politikalar (Suite8 Policies 6) gerçekten uygulanıyor; otelin Fidelio ayarı:** Genel ayarlarda yeni `policies` grubu: depozito
+  Do nothing / Automatic (+ "var olan rezervasyonlarda uygulanmaz"), iptal Do nothing / Ask / Automatic, no-show Do nothing / Automatic,
+  iptal ve no-show cezası kayıt metni (boş = varsayılan). Ask: iptal penceresinde ceza sorulur, iptal eden kişi yazmamayı seçebilir
+  (neden istenmez, denetim kaydı `cancellation_penalty_declined`); Do nothing: ceza yazılmaz. Gece kapanışının no-show cezası artık
+  yalnız `policies.no_show_action` = Automatic iken (eski `billing.night_audit_no_show_penalty` kalktı, tek ayar). Varsayılan: Web
+  API iptalinde Ask, Automatic gibi uygulanır. Göç otelin değerlerini (Automatic / Ask "Cancellation Amount" / Do nothing "No Show
+  amount") canlıda önceden kaydedilmiş ayara da yazar, değişen her ayar denetim kaydında; departman 105 ve elle no-show ücreti aynen.
+  docs/22. Test: `CancellationPolicyTest`, `NightAuditReportsTest`. (M.U)
 - `guncelle.sh`: ekran derlemesi iş parçacığı sınırında düşmez (canlıda çıkış 134): önce işçiler durur, bütün derleyici havuzları tek iş
   parçacığı, üç deneme; yine olmazsa sınır ve kullanım yazılır. docs/15. Test: `UpdateScriptTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)

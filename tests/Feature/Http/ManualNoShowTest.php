@@ -234,6 +234,7 @@ class ManualNoShowTest extends ReservationFixtureTestCase
     public function test_night_audit_respects_the_decision(): void
     {
         $this->policy();
+        \App\Support\GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic'], null);   // Policies 6 → No show: Automatic
         $free = $this->book('2026-12-01', '2026-12-03');
         $less = $this->book('2026-12-01', '2026-12-03');
         $this->submit($free, ['fee_method' => 'free', 'fee_reason' => 'Hastalık'])->assertSessionHas('status');

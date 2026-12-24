@@ -13,6 +13,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
@@ -150,7 +151,8 @@ class CancellationPenaltyService
                 throw new ReservationException(__('pms.pol.err_no_code'));
             }
             $folio = app(FolioService::class)->window($reservation, 1);
-            $text = __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
+            // Suite8 Policies 6 "Posting Text" (boş = varsayılan metin)
+            $text = PolicyActions::text((int) $reservation->property_id, $type) ?? __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
             $posting = app(PostingService::class)->charge($folio, $code, $amount, 1, $text, [
                 'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $note ? mb_substr($note, 0, 500) : ($changed ? $reason : ($via ? 'via '.$via : null)), 'no_rebate' => true, 'no_routing' => true,
                 'amount_is_gross' => true,   // tutar ekrandaki gibi folyo toplamıdır (vergi dahil)

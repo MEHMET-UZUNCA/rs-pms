@@ -5,6 +5,7 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -70,10 +71,18 @@ class DepositPolicyService
         return $out;
     }
 
-    /** Politikadan gelen bekleyen talepleri gerekene getirir. Döndürür: değişti mi. */
-    public function sync(Reservation $reservation, ?int $userId = null): bool
+    /**
+     * Politikadan gelen bekleyen talepleri gerekene getirir. Döndürür: değişti mi. $created: yeni kayıt (ReservationService::create).
+     * Suite8 Policies 6 (PolicyActions): depozito "Do nothing" ise talep açılmaz, değişmez; "Disable deposit for existing reservations"
+     * açıksa politika yalnız yeni rezervasyonda uygulanır, var olan rezervasyonun değişikliğinde talepler olduğu gibi kalır.
+     */
+    public function sync(Reservation $reservation, ?int $userId = null, bool $created = false): bool
     {
         if (BookingRules::exempted() || ! in_array($reservation->status, self::ACTIVE, true)) {
+            return false;
+        }
+        $pid = (int) $reservation->property_id;
+        if (PolicyActions::deposit($pid) !== 'automatic' || (! $created && PolicyActions::depositOnlyNew($pid))) {
             return false;
         }
         $currency = Property::query()->findOrFail($reservation->property_id)->base_currency;
