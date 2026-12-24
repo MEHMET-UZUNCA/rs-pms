@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **e2e refakatçi yaşı:** otelin Fidelio ayarıyla "Show age column for accompanying guests" kapalı olduğundan refakatçi yaş alanı
+  varsayılan gizli. 02-reservation akışı önce alanın gizli olduğunu doğrular, ayarı Rezervasyon seçenekleri → Guests ekranından
+  açıp yaşı (8) ve yaştan çocuk kategorisi önerisini sınar; sonunda ayarı otelin değerine döndürüp alanın ve listedeki yaşın yine
+  görünmediğini doğrular. Test: `E2E_ONLY=02-reservation`. (M.U)
 - **Kur sözleşmesi: iptal gecesi ve alan etiketleri:** girişte yenile kapalıyken sözleşmesiz rezervasyonda yalnız iptal ("cancelled")
   gecede kalmış kur artık aktarılmış kur sayılmıyor, giriş günü sözleşme günü olur (ActiveNightsGuardTest). Rezervasyon kartı kur
   ayarı ve fiyat kodu formunda fx_ alanlarının doğrulama etiketi eklendi (ValidationAttributeLabelsTest). docs/20. Test:
