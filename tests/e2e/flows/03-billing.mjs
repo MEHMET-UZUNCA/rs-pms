@@ -23,7 +23,7 @@ async function pay(t, amount = null) {
 
 // late: çıkış günü iş günü olan misafir. Tohumda iş günü dün, resmî çıkış saati geçmiş olur: önce uyarı, sonra "yine de çık"
 async function checkOut(t, { expectRefusal = null, late = false } = {}) {
-    await t.clickNav('form[data-checkout] button', { allowError: !!expectRefusal });
+    await t.clickNav('form[data-checkout] button', { allowError: late || !!expectRefusal });
     if (late) {
         await t.see('has been exceeded');
         await t.clickNav('form:has(input[name=alerts_seen]) button', { allowError: !!expectRefusal });
