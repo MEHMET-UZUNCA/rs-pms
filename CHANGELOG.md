@@ -19,6 +19,31 @@
 - **Paylaşımlı odada toplam kişi uyarısı (QA bo, otelin kararı: uyarır, kaydeder):** paylaşım kurulurken ve paylaşanın kişi sayısı, odası ya da oda
   tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. Tarih değişince (yalnız yeni kesişen geceler),
   bekleme listesinden kesinleşince ve iptal / no-show geri alınınca da uyarır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
+- **Kur yenileme değeri genel ayarda da yönteme göre denetlenir:** Rezervasyon seçenekleri → Kur sekmesinde Day of month değeri 1–31,
+  X days after arrival 1–365 ister (boş ya da aralık dışı kaydedilmez); yönteme ait olmayan gizli değer 0 kaydedilir. Kur ve Politikalar
+  sekmeleri tarayıcıda açılıp değiştirilip yeniden açılarak denendi; eski no-show ayarı hiçbir ekranda / dilde yok. docs/20 §14. Test:
+  `ContractExchangeRateTest`. (M.U)
+- **Aktarılmış içerideki misafirin RS PMS'te eklenen gecesi aynı kurla:** Fidelio'dan gelen (sözleşme günü boş) içerideki rezervasyon
+  uzatılınca ya da gecesi yeniden kurulunca yeni gecenin aktarılmış kuru olmadığından günün kuruna düşüyordu (aynı konaklamada iki kur).
+  Artık aynı dövizde önceki son kurlu gecenin kuru kullanılır (yöntem No contracted rate değilken); PHP ve SQL kuralı aynı, paket elemanı
+  gecenin dövizine oda satırıyla aynı kurla çevrilir. docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
+- **Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates), tek kural:** dövizli fiyat kodu gecesi ve paket elemanı artık
+  rezervasyonun sözleşme gününün fiyat kodu kuruyla çevrilir (önceden gece kapanışı her gece günün kurunu kullanıyordu). Gece kapanışı,
+  proforma, paket çevrimi, iptal / no-show cezası, depozito, provizyon önerisi, gelir raporları, tahmin, günlük doluluk, House Status, oda
+  yönetimi ve profil istatistikleri aynı `ContractExchangeRate` kuralını kullanır. Sözleşme günü kayıtta iş günü, girişte yenilenir
+  ("Refresh at check in"), gece kapanışında yönteme göre (Not automatic, Monthly, Day of month, Day of week, X days after arrival, No
+  contracted rate) ilerler. Ayar sırası rezervasyon (kart → Gece fiyatları, yetki `reservations.rate_override`, denetim kaydı) > fiyat kodu
+  > Genel ayarlar → Kur; otelin değeri (girişte yenile açık, Not automatic) göçle. Yazılmış geceler ve Fidelio'dan aktarılmış gecenin kendi
+  kuru değişmez. Varsayılanlar docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
+- **Politikalar (Suite8 Policies 6) gerçekten uygulanıyor; otelin Fidelio ayarı:** Genel ayarlarda yeni `policies` grubu: depozito
+  Do nothing / Automatic (+ "var olan rezervasyonlarda uygulanmaz"), iptal Do nothing / Ask / Automatic, no-show Do nothing / Automatic,
+  iptal ve no-show cezası kayıt metni (boş = varsayılan). Ask: iptal penceresinde ceza sorulur, iptal eden kişi yazmamayı seçebilir
+  (neden istenmez, denetim kaydı `cancellation_penalty_declined`); Do nothing: ceza yazılmaz. Gece kapanışının no-show cezası artık
+  yalnız `policies.no_show_action` = Automatic iken (eski `billing.night_audit_no_show_penalty` kalktı, tek ayar). Varsayılan: Web
+  API iptalinde Ask, Automatic gibi uygulanır. Göç otelin değerlerini (Automatic / Ask "Cancellation Amount" / Do nothing "No Show
+  amount") canlıda önceden kaydedilmiş ayara da yazar, değişen her ayar denetim kaydında; departman 105 ve elle no-show ücreti aynen.
+  docs/22. Test: `CancellationPolicyTest`, `NightAuditReportsTest`. (M.U)
+- Rezervasyon seçenekleri → Kur: yenileme değeri yalnız "ayın günü" / "gelişten X gün sonra", gün yalnız "haftanın günü" yönteminde görünür (M.U)
 - **Fidelio Reservation 2 / 4 / Rates ayarları, otelin değerleriyle:** öğün sayıları ekranında seçilen günün misafirleri (ek misafirler
   dahil; Display guests on mealplan forecast screen), ek misafir profilleri aç / kapa, ek misafirde yaş sütunu (kapalı), yetişkin = bağlı
   misafir giriş denetimi (kapalı), kopyalanan rezervasyona ek misafirlerin kopyalanması, yeni blokta kodun biçimden dolması (CCCMMYY;

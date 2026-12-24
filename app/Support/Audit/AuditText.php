@@ -17,7 +17,7 @@ class AuditText
         'for_lost', 'for_found', 'for_both', 'show_on_check_in', 'marketing_consent', 'no_mailing', 'no_emailing', 'store_private_data',
         'share_rate_together', 'calculate_share_price_together', 'wants_turndown', 'refresh_exchange_at_checkin', 'print_rate', 'requires_note', 'requires_deposit', 'uses_block_rate', 'passed',
         'not_sold_alone', 'print_separately', 'post_zero', 'direct_debit', 'non_hotel_revenue', 'open_cash_drawer', 'post_tax_only',
-        'must_change_password', 'auto_linked',
+        'must_change_password', 'auto_linked', 'fx_refresh_at_check_in',
     ];
 
     /** Kullanıcı no tutan, adı _by ile bitmeyen alanlar. */

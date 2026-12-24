@@ -9,6 +9,7 @@ use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -132,6 +133,7 @@ class CancellationPolicyTest extends DomainTestCase
     public function test_override_requires_reason_and_unchecked_is_logged(): void
     {
         $this->policies();
+        GlobalSettings::save($this->property, 'policies', ['cancellation_action' => 'automatic'], null);   // Automatic: yalnız yetkili sıfırlar
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
         $a = $this->book();
         DB::table('pms_reservations')->where('id', $a->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
@@ -162,6 +164,7 @@ class CancellationPolicyTest extends DomainTestCase
     public function test_clerk_cannot_skip_penalty_and_zero_penalty_hides_box(): void
     {
         $this->policies();
+        GlobalSettings::save($this->property, 'policies', ['cancellation_action' => 'automatic'], null);
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı
 
@@ -279,5 +282,90 @@ class CancellationPolicyTest extends DomainTestCase
         $this->actingAs($this->admin)->post("/reservations/{$d->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '750,00'])
             ->assertSessionHasNoErrors();
         $this->assertSame(750.0, (float) $posting($d, 'cancellation_penalty')->amount);
+    }
+
+    /**
+     * Suite8 Policies 6 (otelin ayarı 24.12.2026): depozito Automatic, iptal Ask ("Cancellation Amount"), no-show Do nothing ("No Show
+     * amount"). Ask: iptal eden kişi cezayı yazmamayı seçebilir (yetkisiz de; neden istenmez, denetim kaydı); Do nothing: ceza bölümü
+     * yok, hiçbir şey yazılmaz. Kayıt metni ayardan; boşsa RS PMS'in varsayılan metni.
+     */
+    public function test_cancellation_ask_and_do_nothing_and_posting_text_follow_the_policy_setting(): void
+    {
+        $this->assertSame(['deposit_action' => 'automatic', 'deposit_disable_existing' => false, 'cancellation_action' => 'ask',
+            'cancellation_text' => 'Cancellation Amount', 'no_show_action' => 'none', 'no_show_text' => 'No Show amount'], GlobalSettings::get($this->property, 'policies'));
+        $this->assertArrayNotHasKey('night_audit_no_show_penalty', GlobalSettings::get($this->property, 'billing'), 'tek ayar: policies.no_show_action');
+        $this->policies();
+        $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+
+        // Ask: yetkisiz kişinin kutusu açık; kaldırırsa ceza yazılmaz, neden istenmez, denetim kaydı
+        $a = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı: 1 gece
+        $this->actingAs($this->clerk)->get("/reservations/{$a->id}/cancel-penalty")->assertOk()->assertSee('data-post-penalty', false)
+            ->assertDontSee('disabled', false)->assertSee(__('pms.pol.ask_post', ['text' => 'Cancellation Amount']));
+        $this->actingAs($this->clerk)->post("/reservations/{$a->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1])->assertSessionHas('status');
+        $this->assertSame('cancelled', $a->fresh()->status);
+        $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $a->id)->where('source', 'cancellation_penalty')->exists());
+        $this->assertSame(1, DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty_declined')->count());
+
+        // Ask, evet: ceza 1 gece = 1.000,00 (3 gece × 1000; geliş 05.12, 7 gün kuralının son anı 28.11 geçti), metin "Cancellation Amount"
+        $b = $this->book('Evet');
+        DB::table('pms_reservations')->where('id', $b->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+        $this->actingAs($this->clerk)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1])->assertSessionHas('status');
+        $posting = DB::table('pms_postings')->where('reservation_id', $b->id)->where('source', 'cancellation_penalty')->first(['amount', 'description']);
+        $this->assertSame([1000.0, 'Cancellation Amount'], [(float) $posting->amount, $posting->description]);
+
+        // Metin boş = RS PMS'in varsayılan metni
+        GlobalSettings::save($this->property, 'policies', ['cancellation_text' => ''], null);
+        $c = $this->book('Bos');
+        DB::table('pms_reservations')->where('id', $c->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+        $this->actingAs($this->clerk)->post("/reservations/{$c->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1])->assertSessionHas('status');
+        $this->assertSame(__('pms.pol.posting_cancellation', ['no' => $c->fresh()->confirmation_number]),
+            DB::table('pms_postings')->where('reservation_id', $c->id)->where('source', 'cancellation_penalty')->value('description'));
+
+        // Do nothing: ceza bölümü "etkin değil", kutu yok; kutu gönderilse de yazılmaz
+        GlobalSettings::save($this->property, 'policies', ['cancellation_action' => 'none'], null);
+        $d = $this->book('Yok');
+        DB::table('pms_reservations')->where('id', $d->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+        $this->actingAs($this->admin)->get("/reservations/{$d->id}/cancel-penalty")->assertOk()->assertDontSee('data-post-penalty', false)->assertSee(__('pms.pol.inactive'));
+        $this->actingAs($this->admin)->post("/reservations/{$d->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '500',
+            'penalty_reason' => 'x'])->assertSessionHas('status');
+        $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $d->id)->exists());
+    }
+
+    /** Depozito: Do nothing talep açmaz; "var olan rezervasyonda kapalı" açıkken yalnız yeni rezervasyonda talep açılır, değişiklikte açılmaz. */
+    public function test_deposit_action_and_disable_for_existing_reservations(): void
+    {
+        $this->policies();
+        GlobalSettings::save($this->property, 'policies', ['deposit_action' => 'none'], null);
+        $this->assertSame([], $this->requests($this->book('Hic')));
+
+        GlobalSettings::save($this->property, 'policies', ['deposit_action' => 'automatic', 'deposit_disable_existing' => true], null);
+        $r = $this->book('Yeni');   // 3 gece × 1000: 1 gece kayıtta, %50 gelişten 3 gün önce
+        $this->assertSame([['2026-12-01', 1000.0, 'pending'], ['2026-12-07', 1500.0, 'pending']], $this->requests($r));
+        app(ReservationService::class)->changeDates($r->fresh(), '2026-12-08', '2026-12-12', $this->admin->id);   // 4 gece: Automatic'te 1000 + 2000 olurdu
+        $this->assertSame([['2026-12-01', 1000.0, 'pending'], ['2026-12-07', 1500.0, 'pending']], $this->requests($r), 'var olan rezervasyonda politika yeniden uygulanmaz');
+    }
+
+    /** Canlıda ayar önceden kaydedildiyse göç değeri otelin Fidelio ayarına getirir (denetim kaydıyla); eski no-show ayarı kalkar; ikinci çalışma bir şey yazmaz. */
+    public function test_migration_sets_the_hotel_policy_values_once_with_audit(): void
+    {
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $this->property, 'key' => 'global.policies'],
+            ['value' => json_encode(['cancellation_action' => 'automatic', 'no_show_action' => 'automatic', 'no_show_text' => 'Ceza']), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $this->property, 'key' => 'global.billing'],
+            ['value' => json_encode(['night_audit_no_show_penalty' => true, 'penalty_transaction_code' => '105']), 'created_at' => now(), 'updated_at' => now()]);
+        $audits = fn () => DB::table('pms_audit_logs')->where('auditable_type', 'settings')->where('source', 'migration')->orderBy('id')->get();
+        $migration = require database_path('migrations/2026_12_31_150000_hotel_policy_settings.php');
+
+        $migration->up();
+        $this->assertSame(['deposit_action' => 'automatic', 'deposit_disable_existing' => false, 'cancellation_action' => 'ask',
+            'cancellation_text' => 'Cancellation Amount', 'no_show_action' => 'none', 'no_show_text' => 'No Show amount'], GlobalSettings::get($this->property, 'policies'));
+        $billing = json_decode((string) DB::table('pms_settings')->where('property_id', $this->property)->where('key', 'global.billing')->value('value'), true);
+        $this->assertSame(['penalty_transaction_code' => '105'], $billing);
+        $logs = $audits();
+        $this->assertCount(2, $logs);
+        $this->assertSame(['cancellation_action' => 'automatic', 'no_show_action' => 'automatic', 'no_show_text' => 'Ceza'], json_decode($logs[0]->old_values, true));
+        $this->assertSame(['night_audit_no_show_penalty' => true], json_decode($logs[1]->old_values, true));
+
+        $migration->up();   // bir kez: ikinci çalışma değiştirmez, kayıt yazmaz
+        $this->assertCount(2, $audits());
     }
 }

@@ -9,6 +9,7 @@ use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Support\ReservationLock;
 use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
@@ -65,13 +66,14 @@ class PackagePosting
      *
      * @return array{0: float, 1: ?float}
      */
-    public static function convert(float $amount, ?string $from, ?string $to, int $propertyId, string $date): array
+    public static function convert(float $amount, ?string $from, ?string $to, int $propertyId, string $date, ?float $toRate = null): array
     {
         if (! $from || $from === $to) {
             return [$amount, null];
         }
         $rates = app(ExchangeRateService::class);
-        [$source, $target] = [$rates->rateCodeRate($propertyId, $from, $date), $rates->rateCodeRate($propertyId, $to, $date)];
+        // $toRate: gecenin kendi kuru (ContractExchangeRate; aktarılmış / yazılmış gece) — oda satırıyla aynı kur
+        [$source, $target] = [$rates->rateCodeRate($propertyId, $from, $date), $toRate ?? $rates->rateCodeRate($propertyId, $to, $date)];
         if (! $source || ! $target) {
             throw new PostingException(__('pms.catalog.err_no_rate', ['currency' => $source ? $to : $from]));
         }
@@ -112,7 +114,10 @@ class PackagePosting
         $date = $night->stay_date->toDateString();
         $adults = (int) $night->adults;
         $children = (int) $night->children;
-        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $date);
+        // Elemanın kendi dövizi rezervasyonun sözleşme kuru tarihinde çevrilir (ContractExchangeRate: oda fiyatıyla aynı gün)
+        $fxDate = ContractExchangeRate::date($reservation, $date);
+        $nightRate = ContractExchangeRate::rate($reservation, $night->currency_code, $date, $night);
+        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $fxDate, $nightRate);
         if ($board && self::applies($board, $reservation, $date, null, null, $night->id)) {
             foreach ($board->elements as $element) {
                 [$amount, $exact] = $convert(self::elementAmount($element, $adults, $children), $element->currency_code);

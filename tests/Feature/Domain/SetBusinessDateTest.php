@@ -111,7 +111,7 @@ class SetBusinessDateTest extends DomainTestCase
         DB::table('pms_reservations')->whereIn('id', [$past, $today])->update(['cancellation_policy_id' => $policy]);
         DB::table('pms_reservation_types')->update(['is_guaranteed' => true]);
         $this->travelTo(CarbonImmutable::parse('2026-12-03 03:00:00', 'Europe/Nicosia'));
-        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => true], null);
+        GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic'], null);
         NightAuditAnswers::save($this->property, ['arrivals_pending' => 'continue'], null);
         app(NightAuditService::class)->run($this->property);
 

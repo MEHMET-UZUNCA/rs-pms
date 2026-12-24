@@ -2,7 +2,7 @@
 
 namespace App\Domain\Profiles\Services;
 
-use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,10 +42,15 @@ class ProfileStatistics
         $posted = $ids->isEmpty() ? collect() : self::revenue()->whereIn('r.id', $ids)->groupBy('r.id')
             ->selectRaw('r.id, COALESCE(SUM('.self::ROOM_AMOUNT.'), 0) AS room')->pluck('room', 'id');
 
-        return $rows->map(function ($r) use ($posted) {
+        // FD-11: yazılmamış konaklama rezervasyonun sözleşme kuruyla (ContractExchangeRate), sözleşmesizde geliş günü kuruyla
+        $contract = DB::table('pms_reservations')->whereIn('id', $rows->reject(fn ($r) => in_array($r->status, self::POSTED_STATUSES, true))->pluck('id')->all() ?: [0])
+            ->pluck('fx_contract_date', 'id');
+
+        return $rows->map(function ($r) use ($posted, $contract) {
             $r->revenue_posted = in_array($r->status, self::POSTED_STATUSES, true);
             $r->room_revenue = $r->revenue_posted ? round((float) ($posted[$r->id] ?? 0), 2) : round((float) $r->total_room_amount
-                * (float) (app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $r->currency_code, substr((string) $r->arrival_date, 0, 10)) ?? 0), 2);   // FD-11
+                * (float) (ContractExchangeRate::rate((object) ['property_id' => $r->property_id, 'fx_contract_date' => $contract[$r->id] ?? null],
+                    $r->currency_code, substr((string) $r->arrival_date, 0, 10)) ?? 0), 2);
 
             return $r;
         });

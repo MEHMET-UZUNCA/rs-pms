@@ -707,6 +707,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [NavigatorController::class, 'noShowForm'])->name('reservations.no-show-form');
         Route::post('/', [NavigatorController::class, 'noShow'])->name('reservations.no-show');
     });
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/fx-refresh', [\App\Http\Controllers\Reservations\NightPriceController::class, 'fxRefresh'])->whereNumber('reservation')->name('reservations.fx-refresh');
     Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
     Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
     Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {

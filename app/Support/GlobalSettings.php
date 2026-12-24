@@ -39,7 +39,6 @@ class GlobalSettings
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
             'pos_reject_over_limit' => ['bool', true],   // SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşarsa çek reddedilir (MessageHandler)
             'blind_cashier_closing' => ['bool', false],   // Geliştirici 1: kör sayım — kapanışta sistem tutarı gösterilmez (CashierController), Varsayılan (Suite8): kapalı
-            'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
             'no_show_penalty_non_guaranteed' => ['bool', false],   // SORU-22: Varsayılan (Suite8): yalnız garantili rezervasyona no-show cezası
             'deposit_request_same_currency_only' => ['bool', false],   // SORU-26: Varsayılan (Suite8) kapalı — başka dövizle depozito da isteğe sayılır
             'refund_cap_credit_balance' => ['bool', true],   // SORU-35: Varsayılan (Suite8) açık — iade alacak bakiyesini aşamaz (cashiering.refund_override + neden)
@@ -66,6 +65,25 @@ class GlobalSettings
             // SORU-31: çıkışı yapılmamış misafir (günübirlik dahil) kapanışta. Varsayılan (Suite8): kapalı — kapanış durur, amir onayı bir gece
             // uzatır ve geceyi yazar; açıkken kapanış kendiliğinden uzatır
             'auto_extend_due_outs' => ['bool', false],
+        ],
+        // Suite8 Reservation 2 → Exchange rates (default values): dövizli fiyat kodu / paket / sabit ücretin kuru (ContractExchangeRate).
+        // Sıra: rezervasyon > fiyat kodu > bu ayar. Otelin Fidelio ayarı (24.12.2026): girişte yenile açık, yöntem Not automatic.
+        'exchange' => [
+            'refresh_at_check_in' => ['bool', true],
+            'refresh_method' => ['select:not_automatic|monthly|day_of_month|day_of_week|x_days_after_arrival|no_contracted_rate', 'not_automatic'],
+            'refresh_value' => ['int', 0],   // day_of_month: ayın günü (1–31), x_days_after_arrival: gün sayısı; 0 = boş
+            'refresh_day' => ['select:1|2|3|4|5|6|7', '1'],   // day_of_week: ISO gün (1 = pazartesi)
+        ],
+        // Suite8 Policies 6 (Setup → Global Settings): politika kurallarının uygulanışı (PolicyActions). Otelin Fidelio ayarı (24.12.2026):
+        // depozito Automatic, iptal Ask, no-show Do nothing. Ceza departman kodu billing.penalty_transaction_code (105). Kayıt metni boşsa
+        // RS PMS'in varsayılan metni.
+        'policies' => [
+            'deposit_action' => ['select:none|automatic', 'automatic'],
+            'deposit_disable_existing' => ['bool', false],
+            'cancellation_action' => ['select:none|ask|automatic', 'ask'],
+            'cancellation_text' => ['text:60', 'Cancellation Amount'],
+            'no_show_action' => ['select:none|automatic', 'none'],
+            'no_show_text' => ['text:60', 'No Show amount'],
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [

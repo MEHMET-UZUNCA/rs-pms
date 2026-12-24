@@ -858,3 +858,16 @@ document.querySelectorAll('[data-driver-select]').forEach((select) => {
     form.querySelector('#name')?.addEventListener('input', fill);
     fill();
 })();
+
+// Ayar ekranı: yalnız başka alanın belli değerinde anlamlı alan (data-show-when / data-show-values) o değer seçilince görünür
+(() => {
+    const rows = document.querySelectorAll('[data-show-when]');
+    rows.forEach((row) => {
+        const source = row.form?.elements[row.dataset.showWhen] ?? row.closest('form')?.elements[row.dataset.showWhen];
+        if (!source) return;
+        const values = row.dataset.showValues.split(' ');
+        const sync = () => { row.hidden = !values.includes(source.value); };
+        source.addEventListener('change', sync);
+        sync();
+    });
+})();

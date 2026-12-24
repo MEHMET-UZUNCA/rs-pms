@@ -422,6 +422,7 @@
                     </div>
                     @include('reservations._guardrail-override', ['where' => 'nights', 'form' => 'night-price-form'])
                 @endif
+                @include('reservations._fx-refresh')
             @endif
         </section>
 
@@ -751,6 +752,7 @@
     @endforeach
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>
+    @if (! $new)<form method="POST" action="{{ route('reservations.fx-refresh', $r) }}" id="fx-refresh-form" hidden>@csrf</form>@endif
     @foreach ($deposits as $d)
         <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d->id]) }}" id="dep-{{ $d->id }}" hidden>@csrf</form>
     @endforeach

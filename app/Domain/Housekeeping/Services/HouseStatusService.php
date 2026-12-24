@@ -2,9 +2,9 @@
 
 namespace App\Domain\Housekeeping\Services;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -91,7 +91,7 @@ class HouseStatusService
         };
         $paid = (clone $tonight())->where('n.is_complimentary', false)->where('n.is_house_use', false);
         // FD-11: dövizli gece otel para birimine çevrilir; kuru girilmemiş gece ortalamaya girmez. Paylaşımlı oda tek oda (oda başına toplam).
-        $rate = '('.ExchangeRateService::rateCodeRateSql($propertyId, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END").')';
+        $rate = '('.ContractExchangeRate::nightSql($propertyId, 'n').')';
         // Kur alt sorgusu önce gece başına hesaplanır: MariaDB (ONLY_FULL_GROUP_BY) onu oda gruplaması içinde kabul etmez.
         // 0 yetişkinli paylaşanın payı odanındır: yetişkin koşulu odaya bakar, kayda değil
         $nights = (clone $paid)
