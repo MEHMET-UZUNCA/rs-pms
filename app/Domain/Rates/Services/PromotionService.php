@@ -5,12 +5,14 @@ namespace App\Domain\Rates\Services;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * SORU-19 / 3b — promosyonlar (Suite8 Promotions; otel kararı gelene kadar Suite8 varsayılanı):
+ * SORU-19 / 3b — promosyonlar (Suite8 Promotions; Rates → Calculate Rate Promotions açık, posting "No posting": indirim gece fiyatından
+ * düşülür, kalan yazılır; ayrı indirim kaydı yok):
  *  - Tür: percent (gece fiyatının yüzdesi), amount (gece başına tutar), free_nights (konaklamanın son N gecesi ücretsiz).
  *  - Konaklama aralığı (stay_from / stay_to) dışındaki gecelere uygulanmaz; satış aralığı (booking_from / booking_to) bağlarken iş gününe
  *    göre denetlenir; en az gece (min_nights) sağlanmazsa hiçbir geceye uygulanmaz; en çok kullanım (max_uses) bağlarken denetlenir.
@@ -40,6 +42,10 @@ class PromotionService
      */
     public function plan(Reservation $reservation, array $fixedDates = []): ?array
     {
+        // Suite8 Rates → Calculate Rate Promotions: kapalıyken promosyon hesaplanmaz (bağlı promosyon da gece fiyatına uygulanmaz)
+        if (! ReservationOptions::get((int) $reservation->property_id)['calculate_rate_promotions']) {
+            return null;
+        }
         $promo = $this->forReservation($reservation);
         if (! $promo || ! $this->rateAllowed($promo, (int) $reservation->rate_code_id)) {
             return null;
@@ -92,6 +98,9 @@ class PromotionService
     {
         if ((int) $old === (int) $new) {
             return;
+        }
+        if ($new && ! ReservationOptions::get((int) $reservation->property_id)['calculate_rate_promotions']) {
+            throw new ReservationException(__('pms.promo.err_disabled'));
         }
         if ($new) {
             $promo = DB::table('pms_promotions')->where('id', $new)->where('property_id', $reservation->property_id)->whereNull('deleted_at')->lockForUpdate()->first();

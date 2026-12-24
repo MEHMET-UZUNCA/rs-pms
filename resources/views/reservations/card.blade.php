@@ -14,6 +14,7 @@
 @section('content')
 <form method="POST" action="{{ $new ? route('reservations.store') : route('reservations.update', $r) }}" class="win flex-1" data-tabs>
     @csrf
+    @if ($new && ($copyFrom = (int) old('copy_from', request()->query('copy'))))<input type="hidden" name="copy_from" value="{{ $copyFrom }}" data-copy-from>@endif
     @unless ($new) @method('PUT')<input type="hidden" name="_lock" value="{{ \App\Support\RecordLock::token($r) }}"> @endunless
     <div class="win-title">
         <span>{{ $title }}</span>
@@ -164,7 +165,7 @@
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
-                @if ($promotions->isNotEmpty() || $r->promotion_id)
+                @if (($promotions->isNotEmpty() || $r->promotion_id) && \App\Domain\Reservations\Support\ReservationOptions::get((int) app(\App\Domain\Core\Models\Property::class)->id)['calculate_rate_promotions'])
                 {{-- SORU-19 / 3b: promosyon (fiyat kodundan gelen gecelere indirim) --}}
                 <div class="col-span-2"><label class="field-label" for="promotion_id">{{ __('pms.promo.field') }}</label>
                     <select id="promotion_id" name="promotion_id" class="input" title="{{ __('pms.promo.field_hint') }}"><option value=""></option>
@@ -346,6 +347,7 @@
             @endforelse
             {{-- Beraberindeki misafirler (Suite8 Accompanying Guests) --}}
             @unless ($new)
+            @php $guestOptions = \App\Domain\Reservations\Support\ReservationOptions::get((int) $r->property_id); @endphp
             <div class="win p-3 flex flex-col gap-2 max-w-5xl" data-companions>
                 <b>{{ __('pms.companion.title') }}</b>
                 <table class="grid-table">
@@ -357,7 +359,7 @@
                             <td class="font-semibold">@can('permission', 'profiles.edit')<a class="hover:underline" href="{{ route('profiles.edit', $g->profile_id) }}">{{ $g->display_name }}</a>@else{{ $g->display_name }}@endcan</td>
                             <td>{{ $g->nationality_code }}</td><td>{{ $g->birth_date ? $date($g->birth_date) : '' }}</td>
                             <td>{{ $g->document_type ? __('pms.prof.doc_types.'.$g->document_type) : '' }} {{ $g->document }}</td>
-                            <td>{{ __('pms.companion.roles.'.(in_array($g->role, ['accompanying', 'child'], true) ? $g->role : 'accompanying')) }}{{ $g->age !== null ? ' ('.$g->age.')' : '' }}</td>
+                            <td>{{ __('pms.companion.roles.'.(in_array($g->role, ['accompanying', 'child'], true) ? $g->role : 'accompanying')) }}{{ $guestOptions['show_guest_age'] && $g->age !== null ? ' ('.$g->age.')' : '' }}</td>
                             <td class="text-[12px] text-muted">{{ $g->checked_out_at ? __('pms.companion.out') : ($g->checked_in_at ? __('pms.companion.in') : '') }}</td>
                             <td>@unless ($locked)<button form="cg-del-{{ $g->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
                     @empty
@@ -365,7 +367,10 @@
                     @endforelse
                     </tbody>
                 </table>
-                @unless ($locked)
+                @if (! $locked && ! $guestOptions['multiple_guest_profile'])
+                    <p class="text-[12px] text-muted" data-companions-off>{{ __('pms.companion.disabled') }}</p>
+                @endif
+                @if (! $locked && $guestOptions['multiple_guest_profile'])
                     {{-- SORU-30: adla yeni refakatçi için kopya profil adayları (HATA-122 / SORU-29 araması) --}}
                     @php $cdups = session('companion_duplicates'); $cold = fn (string $k) => $cdups ? old($k) : null; @endphp
                     @if ($cdups)
@@ -397,11 +402,11 @@
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_number') }}</span><input name="document_number" form="guest-form" class="input w-36" autocomplete="off" value="{{ $cold('document_number') }}"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.role') }}</span>
                             <select name="role" form="guest-form" class="input w-32">@foreach (['accompanying', 'child'] as $role)<option value="{{ $role }}" @selected($cold('role') === $role)>{{ __('pms.companion.roles.'.$role) }}</option>@endforeach</select></label>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.age') }}</span><input name="age" form="guest-form" type="number" min="0" max="17" class="input w-16" value="{{ $cold('age') }}"></label>
+                        @if ($guestOptions['show_guest_age'])<label class="flex flex-col" data-companion-age><span class="field-label">{{ __('pms.companion.age') }}</span><input name="age" form="guest-form" type="number" min="0" max="17" class="input w-16" value="{{ $cold('age') }}"></label>@endif
                         <button form="guest-form" class="btn btn-primary" data-companion-submit>{{ __('pms.companion.add') }}</button>
                         <p class="w-full text-[12px] text-muted">{{ __('pms.companion.hint') }}</p>
                     </div>
-                @endunless
+                @endif
             </div>
             @endunless
         </section>

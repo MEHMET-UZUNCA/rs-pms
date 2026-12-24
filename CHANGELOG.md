@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio Reservation 2 / 4 / Rates ayarları, otelin değerleriyle:** öğün sayıları ekranında seçilen günün misafirleri (ek misafirler
+  dahil; Display guests on mealplan forecast screen), ek misafir profilleri aç / kapa, ek misafirde yaş sütunu (kapalı), yetişkin = bağlı
+  misafir giriş denetimi (kapalı), kopyalanan rezervasyona ek misafirlerin kopyalanması, yeni blokta kodun biçimden dolması (CCCMMYY;
+  çakışmada sıra numarası), promosyon hesabı aç / kapa (No posting: indirim gece fiyatından düşülür). Otelde kapalı olup bizde olmayanlar
+  docs/07'de "otelde kapalı, alınmadı" tablosunda (M.U)
 - **Gün tipi fiyatları ayara bağlı (Calculate day type rates, varsayılan kapalı):** kapalıyken gün tipi takvimi bütün fiyat yollarında
   (fiyat sorgusu, kart, web API, yeniden hesaplama, tutarsızlık raporu) uygulanmaz; Gün tipleri ekranında uyarı ve ayara bağlantı. Migration
   yalnız fiyatı gerçekten etkileyen tanım varsa (gün tipli fiyat satırı ve takvimde o tip) ayarı açar, denetim kaydıyla (M.U)

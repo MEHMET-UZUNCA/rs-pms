@@ -19,6 +19,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Reservations\Services\ReservationGuestService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ChildCategories;
@@ -125,6 +126,7 @@ class ReservationCardController extends Controller
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
                 }
                 $this->saveExtras($reservation, $data);
+                $this->copyGuests($reservation, (int) $request->input('copy_from'), $request->user()->id);
                 app(BookingRules::class)->assertRate($reservation->fresh(), $property->current_business_date->toImmutable());   // EKSIK-29
                 $this->guardrail($reservation, $data, $request);
 
@@ -611,6 +613,29 @@ class ReservationCardController extends Controller
         }
 
         return $out;
+    }
+
+    /**
+     * Suite8 Reservation 2 → "Do not copy multi guests to add on reservation" (otelde kapalı, yani kopyalanır): kopyalanan rezervasyonun ek
+     * misafirleri (refakatçi / çocuk, yaşıyla) yeni rezervasyona bağlanır. Ek misafir profilleri kapalıysa ya da ayar kapalıysa kopyalanmaz.
+     */
+    private function copyGuests(Reservation $reservation, int $sourceId, ?int $userId): void
+    {
+        $options = ReservationOptions::get((int) $reservation->property_id);
+        if (! $sourceId || ! $options['copy_guests_to_add_on'] || ! $options['multiple_guest_profile']
+            || ! DB::table('pms_reservations')->where('property_id', $reservation->property_id)->where('id', $sourceId)->exists()) {
+            return;
+        }
+        $rows = DB::table('pms_reservation_guests')->where('reservation_id', $sourceId)->whereNotIn('profile_id', [(int) $reservation->profile_id])
+            ->whereIn('role', ReservationGuestService::ROLES)->orderBy('id')->get(['profile_id', 'role', 'age']);
+        foreach ($rows as $g) {
+            DB::table('pms_reservation_guests')->insertOrIgnore(['reservation_id' => $reservation->id, 'profile_id' => $g->profile_id, 'role' => $g->role, 'age' => $g->age,
+                'created_at' => now(), 'updated_at' => now()]);
+        }
+        if ($rows->isNotEmpty()) {
+            Audit::record('reservation', $reservation->id, 'companions_copied', null, ['from_reservation_id' => $sourceId, 'profile_ids' => $rows->pluck('profile_id')->all()],
+                null, (int) $reservation->property_id);
+        }
     }
 
     private function card(Reservation $reservation): View
