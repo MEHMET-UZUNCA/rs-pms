@@ -514,6 +514,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 
   Tahmini bitiş şöyle hesaplanır: saatte = parti × 60 / aralık × pencere saati / 24; kalan = tahmini toplam − okunan.
   Toplam sayılmadıysa kalan kimliklerden tahmin edilir (sayım yok): kalan kimlik × şimdiye dek taranan aralığın doluluk oranı.
+  Alt sınır yalnız *Yenileri al* turunda bilinir (önceki turun başı); yoksa kalan kimlikler 0'a kadar sayılır ve sayı **üst sınırdır**:
+  kart "en çok … (tahmini)", yüzde "≥", bitiş "en geç" der. Fidelio numaraları yüksekten başlıyorsa (ör. 100001) gerçek kalan çok daha
+  azdır; en düşük numaranın altında kalan birkaç pencere boş döner (genişlik her boş pencerede ikiye katlanır). En düşük numara Fidelio'dan
+  okunmaz: view'da `MIN` tam tarama olur, canlı aktarımın yükünü artırır. Kesin sayı için *Toplamı say*.
   Düğmeler: *Başlat*, *Duraklat*, *Tekrar dene*, *Şimdi bir parti aktar*, *Toplamı say*, *En yeniden başla*, *Yenileri al* (bitince).
 - **Suite8 alışkanlıkları** (otelin Node-RED gelir raporundaki sorgudan):
   - Bireysel profilde ad çoğunlukla `NAME3`'tedir, `NAME2` boştur. `NAME2` boşsa ad `NAME3`'ten alınır; doluysa `NAME3` ikinci ad olur.
