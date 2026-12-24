@@ -734,10 +734,8 @@ class NightAuditService
         $fx = $this->nightRate($property, $night, $bd);
         // HATA-159: kendi para birimindeki eleman otel parasındaki kesin tutarıyla, oda kalanla yazılır; gecenin toplamı aynı (PackagePosting::baseAmounts)
         $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $fx[1] ?? 1.0);
-        // Gecenin pansiyon payı da yazılan tutar olur (kur günü / para birimi rezervasyondan sonra değişmiş olabilir); Fidelio gecesinin tutarı kalır
-        $share = $package && ! $night->legacy_id && $package->elements->whereNotNull('currency_code')->isNotEmpty()
-            ? ['package_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, [...array_values($lines), ...array_values($extra)])), 2),
-                'package_included_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, array_values($lines))), 2)] : [];
+        // Gecenin pansiyon payı da yazılan tutar olur (kur günü / para birimi rezervasyondan sonra değişmiş, pay gece fiyatına oranlanmış olabilir); Fidelio gecesinin tutarı kalır
+        $share = $package && ! $night->legacy_id ? PackagePosting::boardAmounts($charges) : [];
         $foreign = fn (float $amount) => $fx ? ['foreign_currency' => $fx[0], 'foreign_amount' => $amount, 'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]] : [];
         $rows = [];
         foreach (['included' => $lines, 'extra' => $extra] as $side => $list) {

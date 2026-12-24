@@ -113,6 +113,10 @@ taşınmaz; ileti işaretli paylaşımcıyı söyler. Eski PMS eşitlemesi her r
 **Paylaşım fiyatı (SORU-49, Suite8 Shares → Price):** *Paylaş*ın yanındaki seçim: *Her kayıt kendi fiyatını öder* (varsayılan), *Fiyat bölüşülür*,
 *Tam fiyat bu kayıtta, diğerleri 0*. Sonradan *Fiyatı uygula* ile değişir. Yetki `reservations.rate_override`; yetkisi olmayan paylaştırabilir,
 fiyat seçemez. Aynı gecede birden çok kayıt fiyat ödüyorsa kartta oda toplamıyla uyarı görünür. Kurallar: docs/03 rezervasyon kuralları.
+Tam fiyat seçiliyse kart, pansiyonun yalnız ödeyen kaydın kişileriyle yazıldığını söyler. Fiyatın odadaki toplam kişiye göre hesaplanması:
+Ayarlar → Rezervasyon seçenekleri → *Calculate Share Price Together* (kapalı gelir).
+**Gece fiyatları tablosu:** tutarlar satırdaki dövizdedir. *Net* gece fiyatının vergisi düşülmüş hali; *Paket* bir gecelik pansiyon tutarı
+(yazılmamış gecede gece kapanışının yazacağı, yazılmış gecede yazılan tutar; kur yoksa —).
 **Başka tipteki odaya taşıma (HATA-140) — Varsayılan (Suite8):** Room Rack'te rezervasyon başka oda tipindeki odaya sürüklenince oda
 denetimlerinden (Oda değiştirilmez, dolu, arızalı) sonra "Oda tipi değişsin mi?" sorulur; onaylanmadan hiçbir şey değişmez. Onaylanınca
 rezervasyonun ve bütün paylaşımcıların oda tipi (ve gelmemiş gecelerin oda tipi) odanın tipi olur; fiyat oda tipi (charge / Suite8 rate

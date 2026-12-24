@@ -207,6 +207,37 @@ class PackagePosting
     }
 
     /**
+     * Gecenin pansiyon tutarı (ek paketler hariç) gecenin dövizinde: gece kapanışının geceye yazdığı ve kartın yazılmamış gecede gösterdiği.
+     *
+     * @param  array{included: array<string, array>, extra: array<string, array>}  $charges  nightCharges() sonucu
+     * @return array{package_amount: float, package_included_amount: float}
+     */
+    public static function boardAmounts(array $charges): array
+    {
+        $sum = fn (array $lines) => array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, $lines));
+
+        return ['package_amount' => round($sum($charges['included']) + $sum($charges['extra']), 2), 'package_included_amount' => round($sum($charges['included']), 2)];
+    }
+
+    /**
+     * Karttaki gece tablosunun Paket sütunu: gecenin dövizinde; yazılmamış gecede gece kapanışının yazacağı tutar (elemanın para birimi
+     * rezervasyondan sonra seçilmiş ya da kur değişmiş olabilir), yazılmış ve Fidelio'dan gelen gecede kayıtlı tutar. Kur yoksa null.
+     */
+    public static function shownBoardAmount(ReservationNight $night, Reservation $reservation): ?float
+    {
+        $id = $night->package_id ?: ($night->status === 'expected' && ! $night->legacy_id ? DB::table('pms_rate_codes')->where('id', $night->rate_code_id)->value('package_id') : null);
+        $board = $id && $night->status === 'expected' && ! $night->legacy_id ? Package::query()->with('elements')->find($id) : null;
+        if (! $board) {
+            return (float) $night->package_amount;
+        }
+        try {
+            return self::boardAmounts(self::nightCharges($night, $reservation, $board))['package_amount'];
+        } catch (PostingException) {
+            return null;
+        }
+    }
+
+    /**
      * Bu gecelerin yazılması için kuru gereken eleman para birimleri (gece kapanışı hiçbir oda ücreti yazmadan denetler).
      *
      * @param  iterable<ReservationNight>  $nights

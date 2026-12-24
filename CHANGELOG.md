@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Calculate Share Price Together (SORU-50) — Varsayılan (Suite8): kapalı.** Yeni rezervasyon seçeneği; açıkken paylaşım fiyatı odadaki toplam
+  kişiye göre hesaplanır, bölüşmede kişi başına pay ödenir. Kişi sayısı değişince diğer paylaşanın payı da yenilenir; var olan paylaşımlar ayar
+  değişince yeniden hesaplanmaz. Tam fiyatta pansiyonun kime yazıldığı kartta yazıyor. Migration `2026_12_31_130000_share_rate_together`
+  (varsayılanlı tek sütun, yeniden çalıştırılabilir). docs/03, docs/07. Test: `SharePriceTogetherTest`. (M.U)
+- **İletilerde numaranın ne olduğu yazıyor (QA bj):** kayıt aktarma ("folyo no 000023" / "hesap no …"), kredi limiti, No Post, passer-by, cari
+  hesap ve açık bakiye iletileri. Test: `BillingScreenTest`. (M.U)
+- **Gece fiyatları tablosu (QA bm):** döviz sütunu geldi; Paket sütunu yazılmamış gecede de gecenin dövizinde ve yazılacak tutarla aynı; gece
+  fiyatına oranlanan pansiyonun yazılan payı geceye de yazılır. *Net* başlığı "vergi hariç" der, ipucu açıklar. docs/07. (M.U)
 - **Paylaşım fiyatı ile kendi para birimindeki dahil paket (SORU-49 × HATA-159):** sıfır fiyatlı paylaşanda her gece yazılan gereksiz "pansiyon
   oranlandı" kaydı kalktı; elle fiyatın alt sınırı bölünen paya kırpılmış pansiyon değil paketin gerçek değeri (gecedeki pansiyon payı da
   düzelir); pansiyon değişince payı gece fiyatını aşmaz. docs/03. Test: `SharePackageCurrencyTest`. (M.U)

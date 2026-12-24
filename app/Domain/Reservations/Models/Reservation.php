@@ -65,6 +65,7 @@ class Reservation extends Model
             'uses_block_rate' => 'boolean',
             'is_walk_in' => 'boolean',
             'is_day_use' => 'boolean',
+            'share_rate_together' => 'boolean',
             'wants_turndown' => 'boolean',
             'room_charges_allowed' => 'boolean',
             'child_ages' => 'array',
