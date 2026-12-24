@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
@@ -68,6 +69,9 @@ class ReservationOptionsController extends Controller
                 $rules[$f] = $this->rule(GlobalSettings::GROUPS[$group][$f][0], $f, $p);
             }
         }
+        if (isset($rules['refresh_value'])) {   // Suite8 Exchange rates: değer yönteme göre (ContractExchangeRate)
+            $rules['refresh_value'] = ContractExchangeRate::valueRule((string) $request->input('refresh_method', GlobalSettings::value($p, 'exchange', 'refresh_method')));
+        }
         $moneyFields = collect($globals)->flatMap(fn ($list, $group) => array_filter($list, fn ($f) => GlobalSettings::GROUPS[$group][$f][0] === 'money'))->all();
         $request->merge(array_map(fn ($v) => AmountInput::normalize($v), $request->only($moneyFields)));
         $request->merge(['block_code_format' => mb_strtoupper(trim((string) $request->input('block_code_format')))]);
@@ -97,6 +101,7 @@ class ReservationOptionsController extends Controller
                 $type = GlobalSettings::GROUPS[$group][$f][0];
                 $g[$f] = match (true) {
                     $type === 'bool' => $request->boolean($f),
+                    $f === 'refresh_value' && ! in_array($request->input('refresh_method'), ['day_of_month', 'x_days_after_arrival'], true) => 0,   // gizli alan
                     $type === 'int' => (int) ($data[$f] ?? 0),
                     $type === 'money' => round((float) ($data[$f] ?? 0), 2),
                     default => ($data[$f] ?? null) === '' ? null : ($data[$f] ?? null),

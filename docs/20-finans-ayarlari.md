@@ -541,7 +541,8 @@ Yöntemler (gece kapanışı, oda ücretinden önce; o gecenin ücreti yeni kurl
 (girişin ayın günü, ay kısaysa ayın son günü), Day of month (VALUE; ay kısaysa son gün), Day of week (DAY, ISO 1 = pazartesi), X days
 after arrival (**Varsayılan:** girişten her VALUE günde bir; kılavuz yalnız "VALUE gün" der), No contracted rate (sözleşme yok: her gece
 kendi gününün kuru — eski RS PMS davranışı). "First change in month" Suite8'de de uygulanmamış, alınmadı. Yöntem günü giriş günü değildir.
-Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; ekranlar 1–31 / 1–365 / 1–7 ister.
+Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; üç ekran da (Rezervasyon seçenekleri → Kur, fiyat kodu, kart)
+1–31 / 1–365 / 1–7 ister, yönteme ait olmayan değer boşaltılır.
 
 **Sözleşme günü (`pms_reservations.fx_contract_date`) yaşam döngüsü.**
 

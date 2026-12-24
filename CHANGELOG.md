@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Kur yenileme değeri genel ayarda da yönteme göre denetlenir:** Rezervasyon seçenekleri → Kur sekmesinde Day of month değeri 1–31,
+  X days after arrival 1–365 ister (boş ya da aralık dışı kaydedilmez); yönteme ait olmayan gizli değer 0 kaydedilir. Kur ve Politikalar
+  sekmeleri tarayıcıda açılıp değiştirilip yeniden açılarak denendi; eski no-show ayarı hiçbir ekranda / dilde yok. docs/20 §14. Test:
+  `ContractExchangeRateTest`. (M.U)
 - **Aktarılmış içerideki misafirin RS PMS'te eklenen gecesi aynı kurla:** Fidelio'dan gelen (sözleşme günü boş) içerideki rezervasyon
   uzatılınca ya da gecesi yeniden kurulunca yeni gecenin aktarılmış kuru olmadığından günün kuruna düşüyordu (aynı konaklamada iki kur).
   Artık aynı dövizde önceki son kurlu gecenin kuru kullanılır (yöntem No contracted rate değilken); PHP ve SQL kuralı aynı, paket elemanı

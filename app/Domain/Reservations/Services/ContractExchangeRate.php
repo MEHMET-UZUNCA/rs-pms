@@ -78,6 +78,16 @@ class ContractExchangeRate
         ];
     }
 
+    /** Genel ayarın (Rezervasyon seçenekleri → Kur) değer kuralı: Day of month 1–31, X days after arrival 1–365, diğerinde yok sayılır. */
+    public static function valueRule(?string $method): array
+    {
+        return match ($method) {
+            'day_of_month' => ['required', 'integer', 'between:1,31'],
+            'x_days_after_arrival' => ['required', 'integer', 'between:1,365'],
+            default => ['nullable', 'integer', 'between:0,99999'],
+        };
+    }
+
     /** Yönteme ait olmayan değer / gün boşaltılır (gizli alan yine gönderilir). */
     public static function normalize(array $data): array
     {

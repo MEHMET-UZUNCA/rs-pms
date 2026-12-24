@@ -292,4 +292,24 @@ class ContractExchangeRateTest extends DomainTestCase
         $this->assertSame(44.0, ContractExchangeRate::rate($this->res->fresh(), 'EUR', '2026-12-02', $night()));
         $this->assertSame(44.0, $this->sqlRate('2026-12-02'));
     }
+
+    /** Rezervasyon seçenekleri → Kur ve Politikalar sekmeleri: kaydet, yeniden aç; Day of month değeri genel ayarda da 1–31. */
+    public function test_exchange_and_policies_tabs_save_and_validate_the_value_by_method(): void
+    {
+        $put = fn (array $data) => $this->put('/settings/reservation-options', $data);
+        $put(['tab' => 'exchange', 'refresh_at_check_in' => '1', 'refresh_method' => 'day_of_month', 'refresh_value' => '32', 'refresh_day' => '1'])->assertSessionHasErrors('refresh_value');
+        $put(['tab' => 'exchange', 'refresh_at_check_in' => '1', 'refresh_method' => 'day_of_month', 'refresh_value' => '', 'refresh_day' => '1'])->assertSessionHasErrors('refresh_value');
+        $put(['tab' => 'exchange', 'refresh_at_check_in' => '1', 'refresh_method' => 'day_of_month', 'refresh_value' => '15', 'refresh_day' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(['refresh_at_check_in' => true, 'refresh_method' => 'day_of_month', 'refresh_value' => 15, 'refresh_day' => '1'], GlobalSettings::get($this->property, 'exchange'));
+        // Gizlenen değer yönteme ait değilse 0 (Not automatic'te 99 gönderilse de)
+        $put(['tab' => 'exchange', 'refresh_at_check_in' => '1', 'refresh_method' => 'not_automatic', 'refresh_value' => '99', 'refresh_day' => '3'])->assertSessionHasNoErrors();
+        $this->assertSame(0, GlobalSettings::value($this->property, 'exchange', 'refresh_value'));
+        $this->get('/settings/reservation-options?tab=exchange')->assertOk()->assertSee(__('pms.global.o.refresh_method.not_automatic'));
+
+        $put(['tab' => 'policies', 'deposit_action' => 'none', 'cancellation_action' => 'automatic', 'cancellation_text' => 'Iptal', 'no_show_action' => 'automatic', 'no_show_text' => '',
+            'penalty_transaction_code' => '105'])->assertSessionHasNoErrors();
+        $this->assertSame(['deposit_action' => 'none', 'deposit_disable_existing' => false, 'cancellation_action' => 'automatic', 'cancellation_text' => 'Iptal',
+            'no_show_action' => 'automatic', 'no_show_text' => null], GlobalSettings::get($this->property, 'policies'));
+        $this->get('/settings/reservation-options?tab=policies')->assertOk()->assertSee('Iptal')->assertDontSee('night_audit_no_show_penalty');
+    }
 }
