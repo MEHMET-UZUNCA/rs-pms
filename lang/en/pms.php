@@ -938,7 +938,7 @@ Müller, Anna
             'checked_in_by' => 'Checked in by', 'checked_out_by' => 'Checked out by', 'check_in_business_date' => 'Check-in (business date)',
             'check_out_business_date' => 'Check-out (business date)', 'free_children' => 'Children free of charge', 'infants' => 'Infants',
             'extra_beds' => 'Extra beds', 'child_ages' => 'Ages of the children', 'booking_id' => 'Booking', 'source_profile_id' => 'Source profile',
-            'share_group_id' => 'Share group', 'share_rate_mode' => 'Share price', 'share_role' => 'Share type', 'share_rate_together' => 'Share price by total persons', 'original_departure_date' => 'Original departure', 'planned_departure_date' => 'Planned departure',
+            'share_group_id' => 'Share group', 'share_rate_mode' => 'Share price', 'share_role' => 'Share type', 'is_share' => 'Created by master/slave share', 'share_rate_together' => 'Share price by total persons', 'original_departure_date' => 'Original departure', 'planned_departure_date' => 'Planned departure',
             'sale_date' => 'Sale date', 'room_assigned_by' => 'Room assigned by', 'room_assigned_at' => 'Room assigned at',
             'is_rate_overridden' => 'Rate changed by hand', 'total_room_amount' => 'Room total', 'total_package_amount' => 'Package total',
             'payment_token_id' => 'Card guarantee record', 'payment_instructions' => 'Payment instructions', 'no_show_at' => 'No-show at',

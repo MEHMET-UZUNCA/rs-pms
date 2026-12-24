@@ -938,7 +938,7 @@ Kaya, Ayşe
             'age' => 'Yaş', 'checked_in_at' => 'Giriş zamanı', 'checked_out_at' => 'Çıkış zamanı', 'checked_in_by' => 'Girişi yapan',
             'checked_out_by' => 'Çıkışı yapan', 'check_in_business_date' => 'Giriş iş günü', 'check_out_business_date' => 'Çıkış iş günü',
             'free_children' => 'Ücretsiz çocuk', 'infants' => 'Bebek', 'extra_beds' => 'Ek yatak sayısı', 'child_ages' => 'Çocuk yaşları',
-            'booking_id' => 'Rezervasyon grubu (booking)', 'source_profile_id' => 'Kaynak profili', 'share_group_id' => 'Oda paylaşım grubu', 'share_rate_mode' => 'Paylaşım fiyatı', 'share_role' => 'Paylaşım türü', 'share_rate_together' => 'Paylaşım fiyatı toplam kişiye göre',
+            'booking_id' => 'Rezervasyon grubu (booking)', 'source_profile_id' => 'Kaynak profili', 'share_group_id' => 'Oda paylaşım grubu', 'share_rate_mode' => 'Paylaşım fiyatı', 'share_role' => 'Paylaşım türü', 'is_share' => 'Asıl / bağlı paylaşımdan', 'share_rate_together' => 'Paylaşım fiyatı toplam kişiye göre',
             'original_departure_date' => 'İlk çıkış tarihi', 'planned_departure_date' => 'Planlanan çıkış', 'sale_date' => 'Satış tarihi',
             'room_assigned_by' => 'Odayı atayan', 'room_assigned_at' => 'Oda atama zamanı', 'is_rate_overridden' => 'Fiyat elle değiştirilmiş',
             'total_room_amount' => 'Oda toplamı', 'total_package_amount' => 'Paket toplamı', 'payment_token_id' => 'Kart garantisi kaydı',
