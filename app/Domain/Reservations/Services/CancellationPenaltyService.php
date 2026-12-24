@@ -183,7 +183,8 @@ class CancellationPenaltyService
     public function code(int $propertyId): ?TransactionCode
     {
         $setting = GlobalSettings::value($propertyId, 'billing', 'penalty_transaction_code');
-        $query = fn () => TransactionCode::query()->where('property_id', $propertyId)->where('is_active', true)->whereNotIn('type', ['payment', 'deposit']);
+        // Seçilebilir kodlar ayar ekranındaki liste ve doğrulamayla aynı kural (GlobalSettings::codeRule): etkin, ödeme / depozito kodu değil
+        $query = fn () => GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId), 'penalty_transaction_code');
 
         return ($setting ? $query()->where('code', $setting)->first() : null)
             ?? $query()->where('is_no_show', true)->orderByRaw('CAST(code AS UNSIGNED)')->first();

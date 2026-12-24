@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Support\Audit\Audit;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Fidelio Global Settings karşılığı (Generic, Billing 1–4, Accounts Receivable, Night Audit, Profile). Varsayılanlar Rocks Hotel'in
@@ -116,6 +119,48 @@ class GlobalSettings
     ];
 
     public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
+
+    /**
+     * Departman kodu alanlarının seçilebilir kod türü (tek kural: ekrandaki liste, sunucu doğrulaması ve kodu kullanan servis). Ceza kodu
+     * gelir kodudur (ödeme / depozito kodu değil, CancellationPenaltyService::code); iç ödeme departmanı ödeme ya da iç (internal) kodudur, depozitodan mahsup kodu ödeme / depozito kodudur.
+     *
+     * @var array<string, array{0: 'in'|'not', 1: list<string>}>
+     */
+    public const TRANSACTION_CODE_TYPES = [
+        'penalty_transaction_code' => ['not', ['payment', 'deposit']],
+        'internal_payment_department' => ['in', ['payment', 'internal']],   // otelin kodu 993 "internal" türünde (eski liste yalnız ödeme gösterip onu düşürüyordu)
+        'deposit_applied_code' => ['in', ['payment', 'deposit']],   // Rezervasyon seçeneği (ReservationOptionsService::depositAppliedCode)
+    ];
+
+    /** @var array<string, bool> tablo => deleted_at sütunu var mı */
+    private static array $softDeletes = [];
+
+    /** Kod alanında seçilebilir kodlar (code:tablo): otelin, silinmemiş; departman kodunda etkin ve alanın türünde (TRANSACTION_CODE_TYPES). */
+    public static function codeQuery(int $propertyId, string $field, string $table): Builder
+    {
+        return self::codeRule(DB::table($table)->where('property_id', $propertyId), $field, $table);
+    }
+
+    /**
+     * @template T of Builder|EloquentBuilder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function codeRule(Builder|EloquentBuilder $query, string $field, string $table = 'pms_transaction_codes'): Builder|EloquentBuilder
+    {
+        if (self::$softDeletes[$table] ??= Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull($table.'.deleted_at');
+        }
+        if ($table === 'pms_transaction_codes') {
+            $query->where($table.'.is_active', true);
+            if ([$op, $types] = self::TRANSACTION_CODE_TYPES[$field] ?? null) {
+                $op === 'in' ? $query->whereIn($table.'.type', $types) : $query->whereNotIn($table.'.type', $types);
+            }
+        }
+
+        return $query;
+    }
 
     /** @var array<string, array<string, mixed>>|null kapsam içinde okunan gruplar (remember) */
     private static ?array $memo = null;

@@ -54,7 +54,7 @@ return [
         'available_screens' => 'Choose a screen from the menu bar. Available screens:',
         'new' => 'New', 'edit' => 'Edit', 'copy' => 'Copy', 'delete' => 'Delete', 'up' => 'Up', 'down' => 'Down', 'close' => 'Close',
         'ok' => 'OK', 'cancel' => 'Cancel', 'search' => 'Search', 'quick_search' => 'Quick Search', 'show_inactive' => 'Show Inactive',
-        'inactive' => 'Inactive', 'active' => 'Active', 'all' => 'All', 'none' => '<None>', 'same' => '<Same>', 'no_records' => 'No records.',
+        'inactive' => 'Inactive', 'active' => 'Active', 'all' => 'All', 'none' => '<None>', 'same' => '<Same>', 'code_unsuitable' => 'not suitable', 'code_unsuitable_hint' => 'Saved code :code cannot be used for this field (inactive, deleted or of the wrong type). Choose another code.', 'no_records' => 'No records.',
         'records' => ':count records', 'select_row' => 'Select a row.', 'saved' => ':name saved.', 'deleted' => ':name deleted.',
         'delete_confirm' => 'Delete the selected record? A record in use cannot be deleted; set it inactive instead.',
         'yes' => 'Yes', 'no' => 'No', 'balance' => 'Balance', 'amount' => 'Amount', 'date' => 'Date', 'description' => 'Description',

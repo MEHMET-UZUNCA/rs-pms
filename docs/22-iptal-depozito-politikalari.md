@@ -73,8 +73,12 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen hesaba güvenilmez.
 - İptal ve ceza kaydı tek işlemde yapılır: kayıt atılamazsa (kod yok, folyo kapalı) rezervasyon da iptal edilmez.
 - Kayıt 1. pencereye gider:
-  - Departman kodu Genel Ayarlar → Kasa → "İptal / no-show cezası departman kodu" (`billing.penalty_transaction_code`, varsayılan 105).
-    Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Departman kodu Rezervasyon seçenekleri → Politikalar (Genel ayarlar → Billing'de de aynı alan) → "İptal / no-show cezası departman
+    kodu" (`billing.penalty_transaction_code`, varsayılan 105). Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Seçilebilir kod tek kuralla (`GlobalSettings::codeRule`): etkin, silinmemiş, ödeme / depozito kodu olmayan departman kodu. Liste, sunucu
+    doğrulaması ve ceza kaydı aynı kuralı kullanır; uygun olmayan kod listede yoktur, gönderilirse reddedilir. Kayıtlı değer uygun değilse
+    ekranda seçili ve uyarılı görünür (sessizce başka kod seçili görünmez). Depozitodan mahsup kodu (`deposit_applied_code`, 905) aynı
+    kuralla: etkin ödeme / depozito kodu; iç ödeme departmanı (`ar.internal_payment_department`, 993) ödeme ya da iç (internal) kodu.
   - Kayıt kaynağı `cancellation_penalty` olur. Routing ve indirim kodu uygulanmaz.
 - Denetim kayıtları:
   - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.

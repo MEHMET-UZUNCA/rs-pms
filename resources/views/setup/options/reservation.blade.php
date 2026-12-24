@@ -62,10 +62,10 @@
                                     <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach (explode('|', $arg) as $o)<option value="{{ $o }}" @selected($v($f) === $o)>{{ $f === 'web_status' ? __('pms.res.statuses.'.$o) : __('pms.options.o.'.$f.'.'.$o) }}</option>@endforeach</select>
                                     @break
                                 @case('code')
-                                    <select id="f-{{ $f }}" name="{{ $f }}" class="input"><option value="">—</option>@foreach ($codes[$arg] ?? [] as $c)<option value="{{ $c->code }}" @selected($v($f) === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                    @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $codes[$f] ?? [], 'val' => $v($f), 'none' => '—'])
                                     @break
                                 @case('payment_code')
-                                    <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach ($paymentCodes as $c)<option value="{{ $c->code }}" @selected($v($f) === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                    @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $paymentCodes, 'val' => $v($f), 'none' => null])
                                     @break
                                 @case('block_format')
                                     <div><input id="f-{{ $f }}" name="{{ $f }}" value="{{ $v($f) }}" maxlength="20" class="input w-40 uppercase font-mono" required>
@@ -94,7 +94,7 @@
                                         <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach (explode('|', $arg) as $o)<option value="{{ $o }}" @selected((string) $val === $o)>{{ __('pms.global.o.'.$f.'.'.$o) }}</option>@endforeach</select>
                                         @break
                                     @case('code')
-                                        <select id="f-{{ $f }}" name="{{ $f }}" class="input"><option value="">{{ __('pms.common.none') }}</option>@foreach ($codes[$arg] ?? [] as $c)<option value="{{ $c->code }}" @selected((string) $val === (string) $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                        @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $codes[$f] ?? [], 'val' => $val, 'none' => __('pms.common.none')])
                                         @break
                                     @case('money')
                                         <input id="f-{{ $f }}" name="{{ $f }}" value="{{ number_format((float) $val, 2, ',', '') }}" inputmode="decimal" class="input w-40 text-right">

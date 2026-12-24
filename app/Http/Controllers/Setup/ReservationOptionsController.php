@@ -11,7 +11,6 @@ use App\Support\AmountInput;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -27,18 +26,18 @@ class ReservationOptionsController extends Controller
     {
         $p = app(Property::class)->id;
         $tab = array_key_exists((string) $request->query('tab'), ReservationOptions::TABS) ? (string) $request->query('tab') : 'general';
-        $codes = fn (string $table) => DB::table($table)->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['code', 'name']);
-        $tables = [];
+        // Kod listeleri alan başına; doğrulamayla aynı kural (GlobalSettings::codeQuery)
+        $codes = [];
         foreach (ReservationOptions::TABS[$tab] as $f) {
             if (str_starts_with(ReservationOptions::type($f), 'code:')) {
-                $tables[] = substr(ReservationOptions::type($f), 5);
+                $codes[$f] = GlobalSettings::codeQuery($p, $f, substr(ReservationOptions::type($f), 5))->orderBy('code')->get(['code', 'name']);
             }
         }
         $globals = ReservationOptions::tabGlobals($tab);
         foreach ($globals as $group => $fields) {
             foreach ($fields as $f) {
                 if (str_starts_with(GlobalSettings::GROUPS[$group][$f][0], 'code:')) {
-                    $tables[] = substr(GlobalSettings::GROUPS[$group][$f][0], 5);
+                    $codes[$f] = GlobalSettings::codeQuery($p, $f, substr(GlobalSettings::GROUPS[$group][$f][0], 5))->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']);
                 }
             }
         }
@@ -46,9 +45,8 @@ class ReservationOptionsController extends Controller
         return view('setup.options.reservation', [
             'tab' => $tab, 'options' => ReservationOptions::get($p), 'globals' => $globals,
             'globalValues' => collect($globals)->mapWithKeys(fn ($f, $group) => [$group => GlobalSettings::get($p, $group)])->all(),
-            'codes' => collect(array_unique($tables))->mapWithKeys(fn ($t) => [$t => $codes($t)])->all(),
-            'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
-                ->whereNull('deleted_at')->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
+            'codes' => $codes,
+            'paymentCodes' => GlobalSettings::codeQuery($p, 'deposit_applied_code', 'pms_transaction_codes')->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
             'tabFields' => collect(ReservationOptions::TABS)->map(fn ($fields, $t) => self::searchLabels($t))->all(),
         ]);
     }
@@ -159,8 +157,9 @@ class ReservationOptionsController extends Controller
             'time' => ['required', 'date_format:H:i'],
             'status' => ['required', Rule::in(ReservationOptions::ROOM_STATUSES)],
             'select' => [in_array($field, ['inspection_checklist', 'web_status'], true) ? 'nullable' : 'required', Rule::in(explode('|', (string) $arg))],
-            'code' => ['nullable', 'string', Rule::exists($arg, 'code')->where('property_id', $p)],
-            'payment_code' => ['nullable', 'string', Rule::exists('pms_transaction_codes', 'code')->where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->whereNull('deleted_at')],
+            // Listedeki kodlar (GlobalSettings::codeQuery): uygun olmayan kod gönderilirse reddedilir
+            'code' => ['nullable', 'string', Rule::in(GlobalSettings::codeQuery($p, $field, (string) $arg)->pluck('code')->all())],
+            'payment_code' => ['nullable', 'string', Rule::in(GlobalSettings::codeQuery($p, $field, 'pms_transaction_codes')->pluck('code')->all())],
             'block_format' => ['required', 'string', 'max:20', 'regex:/^['.ReservationOptions::BLOCK_CODE_LETTERS.'0-9._\-]+$/'],
             'int' => ['nullable', 'integer', 'between:0,99999'],
             'money' => ['nullable', 'numeric', 'between:0,999999999'],

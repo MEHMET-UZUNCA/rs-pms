@@ -530,12 +530,12 @@ class ReservationOptionsService
         };
     }
 
-    /** Depozitodan mahsup kodu: ayardaki kod (ödeme tipi), yoksa varsayılan 905. */
+    /** Depozitodan mahsup kodu: ayardaki kod (etkin ödeme / depozito kodu, ayar ekranıyla aynı kural GlobalSettings::codeRule), yoksa varsayılan 905. */
     public function depositAppliedCode(int $propertyId): TransactionCode
     {
         $code = (string) (\App\Domain\Reservations\Support\ReservationOptions::get($propertyId)['deposit_applied_code'] ?: self::DEPOSIT_APPLIED_CODE);
 
-        return TransactionCode::query()->where('property_id', $propertyId)->where('code', $code)->whereIn('type', ['payment', 'deposit'])->first()
+        return \App\Support\GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId)->where('code', $code), 'deposit_applied_code')->first()
             ?? throw new ReservationException(__('pms.opt.err_applied_code', ['code' => $code]));
     }
 

@@ -54,7 +54,7 @@ return [
         'available_screens' => 'Menü çubuğundan bir ekran seçin. Hazır olan ekranlar:',
         'new' => 'Yeni', 'edit' => 'Düzenle', 'copy' => 'Kopyala', 'delete' => 'Sil', 'up' => 'Yukarı', 'down' => 'Aşağı', 'close' => 'Kapat',
         'ok' => 'Tamam', 'cancel' => 'İptal', 'search' => 'Ara', 'quick_search' => 'Hızlı arama', 'show_inactive' => 'Pasifleri göster',
-        'inactive' => 'Pasif', 'active' => 'Aktif', 'all' => 'Tümü', 'none' => '<Yok>', 'same' => '<Aynı kod>', 'no_records' => 'Kayıt yok.',
+        'inactive' => 'Pasif', 'active' => 'Aktif', 'all' => 'Tümü', 'none' => '<Yok>', 'same' => '<Aynı kod>', 'code_unsuitable' => 'uygun değil', 'code_unsuitable_hint' => 'Kayıtlı :code kodu bu alanda kullanılamaz (etkin değil, silinmiş ya da türü uygun değil). Başka kod seçin.', 'no_records' => 'Kayıt yok.',
         'records' => ':count kayıt', 'select_row' => 'Bir satır seçin.', 'saved' => ':name kaydedildi.', 'deleted' => ':name silindi.',
         'delete_confirm' => 'Seçili kayıt silinsin mi? Kullanımdaysa silinmez, pasife almanız gerekir.',
         'yes' => 'Evet', 'no' => 'Hayır', 'balance' => 'Bakiye', 'amount' => 'Tutar', 'date' => 'Tarih', 'description' => 'Açıklama',

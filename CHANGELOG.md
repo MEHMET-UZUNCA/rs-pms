@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Ayar ekranlarında kod listesi ve doğrulama tek kural (QA bp):** Politikalar → ceza departman kodu listesi ödeme / depozito
+  kodlarını (900–996) da gösteriyordu, seçilince ceza sessizce 105'e düşüyordu. Genel ayarlar → Billing listesi ise tersine yalnız
+  ödeme kodu gösterip kayıtlı 105'i düşürüyordu (sekme kaydedilince boşalırdı); A/R iç ödeme departmanı 993 (internal) için de aynı.
+  Liste, sunucu doğrulaması ve servis artık `GlobalSettings::codeRule` kullanıyor: ceza kodu etkin ve ödeme / depozito olmayan,
+  mahsup kodu (`deposit_applied_code`) etkin ödeme / depozito, iç ödeme departmanı ödeme ya da internal. Uygun olmayan kod listede
+  yok, gönderilirse reddediliyor; kayıtlı uygunsuz değer seçili ve uyarılı görünüyor (`setup/_code-select`). Mahsup kodunda etkin
+  olmayan kod da artık seçilemiyor. docs/22. Test: `ReservationOptionsTest`. (M.U)
 - **e2e Room Rack kirli süzgeci:** süzgeç doğru: YMF + Dirty tam olarak kirli YMF odalarını (1102, 1103, 1107, 1111) veriyor.
   Tohumdaki dolu 1102, otelin Fidelio ayarı (Room Status after Check In = Dirty) gereği girişten sonra kirli. 04-rooms akışı
   artık 1102'yi kirli listede bekliyor, temiz 1108'in listede olmadığını denetliyor. Test: `E2E_ONLY=04-rooms`. (M.U)
