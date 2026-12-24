@@ -34,6 +34,7 @@ class ShareNewReservationController extends Controller
             'members' => implode(',', $this->members($reservation)),
             // Çift fiyatı bölmek için ikinci kayıt 0 yetişkinle açılır (s. 233): asıl kayıttaki kişi iki kez sayılmaz
             'adults' => (int) $reservation->adults > 1 ? 0 : 1,
+            'copies' => $service->shareCopyChoices($reservation),
             'hasRoles' => $reservation->share_role !== null,
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr'])]);
     }
@@ -54,8 +55,10 @@ class ShareNewReservationController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'adults' => ['required', 'integer', 'min:0', 'max:20'],
             'share_master' => ['nullable', 'boolean'],
+            'copy' => ['nullable', 'array'], 'copy.*' => ['string', Rule::in(ReservationService::SHARE_COPY)],
             'members' => ['required', 'string', 'regex:/^\d+(,\d+)*$/', 'max:1000'],
-        ], [], ['last_name' => __('pms.card.last_name'), 'adults' => __('pms.card.adults'), 'share_master' => __('pms.share.type'), 'members' => __('pms.share.title')]);
+        ], [], ['last_name' => __('pms.card.last_name'), 'adults' => __('pms.card.adults'), 'share_master' => __('pms.share.type'), 'members' => __('pms.share.title'),
+            'copy' => __('pms.share.new_copy'), 'copy.*' => __('pms.share.new_copy')]);
 
         if ($done = $this->repeated($reservation, $data, (int) $request->user()->id)) {
             return $this->opened($reservation, $done);
@@ -78,7 +81,8 @@ class ShareNewReservationController extends Controller
                 }
                 $profileId = (int) (($data['profile_id'] ?? null) ?: ReservationCardController::newGuest((int) $property->id, $data, $request->user()->id));
 
-                return $service->shareWithNew($reservation, $profileId, (int) $data['adults'], (bool) ($data['share_master'] ?? false), $request->user()->id);
+                return $service->shareWithNew($reservation, $profileId, (int) $data['adults'], (bool) ($data['share_master'] ?? false), $request->user()->id,
+                    array_values($data['copy'] ?? []));
             });
         } catch (ReservationException $e) {
             return back()->withInput()->with('error', $e->getMessage());

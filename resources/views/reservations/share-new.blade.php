@@ -26,6 +26,14 @@
                     <div><dt class="text-muted">{{ __('pms.res.room_type') }}</dt><dd class="font-semibold">{{ $r->roomType?->code }}</dd></div>
                     <div><dt class="text-muted">{{ __('pms.res.rate_code') }}</dt><dd class="font-semibold">{{ $r->rateCode?->code }}</dd></div>
                 </dl>
+                @if ($copies)
+                    {{-- Kılavuz: kaydın kopyası; asıl kayıtta olanlar işaretli gelir, kişiler (çocuk, ek yatak) iki kez sayılmasın diye işaretsiz --}}
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[13px]" role="group" aria-label="{{ __('pms.share.new_copy') }}">
+                        @php($picked = session()->hasOldInput('adults') ? (array) old('copy', []) : \App\Domain\Reservations\Services\ReservationService::SHARE_COPY_DEFAULT)
+                        @foreach ($copies as $c)<label class="flex items-center gap-2"><input type="checkbox" name="copy[]" value="{{ $c }}" @checked(in_array($c, $picked, true))> {{ __('pms.share.copy.'.$c) }}</label>@endforeach
+                    </div>
+                    <p class="text-[12px] text-amber-700 mt-1">{{ __('pms.share.new_copy_hint') }}</p>
+                @endif
                 <p class="text-[12px] text-muted mt-2">{{ __('pms.share.new_not_copied') }}</p>
             </fieldset>
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-2 text-[13px]">

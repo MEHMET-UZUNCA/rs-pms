@@ -261,7 +261,7 @@
                         @if (in_array($r->share_rate_mode, ['full', 'zero'], true))<div class="w-full text-[12px] text-muted" data-share-full-hint>{{ __('pms.share.full_hint') }}</div>@endif
                         @if ($r->share_rate_together)<div class="w-full text-[12px] text-muted" data-share-together>{{ __('pms.share.together_hint') }}</div>@endif
                         @if ($shareImported)<div class="w-full text-[12px] text-muted" data-share-imported>{{ __('pms.share.imported_hint') }}</div>
-                        @elseif ($shareDoubled['nights'])<div class="w-full text-[12px] text-amber-700" data-share-doubled>{{ __('pms.share.doubled', ['n' => $shareDoubled['nights'], 'total' => $money($shareDoubled['total']).' '.$r->currency_code]) }}</div>@endif
+                        @elseif ($shareDoubled['nights'])<div class="w-full text-[12px] text-amber-700" data-share-doubled>{{ __('pms.share.doubled', ['n' => $shareDoubled['nights'], 'total' => $money($shareDoubled['total']).' '.$baseCurrency]) }}</div>@endif
                     </div>
                     {{-- Bloğa bağla / bloktan çıkar: tarihi ve oda tipi uyan bloklar (docs/03 blok kuralları) --}}
                     <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-block>

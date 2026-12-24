@@ -5,6 +5,7 @@ namespace App\Domain\Reservations\Support;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -113,7 +114,8 @@ final class ShareRate
     }
 
     /**
-     * Seçim yapılmamış paylaşımda birden çok kaydın fiyat ödediği geceler (oda için iki kez tahsilat uyarısı): gece sayısı ve toplam.
+     * Seçim yapılmamış paylaşımda birden çok kaydın fiyat ödediği geceler (oda için iki kez tahsilat uyarısı): gece sayısı ve otel para
+     * biriminde toplam (Reservation Manual 8.9, Display Shares: "totals are always shown in base currency regardless of the reservation currency").
      *
      * @return array{nights: int, total: float}
      */
@@ -125,7 +127,7 @@ final class ShareRate
         $dates = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.property_id', $reservation->property_id)->where('r.share_group_id', $reservation->share_group_id)
             ->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->where('n.status', 'expected')->where('n.amount', '>', 0)
-            ->groupBy('n.stay_date')->havingRaw('COUNT(*) > 1')->selectRaw('n.stay_date, SUM(n.amount) AS total')->get();
+            ->groupBy('n.stay_date')->havingRaw('COUNT(*) > 1')->selectRaw('n.stay_date, SUM(n.amount * COALESCE('.ContractExchangeRate::nightSql((int) $reservation->property_id, 'n').', 0)) AS total')->get();
 
         return ['nights' => $dates->count(), 'total' => round((float) $dates->sum('total'), 2)];
     }
