@@ -165,6 +165,22 @@ class ContractExchangeRateTest extends DomainTestCase
         $this->assertSame(44.0, $this->sqlRate('2026-12-01'));
     }
 
+    /** Girişte yenile kapalıyken sözleşmesiz rezervasyon: yalnız iptal (proforma "cancelled") gecesinde kalmış kur aktarılmış kur sayılmaz. */
+    public function test_cancelled_night_rate_does_not_block_the_contract_on_check_in(): void
+    {
+        $service = app(ContractExchangeRate::class);
+        DB::table('pms_reservations')->where('id', $this->res->id)->update(['fx_contract_date' => null, 'fx_refresh_at_check_in' => false]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'cancelled')->update(['currency_code' => 'EUR', 'exchange_rate' => 38.5]);
+        $service->onCheckIn($this->res->fresh());
+        $this->assertSame('2026-12-01', ContractExchangeRate::date($this->res->fresh(), null));
+
+        // Etkin gecede aktarılmış kur varsa sözleşme kurulmaz (gece kendi kuruyla kalır)
+        DB::table('pms_reservations')->where('id', $this->res->id)->update(['fx_contract_date' => null]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'expected')->update(['exchange_rate' => 39]);
+        $service->onCheckIn($this->res->fresh());
+        $this->assertNull(ContractExchangeRate::date($this->res->fresh(), null));
+    }
+
     public function test_refresh_methods_and_night_audit_refresh(): void
     {
         $due = fn (string $method, string $arrival, string $bd, int $value = 0, int $day = 1) => app(ContractExchangeRate::class)

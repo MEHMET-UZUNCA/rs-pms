@@ -42,7 +42,8 @@ class NightPriceController extends Controller
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
         $data = $request->validate(['fx_refresh_at_check_in' => ['nullable', Rule::in(['0', '1'])], ...ContractExchangeRate::rules()], [],
-            ['fx_refresh_value' => __('pms.rates.fx_refresh_value'), 'fx_refresh_day' => __('pms.rates.fx_refresh_day')]);
+            ['fx_refresh_at_check_in' => __('pms.rates.refresh_at_checkin'), 'fx_refresh_method' => __('pms.rates.fx_refresh_method'),
+                'fx_refresh_value' => __('pms.rates.fx_refresh_value'), 'fx_refresh_day' => __('pms.rates.fx_refresh_day')]);
         $data = ContractExchangeRate::normalize($data);
         $data['fx_refresh_at_check_in'] = ($data['fx_refresh_at_check_in'] ?? null) === null ? null : $data['fx_refresh_at_check_in'] === '1';
         $changed = $rates->saveOverride($reservation, $data, $request->user()->id);

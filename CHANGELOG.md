@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Kur sözleşmesi: iptal gecesi ve alan etiketleri:** girişte yenile kapalıyken sözleşmesiz rezervasyonda yalnız iptal ("cancelled")
+  gecede kalmış kur artık aktarılmış kur sayılmıyor, giriş günü sözleşme günü olur (ActiveNightsGuardTest). Rezervasyon kartı kur
+  ayarı ve fiyat kodu formunda fx_ alanlarının doğrulama etiketi eklendi (ValidationAttributeLabelsTest). docs/20. Test:
+  `ContractExchangeRateTest`, `ActiveNightsGuardTest`, `ValidationAttributeLabelsTest`. (M.U)
 - **Yeni rezervasyonla paylaş (Suite8 Share with new reservation, Reservation Manual s. 234):** kartta ve navigatörde (`Alt+S`). Misafir seçilir ya da yeni
   profil açılır, yetişkin sayısı (0 dahil) ve ilk kaydın master olup olmayacağı sorulur; aynı oda, tarih, oda tipi ve fiyat koduyla kopya tek işlemde
   açılıp paylaştırılır. İkinci oda satılmaz (overbooking, blok kotası, müsaitlik); çift tıklama tek kayıt açar. docs/03, docs/07.

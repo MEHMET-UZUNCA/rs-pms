@@ -274,7 +274,9 @@ class ContractExchangeRate
 
     private function hasImportedRates(Reservation $reservation): bool
     {
-        return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('exchange_rate', '>', 0)->exists();
+        // İptal (proforma "cancelled") gecesinde kalmış kur aktarılmış kur sayılmaz: inherited() ile aynı kural
+        return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('status', '<>', 'cancelled')
+            ->where('exchange_rate', '>', 0)->exists();
     }
 
     private function businessDate(Reservation $reservation): string

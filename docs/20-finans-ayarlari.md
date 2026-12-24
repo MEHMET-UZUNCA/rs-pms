@@ -549,7 +549,8 @@ Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; ü�
 - Kayıtta iş günü. **Varsayılan:** girişten önce (proforma, depozito, ceza, tahmin) rezervasyonun kayıt günü kuru; kılavuz girişten
   önceyi yazmıyor, "contracted exchange rate on the reservation" ve girişte yenileme seçeneği sözleşmenin kayıtta başladığını gösteriyor.
 - Girişte: yenile açıksa giriş günü (denetim `fx_contract_refreshed`). Kapalıysa kayıttaki kalır; sözleşme yoksa ve aktarılmış kur da
-  yoksa giriş günü. Fidelio eşitlemesiyle gelen girişte dokunulmaz.
+  yoksa giriş günü (iptal edilmiş, proforma "cancelled" gecede kalmış kur aktarılmış kur sayılmaz). Fidelio eşitlemesiyle gelen girişte
+  dokunulmaz.
 - **Varsayılan:** girişin geri alınması günü değiştirmez (yeniden girişte ayara göre yeniden yenilenir); konaklama içinde döviz ya da fiyat
   kodu değişince gün aynı kalır, yeni dövizin o günkü kuru kullanılır (kılavuzun "Ask if new rate code has different currency" seçeneği
   yok).
