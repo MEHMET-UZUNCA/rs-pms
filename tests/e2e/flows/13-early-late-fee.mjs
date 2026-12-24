@@ -61,8 +61,15 @@ export default {
         const id = t.state.lateGuest = p.url().match(/\/reservations\/(\d+)$/)?.[1];
         t.assert(id, 'kayıt açılmadı');
         await t.goto('/reservations?name=Gecayrilan');
-        await p.locator(`tr[data-id="${id}"]`).click();
+        // Satır özeti (fetch) girişle aynı anda gelirse oturumdaki iletiyi o tüketir: önce özetin yüklenmesi beklenir
+        const summary = () => t.see('Previous stays');
+        await summary();
         await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.keyboard.press('Alt+g')]);
+        await summary();
+        if (await p.locator('[data-res-alerts] form button').count()) {   // önceki akışların çıkışı odayı kirli bırakmış olabilir
+            await t.clickNav('[data-res-alerts] form button');
+        }
+        await t.ok();
         await t.goto(`/folios/reservations/${id}`);
         await t.clickNav('form[data-checkout] button', { allowError: true });
         await p.locator(dialog).waitFor();
