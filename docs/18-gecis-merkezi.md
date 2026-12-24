@@ -7,7 +7,7 @@ Merkez otele özgü değildir. Eski sistem bir **kaynak bağdaştırıcısıyla*
 kayıt `SourceRegistry::PMS`). Bugün tek bağdaştırıcı **Fidelio Suite8 (Oracle 19c, JDBC köprüsü; seçenek ODBC)**. Opera, Protel, Elektraweb gibi bir kaynak eklemek için
 arayüzü uygulayan bir sınıf yazılır ve kayda eklenir. Ekran, canlı eşitleme ve mutabakat yalnız bu sözleşmeyi kullanır.
 
-POS kaynağı Simphony arayüz kaydındaki seçimdir (IFC8 log klasörü / doğrudan bağlantı, docs/04 §4.7). Merkez bu seçimi gösterir ve
+POS kaynağı Simphony arayüz kaydındaki seçimdir (IFC8 log klasörü / doğrudan bağlantı, docs/04 §4.7; aktarıcı, §4.8 — aktarıcıya geçiş ve çıkış yalnız Ayarlar → Simphony'den). Merkez bu seçimi gösterir ve
 değiştirir; ayrı bir ayar tutmaz.
 
 ## 1. Sıra: bir otel nasıl taşınır

@@ -178,7 +178,7 @@ kesilmez, kopya dosyada birikir. Kodu değiştiyse `pms:health` sakin saatte yen
 Güvenlik duvarı: 5010 numaralı port yalnız Simphony sunucusuna (192.168.200.9) açılır; 443 yalnız otel ağına.
 
 ```bash
-sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow from 192.168.200.0/24 to any port 443 proto tcp
+sudo ufw allow from 192.168.200.9 to any port 5010 proto tcp && sudo ufw allow from 192.168.200.0/24 to any port 443 proto tcp
 ```
 
 ## 15.6 Yedekleme ve geri yükleme
