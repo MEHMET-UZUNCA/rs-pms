@@ -1,14 +1,24 @@
 <?php
 
+use App\Domain\Migration\LegacyRawRecordView;
+use App\Domain\Migration\Sync\FidelioCompletion;
+use App\Domain\Migration\Sync\FidelioFolioArchive;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Cashiering\AdvanceBillController;
 use App\Http\Controllers\Cashiering\ArController;
 use App\Http\Controllers\Cashiering\BillingController;
 use App\Http\Controllers\Cashiering\CashierController;
 use App\Http\Controllers\Cashiering\CashMovementController;
+use App\Http\Controllers\Cashiering\CommissionController;
+use App\Http\Controllers\Cashiering\CreditLimitController;
 use App\Http\Controllers\Cashiering\FinancialAccountController;
 use App\Http\Controllers\Cashiering\InvoiceController;
+use App\Http\Controllers\Cashiering\LogoController;
 use App\Http\Controllers\Cashiering\QuickPostingController;
+use App\Http\Controllers\Cashiering\VoucherController;
+use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\FrontOffice\GuestRequestController;
 use App\Http\Controllers\FrontOffice\HouseStatusController;
 use App\Http\Controllers\FrontOffice\LogbookController;
@@ -17,13 +27,26 @@ use App\Http\Controllers\FrontOffice\LuggageController;
 use App\Http\Controllers\FrontOffice\QueueController;
 use App\Http\Controllers\FrontOffice\RoomMoveController;
 use App\Http\Controllers\FrontOffice\RoomRackController;
+use App\Http\Controllers\FrontOffice\ScanInboxController;
 use App\Http\Controllers\FrontOffice\WakeUpController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Housekeeping\AmenityDeliveryController;
 use App\Http\Controllers\Housekeeping\HousekeepingController;
+use App\Http\Controllers\Housekeeping\InspectionController;
+use App\Http\Controllers\Housekeeping\MinibarController;
+use App\Http\Controllers\Housekeeping\RoomDiscrepancyController;
+use App\Http\Controllers\Housekeeping\RoomServiceFlagController;
 use App\Http\Controllers\Housekeeping\RoomsManagementController;
+use App\Http\Controllers\Housekeeping\TurndownController;
+use App\Http\Controllers\LegacyRecordController;
+use App\Http\Controllers\LegacyRedirectController;
+use App\Http\Controllers\Miscellaneous\BudgetController;
+use App\Http\Controllers\Miscellaneous\DailyOccupancyController;
+use App\Http\Controllers\Miscellaneous\ManualStatisticsController;
 use App\Http\Controllers\Miscellaneous\NightAuditController;
 use App\Http\Controllers\Miscellaneous\ReconciliationController;
 use App\Http\Controllers\Profiles\ProfileController;
+use App\Http\Controllers\Profiles\ProfileExtrasController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Reservations\AvailabilityController;
 use App\Http\Controllers\Reservations\BlockController;
@@ -32,36 +55,60 @@ use App\Http\Controllers\Reservations\DepositController;
 use App\Http\Controllers\Reservations\FixedChargeController;
 use App\Http\Controllers\Reservations\MealPlanController;
 use App\Http\Controllers\Reservations\NavigatorController;
+use App\Http\Controllers\Reservations\NightPriceController;
 use App\Http\Controllers\Reservations\OverbookingController;
+use App\Http\Controllers\Reservations\ProformaController;
 use App\Http\Controllers\Reservations\QuickReservationController;
 use App\Http\Controllers\Reservations\RateQueryController;
+use App\Http\Controllers\Reservations\RebateController;
+use App\Http\Controllers\Reservations\RegistrationCardController;
 use App\Http\Controllers\Reservations\ReservationCardController;
+use App\Http\Controllers\Reservations\ReservationGuestController;
 use App\Http\Controllers\Reservations\ReservationItemController;
+use App\Http\Controllers\Reservations\ReservationPackageController;
 use App\Http\Controllers\Reservations\ShareNewReservationController;
 use App\Http\Controllers\Reservations\TurnawayController;
 use App\Http\Controllers\Reservations\WaitlistController;
+use App\Http\Controllers\SavedReportController;
+use App\Http\Controllers\Setup\ApiClientController;
 use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
+use App\Http\Controllers\Setup\CommissionCodeController;
+use App\Http\Controllers\Setup\DayTypeController;
+use App\Http\Controllers\Setup\DocumentTemplateController;
 use App\Http\Controllers\Setup\ExchangeRateController;
+use App\Http\Controllers\Setup\FidelioConnectionController;
 use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Http\Controllers\Setup\GlobalSettingsController;
+use App\Http\Controllers\Setup\InspectionChecklistController;
 use App\Http\Controllers\Setup\ItemController;
+use App\Http\Controllers\Setup\LegacyGapController;
 use App\Http\Controllers\Setup\LoginScreenController;
 use App\Http\Controllers\Setup\MigrationCenterController;
+use App\Http\Controllers\Setup\OccupancyRateController;
 use App\Http\Controllers\Setup\OutletController;
 use App\Http\Controllers\Setup\PackageController;
 use App\Http\Controllers\Setup\PbxController;
+use App\Http\Controllers\Setup\PolicyController;
+use App\Http\Controllers\Setup\PromotionController;
 use App\Http\Controllers\Setup\RateCodeController;
+use App\Http\Controllers\Setup\RateGuardrailController;
+use App\Http\Controllers\Setup\RateRestrictionController;
+use App\Http\Controllers\Setup\RebateCodeController;
 use App\Http\Controllers\Setup\ReservationOptionsController;
 use App\Http\Controllers\Setup\RoleController;
 use App\Http\Controllers\Setup\RoomController;
 use App\Http\Controllers\Setup\RoomTypeController;
+use App\Http\Controllers\Setup\ScanInboxSettingsController;
 use App\Http\Controllers\Setup\ScheduledTaskController;
 use App\Http\Controllers\Setup\ServicesController;
 use App\Http\Controllers\Setup\SimphonyController;
+use App\Http\Controllers\Setup\TaxExemptionController;
 use App\Http\Controllers\Setup\TransactionCodeController;
 use App\Http\Controllers\Setup\UserController;
+use App\Http\Controllers\Setup\VoucherTypeController;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 // Dil seçimi (girişten önce de çalışır; girişli kullanıcıda kalıcı olarak kaydedilir)
@@ -84,8 +131,8 @@ Route::middleware('guest')->group(function () {
 Route::get('/session', [LoginController::class, 'state'])->middleware('throttle:60,1')->name('session.state');   // oturum bekçisi (QA bh)
 
 // Güvenlik G-7: tarayıcının CSP ihlal bildirimi (Report-Only) — oturumsuz, CSRF'siz, IP başına sınırlı; yalnız loga yazar.
-Route::post('/csp-report', \App\Http\Controllers\CspReportController::class)->name('csp-report')
-    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)->middleware('throttle:30,1');   // HATA-134: Laravel 13 web grubundaki sınıf
+Route::post('/csp-report', CspReportController::class)->name('csp-report')
+    ->withoutMiddleware(PreventRequestForgery::class)->middleware('throttle:30,1');   // HATA-134: Laravel 13 web grubundaki sınıf
 
 Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -102,8 +149,8 @@ Route::middleware(['auth', 'property'])->group(function () {
 
     // EKSIK-73: ikram teslim listesi (kat hizmetleri / F&B)
     Route::middleware('permission:reservations.amenity_deliver')->prefix('amenities')->name('amenities.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Housekeeping\AmenityDeliveryController::class, 'index'])->name('index');
-        Route::post('/{id}', [\App\Http\Controllers\Housekeeping\AmenityDeliveryController::class, 'update'])->whereNumber('id')->name('update');
+        Route::get('/', [AmenityDeliveryController::class, 'index'])->name('index');
+        Route::post('/{id}', [AmenityDeliveryController::class, 'update'])->whereNumber('id')->name('update');
     });
 
     // Kat Hizmetleri (Housekeeping)
@@ -115,11 +162,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/outages', [HousekeepingController::class, 'outage'])->middleware('permission:housekeeping.outage')->name('outage');
         Route::post('/outages/{outage}/release', [HousekeepingController::class, 'release'])->whereNumber('outage')->middleware('permission:housekeeping.outage')->name('release');
         // B5: Inspected kontrol listesi
-        Route::get('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'show'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect');
-        Route::post('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'store'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect.store');
+        Route::get('/inspect/{room}', [InspectionController::class, 'show'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect');
+        Route::post('/inspect/{room}', [InspectionController::class, 'store'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect.store');
         // Turndown (akşam yatak hazırlığı; housekeeping.turndown_enabled)
-        Route::get('/turndown', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'index'])->name('turndown');
-        Route::post('/turndown/{reservation}', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'mark'])->whereNumber('reservation')->middleware('permission:housekeeping.status')->name('turndown.mark');
+        Route::get('/turndown', [TurndownController::class, 'index'])->name('turndown');
+        Route::post('/turndown/{reservation}', [TurndownController::class, 'mark'])->whereNumber('reservation')->middleware('permission:housekeeping.status')->name('turndown.mark');
     });
 
     Route::get('/quick-reservation', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');
@@ -164,7 +211,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Rezervasyon Navigatörü
     Route::middleware('permission:reservations.view')->prefix('reservations')->name('reservations.')->group(function () {
         Route::get('/', [NavigatorController::class, 'index'])->name('navigator');
-        Route::get('/{reservation}/fidelio/folio', [\App\Http\Controllers\LegacyRecordController::class, 'reservationFolio'])->whereNumber('reservation')
+        Route::get('/{reservation}/fidelio/folio', [LegacyRecordController::class, 'reservationFolio'])->whereNumber('reservation')
             ->middleware('permission:cashiering.billing')->name('fidelio-folio');   // folyo arşivi, salt okunur (SORU-45)
         Route::middleware('permission:reservations.edit')->group(function () {
             Route::get('/new', [ReservationCardController::class, 'create'])->name('create');
@@ -172,7 +219,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/profiles', [ReservationCardController::class, 'profiles'])->name('profiles');
             Route::get('/negotiated-rates', [ReservationCardController::class, 'negotiated'])->name('negotiated');
             Route::get('/{reservation}', [ReservationCardController::class, 'edit'])->whereNumber('reservation')->name('edit');
-            Route::get('/{reservation}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
+            Route::get('/{reservation}/fidelio', [LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
             Route::get('/{reservation}/share-new', [ShareNewReservationController::class, 'create'])->whereNumber('reservation')->name('share-new');
@@ -223,36 +270,36 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::get('/house-status', HouseStatusController::class)->name('front-office.house-status');
 
     // Parti 7 (odalar): oda servis işaretleri MUR / DND, Discrepant Rooms (EKSIK-20)
-    Route::post('/housekeeping/service-flags', [\App\Http\Controllers\Housekeeping\RoomServiceFlagController::class, 'update'])
+    Route::post('/housekeeping/service-flags', [RoomServiceFlagController::class, 'update'])
         ->middleware(['permission:housekeeping.view', 'permission:housekeeping.service_flags'])->name('housekeeping.service-flags');
-    Route::get('/room-discrepancies', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'index'])->name('rooms.discrepancies');
-    Route::post('/room-discrepancies/hk-status', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'report'])
+    Route::get('/room-discrepancies', [RoomDiscrepancyController::class, 'index'])->name('rooms.discrepancies');
+    Route::post('/room-discrepancies/hk-status', [RoomDiscrepancyController::class, 'report'])
         ->middleware('permission:housekeeping.hk_occupancy')->name('rooms.discrepancies.report');
-    Route::post('/room-discrepancies/note', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'note'])->name('rooms.discrepancies.note');
+    Route::post('/room-discrepancies/note', [RoomDiscrepancyController::class, 'note'])->name('rooms.discrepancies.note');
 
     // Customer Relation → Profiles (Profil Navigatörü)
     Route::middleware('permission:profiles.view')->prefix('profiles')->name('profiles.')->group(function () {
         Route::get('/', [ProfileController::class, 'index'])->name('index');
         Route::get('/{profile}/summary', [ProfileController::class, 'summary'])->whereNumber('profile')->name('summary');
-        Route::get('/{profile}/fidelio/stays/{legacy}/folio', [\App\Http\Controllers\LegacyRecordController::class, 'stayFolio'])->whereNumber('profile')
+        Route::get('/{profile}/fidelio/stays/{legacy}/folio', [LegacyRecordController::class, 'stayFolio'])->whereNumber('profile')
             ->where('legacy', '[0-9]{1,18}')->middleware('permission:cashiering.billing')->name('fidelio-stay-folio');   // folyo arşivi, salt okunur (SORU-44)
         Route::middleware('permission:profiles.edit')->group(function () {
             Route::get('/new', [ProfileController::class, 'choose'])->name('choose');
             Route::get('/new/{type}', [ProfileController::class, 'create'])->name('create');
             Route::post('/new/{type}', [ProfileController::class, 'store'])->name('store');
             Route::get('/{profile}/edit', [ProfileController::class, 'edit'])->whereNumber('profile')->name('edit');
-            Route::get('/{profile}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
-            Route::get('/{profile}/fidelio/stays/{legacy}', [\App\Http\Controllers\LegacyRecordController::class, 'stay'])->whereNumber('profile')
+            Route::get('/{profile}/fidelio', [LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
+            Route::get('/{profile}/fidelio/stays/{legacy}', [LegacyRecordController::class, 'stay'])->whereNumber('profile')
                 ->where('legacy', '[A-Za-z0-9_-]{1,50}')->name('fidelio-stay');   // geçmiş konaklama satırı, kartın yetkisi
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->middleware('permission:profiles.merge')->name('merge-form');   // SORU-48
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->middleware('permission:profiles.merge')->name('merge');
             // Profil ekleri (Suite8 Preferences, Links, Membership, Negotiated Rates, Marketing)
-            Route::get('/search', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'lookup'])->name('lookup');
-            Route::post('/{profile}/extras/{kind}', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'store'])->whereNumber('profile')
-                ->whereIn('kind', \App\Http\Controllers\Profiles\ProfileExtrasController::KINDS)->name('extras.store');
-            Route::post('/{profile}/extras/{kind}/{id}/delete', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'destroy'])->whereNumber(['profile', 'id'])
-                ->whereIn('kind', \App\Http\Controllers\Profiles\ProfileExtrasController::KINDS)->name('extras.destroy');
+            Route::get('/search', [ProfileExtrasController::class, 'lookup'])->name('lookup');
+            Route::post('/{profile}/extras/{kind}', [ProfileExtrasController::class, 'store'])->whereNumber('profile')
+                ->whereIn('kind', ProfileExtrasController::KINDS)->name('extras.store');
+            Route::post('/{profile}/extras/{kind}/{id}/delete', [ProfileExtrasController::class, 'destroy'])->whereNumber(['profile', 'id'])
+                ->whereIn('kind', ProfileExtrasController::KINDS)->name('extras.destroy');
         });
     });
 
@@ -279,51 +326,51 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
 
     // Rezervasyon seçenekleri (Alt+O): uyari | not | ozel | ikram | transfer | provizyon | guvence
-    Route::post('/reservations/{reservation}/options/{kind}', [\App\Http\Controllers\Reservations\ReservationOptionsController::class, 'store'])->whereNumber('reservation')
+    Route::post('/reservations/{reservation}/options/{kind}', [App\Http\Controllers\Reservations\ReservationOptionsController::class, 'store'])->whereNumber('reservation')
         ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.store');
-    Route::post('/reservations/{reservation}/options/{kind}/{id}', [\App\Http\Controllers\Reservations\ReservationOptionsController::class, 'update'])->whereNumber(['reservation', 'id'])
+    Route::post('/reservations/{reservation}/options/{kind}/{id}', [App\Http\Controllers\Reservations\ReservationOptionsController::class, 'update'])->whereNumber(['reservation', 'id'])
         ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.update');
     Route::post('/reservations/{reservation}/deposits', [DepositController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.deposits.store');
     Route::post('/reservations/{reservation}/deposits/{deposit}', [DepositController::class, 'status'])->whereNumber(['reservation', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.deposits.status');
-    Route::post('/reservations/{reservation}/guests', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.guests.store');
-    Route::delete('/reservations/{reservation}/guests/{guest}', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'destroy'])->whereNumber(['reservation', 'guest'])->middleware('permission:reservations.edit')->name('reservations.guests.destroy');
+    Route::post('/reservations/{reservation}/guests', [ReservationGuestController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.guests.store');
+    Route::delete('/reservations/{reservation}/guests/{guest}', [ReservationGuestController::class, 'destroy'])->whereNumber(['reservation', 'guest'])->middleware('permission:reservations.edit')->name('reservations.guests.destroy');
     Route::post('/reservations/{reservation}/items', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');
     Route::delete('/reservations/{reservation}/items/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     // Favori raporlar (docs/10 §10.7): yetki raporun grubuna göre denetçide
-    Route::post('/reports/saved', [\App\Http\Controllers\SavedReportController::class, 'store'])->name('reports.saved.store');
-    Route::get('/reports/saved/{id}', [\App\Http\Controllers\SavedReportController::class, 'run'])->whereNumber('id')->name('reports.saved.run');
-    Route::delete('/reports/saved/{id}', [\App\Http\Controllers\SavedReportController::class, 'destroy'])->whereNumber('id')->name('reports.saved.destroy');
+    Route::post('/reports/saved', [SavedReportController::class, 'store'])->name('reports.saved.store');
+    Route::get('/reports/saved/{id}', [SavedReportController::class, 'run'])->whereNumber('id')->name('reports.saved.run');
+    Route::delete('/reports/saved/{id}', [SavedReportController::class, 'destroy'])->whereNumber('id')->name('reports.saved.destroy');
     // Bütçe ve manuel istatistikler (docs/10 §10.5–10.6)
     Route::middleware('permission:statistics.budget')->prefix('statistics/budget')->name('statistics.budget')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'index'])->name('');
-        Route::post('/month', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'month'])->name('.month');
-        Route::post('/days', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'days'])->name('.days');
+        Route::get('/', [BudgetController::class, 'index'])->name('');
+        Route::post('/month', [BudgetController::class, 'month'])->name('.month');
+        Route::post('/days', [BudgetController::class, 'days'])->name('.days');
     });
     Route::middleware('permission:statistics.manual')->prefix('statistics/manual')->name('statistics.manual')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'index'])->name('');
-        Route::post('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'store'])->name('.store');
+        Route::get('/', [ManualStatisticsController::class, 'index'])->name('');
+        Route::post('/', [ManualStatisticsController::class, 'store'])->name('.store');
     });
     Route::get('/settings/audit-log', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
     Route::middleware('permission:setup.migration')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');
         Route::post('/', [FidelioSyncController::class, 'save'])->name('.save');
         Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
-        Route::get('/connection', [\App\Http\Controllers\Setup\FidelioConnectionController::class, 'index'])->name('.connection');
-        Route::post('/connection', [\App\Http\Controllers\Setup\FidelioConnectionController::class, 'save'])->name('.connection.save');
+        Route::get('/connection', [FidelioConnectionController::class, 'index'])->name('.connection');
+        Route::post('/connection', [FidelioConnectionController::class, 'save'])->name('.connection.save');
         Route::post('/trial', [FidelioSyncController::class, 'trial'])->name('.trial');
         Route::post('/entity/{entity}', [FidelioSyncController::class, 'entity'])->whereIn('entity', ['profiles', 'reservations'])->name('.entity');
         Route::post('/entity/{entity}/{action}', [FidelioSyncController::class, 'control'])->whereIn('entity', ['profiles', 'reservations'])
             ->whereIn('action', FidelioSyncController::ACTIONS)->name('.control');
         Route::post('/master/{action}', [FidelioSyncController::class, 'master'])->whereIn('action', FidelioSyncController::MASTER)->name('.master');
         Route::post('/balances', [FidelioSyncController::class, 'balances'])->name('.balances');
-        Route::post('/completion/{action}', [FidelioSyncController::class, 'completion'])->whereIn('action', \App\Domain\Migration\Sync\FidelioCompletion::ACTIONS)->name('.completion');
-        Route::post('/folio/{action}', [FidelioSyncController::class, 'folio'])->whereIn('action', \App\Domain\Migration\Sync\FidelioFolioArchive::ACTIONS)->name('.folio');
-        Route::get('/gaps', [\App\Http\Controllers\Setup\LegacyGapController::class, 'index'])->name('.gaps');
-        Route::get('/gaps/export', [\App\Http\Controllers\Setup\LegacyGapController::class, 'export'])->name('.gaps.export');
-        Route::get('/gaps/orphans/{entity}/{key}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'orphan'])
-            ->whereIn('entity', array_keys(\App\Domain\Migration\LegacyRawRecordView::ORPHAN_ENTITIES))->where('key', 'bos:[0-9a-f]{16}')->name('.gaps.orphan');   // kimliksiz satır
-        Route::post('/gaps/{gap}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'decide'])->whereNumber('gap')->name('.gaps.decide');
+        Route::post('/completion/{action}', [FidelioSyncController::class, 'completion'])->whereIn('action', FidelioCompletion::ACTIONS)->name('.completion');
+        Route::post('/folio/{action}', [FidelioSyncController::class, 'folio'])->whereIn('action', FidelioFolioArchive::ACTIONS)->name('.folio');
+        Route::get('/gaps', [LegacyGapController::class, 'index'])->name('.gaps');
+        Route::get('/gaps/export', [LegacyGapController::class, 'export'])->name('.gaps.export');
+        Route::get('/gaps/orphans/{entity}/{key}', [LegacyGapController::class, 'orphan'])
+            ->whereIn('entity', array_keys(LegacyRawRecordView::ORPHAN_ENTITIES))->where('key', 'bos:[0-9a-f]{16}')->name('.gaps.orphan');   // kimliksiz satır
+        Route::post('/gaps/{gap}', [LegacyGapController::class, 'decide'])->whereNumber('gap')->name('.gaps.decide');
     });
     // Geçiş Merkezi (docs/18-gecis-merkezi.md) ve mutabakat
     Route::middleware('permission:setup.migration')->prefix('settings/migration-center')->name('setup.migration')->group(function () {
@@ -343,9 +390,9 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');
     Route::middleware('permission:migration.reconcile')->prefix('reconciliation/daily')->name('migration.daily')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'index'])->name('');
-        Route::get('/export', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'export'])->name('.export');
-        Route::post('/read', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'read'])->middleware('permission:setup.migration')->name('.read');
+        Route::get('/', [DailyOccupancyController::class, 'index'])->name('');
+        Route::get('/export', [DailyOccupancyController::class, 'export'])->name('.export');
+        Route::post('/read', [DailyOccupancyController::class, 'read'])->middleware('permission:setup.migration')->name('.read');
     });
     Route::get('/settings/services', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/settings/general', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
@@ -395,10 +442,10 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
     // B5: Inspected kontrol listesi şablonları
     Route::middleware('permission:setup.rooms')->prefix('settings/inspection-checklists')->name('setup.inspection-checklists.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [InspectionChecklistController::class, 'index'])->name('index');
+        Route::post('/', [InspectionChecklistController::class, 'save'])->name('store');
+        Route::put('/{id}', [InspectionChecklistController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [InspectionChecklistController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     Route::middleware('permission:setup.options')->prefix('settings/codes')->name('setup.')->group(function () {
         Route::get('/{key?}', [CodeTableController::class, 'index'])->where('key', '[a-z_]+')->name('codes');
@@ -441,8 +488,8 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/reservations/{reservation}/fixed-charges', [FixedChargeController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.fixed-charges.store');
     Route::delete('/reservations/{reservation}/fixed-charges/{charge}', [FixedChargeController::class, 'destroy'])->whereNumber(['reservation', 'charge'])->middleware('permission:reservations.edit')->name('reservations.fixed-charges.destroy');
     // HATA-115: ek paketler (add-on)
-    Route::post('/reservations/{reservation}/packages', [\App\Http\Controllers\Reservations\ReservationPackageController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.packages.store');
-    Route::delete('/reservations/{reservation}/packages/{package}', [\App\Http\Controllers\Reservations\ReservationPackageController::class, 'destroy'])->whereNumber(['reservation', 'package'])->middleware('permission:reservations.edit')->name('reservations.packages.destroy');
+    Route::post('/reservations/{reservation}/packages', [ReservationPackageController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.packages.store');
+    Route::delete('/reservations/{reservation}/packages/{package}', [ReservationPackageController::class, 'destroy'])->whereNumber(['reservation', 'package'])->middleware('permission:reservations.edit')->name('reservations.packages.destroy');
     Route::post('/reservations/{reservation}/board', [MealPlanController::class, 'change'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.board');
     Route::get('/meal-counts', [MealPlanController::class, 'forecast'])->middleware('permission:reservations.view')->name('meal-plan.forecast');
 
@@ -478,6 +525,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/{id}/edit', [ArController::class, 'edit'])->whereNumber('id')->name('edit');
         Route::put('/{id}', [ArController::class, 'update'])->whereNumber('id')->name('update');
         Route::post('/{id}/payments', [ArController::class, 'payment'])->whereNumber('id')->name('payment');
+        Route::get('/{id}/payments/{payment}/receipt', [ArController::class, 'paymentReceipt'])->whereNumber(['id', 'payment'])->name('payment.receipt');
         Route::post('/{id}/payments/{payment}/cancel', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
         Route::post('/{id}/charges', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
         Route::post('/{id}/withholdings/{withholding}/certificate', [ArController::class, 'withholdingCertificate'])->whereNumber(['id', 'withholding'])->name('withholding.certificate');   // Geliştirici 1, parti 5: stopaj
@@ -581,7 +629,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/account/{folio}/close', [QuickPostingController::class, 'closeAccount'])->middleware('permission:cashiering.post')->name('close-account');
         Route::post('/reservations/{reservation}/check-out', [BillingController::class, 'checkOut'])->middleware('permission:reservations.checkout')->name('check-out');
         Route::get('/{folio}/print', [InvoiceController::class, 'folio'])->whereNumber('folio')->name('print');
-        Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // Geliştirici 1: paid-out makbuzu
+        Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // paid-out ve ödeme makbuzu
         Route::post('/{folio}/invoice', [InvoiceController::class, 'issue'])->whereNumber('folio')->middleware('permission:cashiering.post')->name('invoice');
     });
     Route::post('/invoices/{invoice}/credit', [InvoiceController::class, 'credit'])->whereNumber('invoice')->middleware('permission:cashiering.credit_bill')->name('invoices.credit');
@@ -610,167 +658,167 @@ Route::middleware(['auth', 'property'])->group(function () {
     // --- Geliştirici 1, parti 5 (finans) ---
     // SORU-13: vergi muafiyeti tanımları ve kasada folyoya uygulama
     Route::middleware('permission:setup.tax_exemption')->prefix('settings/tax-exemptions')->name('setup.tax-exemptions.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [TaxExemptionController::class, 'index'])->name('index');
+        Route::post('/', [TaxExemptionController::class, 'save'])->name('store');
+        Route::put('/{id}', [TaxExemptionController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [TaxExemptionController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     Route::post('/folios/{folio}/tax-exemption', [BillingController::class, 'taxExemption'])->whereNumber('folio')
         ->middleware(['permission:cashiering.billing', 'permission:cashiering.tax_exemption_apply'])->name('billing.tax-exemption');
     // Acenta komisyonu: kod tanımları ve komisyon işlemleri
     Route::middleware('permission:setup.commission')->prefix('settings/commission-codes')->name('setup.commission-codes.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
-        Route::post('/{id}/rules', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
-        Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+        Route::get('/', [CommissionCodeController::class, 'index'])->name('index');
+        Route::post('/', [CommissionCodeController::class, 'save'])->name('store');
+        Route::put('/{id}', [CommissionCodeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [CommissionCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/rules', [CommissionCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{id}/rules/{rule}', [CommissionCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     Route::middleware('permission:cashiering.commission')->prefix('commissions')->name('commissions.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Cashiering\CommissionController::class, 'index'])->name('index');
-        Route::post('/calculate', [\App\Http\Controllers\Cashiering\CommissionController::class, 'calculate'])->name('calculate');
-        Route::post('/action', [\App\Http\Controllers\Cashiering\CommissionController::class, 'action'])->name('action');
-        Route::post('/{id}/adjust', [\App\Http\Controllers\Cashiering\CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
-        Route::get('/statement/{agent}', [\App\Http\Controllers\Cashiering\CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
+        Route::get('/', [CommissionController::class, 'index'])->name('index');
+        Route::post('/calculate', [CommissionController::class, 'calculate'])->name('calculate');
+        Route::post('/action', [CommissionController::class, 'action'])->name('action');
+        Route::post('/{id}/adjust', [CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
+        Route::get('/statement/{agent}', [CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
     });
     // Logo aktarımı (docs/05): hesap eşlemesi ve günlük partiler
     Route::middleware('permission:setup.logo')->prefix('settings/logo')->name('setup.logo.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'mappings'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'saveMappings'])->name('save');
+        Route::get('/', [LogoController::class, 'mappings'])->name('index');
+        Route::post('/', [LogoController::class, 'saveMappings'])->name('save');
     });
     Route::middleware('permission:cashiering.logo')->prefix('logo')->name('logo.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'index'])->name('index');
-        Route::post('/generate', [\App\Http\Controllers\Cashiering\LogoController::class, 'generate'])->name('generate');
-        Route::post('/{id}/regenerate', [\App\Http\Controllers\Cashiering\LogoController::class, 'regenerate'])->whereNumber('id')->name('regenerate');
-        Route::get('/{id}/download', [\App\Http\Controllers\Cashiering\LogoController::class, 'download'])->whereNumber('id')->name('download');
-        Route::post('/{id}/send', [\App\Http\Controllers\Cashiering\LogoController::class, 'send'])->whereNumber('id')->name('send');
+        Route::get('/', [LogoController::class, 'index'])->name('index');
+        Route::post('/generate', [LogoController::class, 'generate'])->name('generate');
+        Route::post('/{id}/regenerate', [LogoController::class, 'regenerate'])->whereNumber('id')->name('regenerate');
+        Route::get('/{id}/download', [LogoController::class, 'download'])->whereNumber('id')->name('download');
+        Route::post('/{id}/send', [LogoController::class, 'send'])->whereNumber('id')->name('send');
     });
     // Hediye çeki (voucher): tür tanımları ve kasada çek kesme / iptal / yazdırma (kullanım folyoda ödeme koduyla)
     Route::middleware('permission:setup.voucher')->prefix('settings/voucher-types')->name('setup.voucher-types.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [VoucherTypeController::class, 'index'])->name('index');
+        Route::post('/', [VoucherTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [VoucherTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [VoucherTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     Route::middleware('permission:cashiering.voucher')->prefix('vouchers')->name('vouchers.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'store'])->name('store');
-        Route::post('/{id}/cancel', [\App\Http\Controllers\Cashiering\VoucherController::class, 'cancel'])->whereNumber('id')->name('cancel');
-        Route::get('/{id}/print', [\App\Http\Controllers\Cashiering\VoucherController::class, 'print'])->whereNumber('id')->name('print');
+        Route::get('/', [VoucherController::class, 'index'])->name('index');
+        Route::post('/', [VoucherController::class, 'store'])->name('store');
+        Route::post('/{id}/cancel', [VoucherController::class, 'cancel'])->whereNumber('id')->name('cancel');
+        Route::get('/{id}/print', [VoucherController::class, 'print'])->whereNumber('id')->name('print');
     });
     // Suite8 Rebate: indirim kodu tanımları ve rezervasyona bağlama (harcama atılırken indirim kaydı kendiliğinden)
     Route::middleware('permission:setup.rebate')->prefix('settings/rebate-codes')->name('setup.rebate-codes.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
-        Route::post('/{id}/rules', [\App\Http\Controllers\Setup\RebateCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
-        Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+        Route::get('/', [RebateCodeController::class, 'index'])->name('index');
+        Route::post('/', [RebateCodeController::class, 'save'])->name('store');
+        Route::put('/{id}', [RebateCodeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [RebateCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/rules', [RebateCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{id}/rules/{rule}', [RebateCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     // EKSIK-68: kayıt kartı (tek rezervasyon / günün gelişleri) ve belge şablonları
     Route::middleware('permission:reservations.view')->group(function () {
-        Route::get('/reservations/{reservation}/registration-card', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'show'])->whereNumber('reservation')->name('reservations.registration-card');
-        Route::get('/registration-cards', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'batch'])->name('registration-cards.batch');
+        Route::get('/reservations/{reservation}/registration-card', [RegistrationCardController::class, 'show'])->whereNumber('reservation')->name('reservations.registration-card');
+        Route::get('/registration-cards', [RegistrationCardController::class, 'batch'])->name('registration-cards.batch');
     });
     Route::middleware('permission:setup.document_templates')->prefix('settings/document-templates')->name('setup.document-templates.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [DocumentTemplateController::class, 'index'])->name('index');
+        Route::post('/', [DocumentTemplateController::class, 'save'])->name('store');
+        Route::put('/{id}', [DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     // H2-11: web API anahtarları (pms:api-client ile aynı kurallar)
     Route::middleware('permission:setup.api_clients')->prefix('settings/api-clients')->name('setup.api-clients.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\ApiClientController::class, 'store'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\ApiClientController::class, 'update'])->whereNumber('id')->name('update');
-        Route::post('/{id}/revoke', [\App\Http\Controllers\Setup\ApiClientController::class, 'revoke'])->whereNumber('id')->name('revoke');
+        Route::get('/', [ApiClientController::class, 'index'])->name('index');
+        Route::post('/', [ApiClientController::class, 'store'])->name('store');
+        Route::put('/{id}', [ApiClientController::class, 'update'])->whereNumber('id')->name('update');
+        Route::post('/{id}/revoke', [ApiClientController::class, 'revoke'])->whereNumber('id')->name('revoke');
     });
     // --- Geliştirici 1, parti 6 (fiyat kısıtlamaları) ---
     Route::middleware('permission:setup.rate_restrictions')->prefix('settings/rate-restrictions')->name('setup.rate-restrictions.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'apply'])->name('apply');
+        Route::get('/', [RateRestrictionController::class, 'index'])->name('index');
+        Route::post('/', [RateRestrictionController::class, 'apply'])->name('apply');
     });
     Route::middleware('permission:reservations.edit')->group(function () {
-        Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
-        Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');
+        Route::post('/reservations/{reservation}/rebates', [RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
+        Route::delete('/reservations/{reservation}/rebates/{link}', [RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');
     });
     // --- Geliştirici 1, SORU-19 (iptal / depozito politikaları, kredi limiti) ---
     Route::middleware('permission:setup.policies')->prefix('settings/policies')->name('setup.policies.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\PolicyController::class, 'index'])->name('index');
-        Route::post('/{type}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->name('store');
-        Route::put('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('update');
-        Route::delete('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('destroy');
-        Route::post('/{type}/{id}/rules', [\App\Http\Controllers\Setup\PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('rules.store');
-        Route::delete('/{type}/{id}/rules/{rule}', [\App\Http\Controllers\Setup\PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+        Route::get('/', [PolicyController::class, 'index'])->name('index');
+        Route::post('/{type}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->name('store');
+        Route::put('/{type}/{id}', [PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('update');
+        Route::delete('/{type}/{id}', [PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('destroy');
+        Route::post('/{type}/{id}/rules', [PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{type}/{id}/rules/{rule}', [PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
     Route::middleware('permission:reservations.edit')->prefix('reservations/{reservation}/no-show')->whereNumber('reservation')->group(function () {
         Route::get('/', [NavigatorController::class, 'noShowForm'])->name('reservations.no-show-form');
         Route::post('/', [NavigatorController::class, 'noShow'])->name('reservations.no-show');
     });
-    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/fx-refresh', [\App\Http\Controllers\Reservations\NightPriceController::class, 'fxRefresh'])->whereNumber('reservation')->name('reservations.fx-refresh');
-    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
-    Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/fx-refresh', [NightPriceController::class, 'fxRefresh'])->whereNumber('reservation')->name('reservations.fx-refresh');
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
+    Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
     Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
-        Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
+        Route::get('/', [DayTypeController::class, 'index'])->name('index');
+        Route::post('/', [DayTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [DayTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/calendar', [DayTypeController::class, 'calendar'])->name('calendar');
     });
-    Route::middleware(['permission:cashiering.billing', 'permission:cashiering.post'])->post('/folios/reservations/{reservation}/advance-bill', [\App\Http\Controllers\Cashiering\AdvanceBillController::class, 'store'])->whereNumber('reservation')->name('billing.advance-bill');
+    Route::middleware(['permission:cashiering.billing', 'permission:cashiering.post'])->post('/folios/reservations/{reservation}/advance-bill', [AdvanceBillController::class, 'store'])->whereNumber('reservation')->name('billing.advance-bill');
     Route::middleware('permission:setup.rates')->prefix('settings/promotions')->name('setup.promotions.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\PromotionController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\PromotionController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\PromotionController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\PromotionController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [PromotionController::class, 'index'])->name('index');
+        Route::post('/', [PromotionController::class, 'save'])->name('store');
+        Route::put('/{id}', [PromotionController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [PromotionController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     Route::middleware('permission:setup.rate_guardrails')->prefix('settings/rate-guardrails')->name('setup.rate-guardrails.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [RateGuardrailController::class, 'index'])->name('index');
+        Route::post('/', [RateGuardrailController::class, 'save'])->name('store');
+        Route::put('/{id}', [RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     // Parti 6: doluluğa göre fiyat (Suite8 occupancy based rates)
     Route::middleware('permission:setup.occupancy_rates')->prefix('settings/occupancy-rates')->name('setup.occupancy-rates.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'index'])->name('index');
-        Route::post('/', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'save'])->name('store');
-        Route::put('/{id}', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'save'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::get('/', [OccupancyRateController::class, 'index'])->name('index');
+        Route::post('/', [OccupancyRateController::class, 'save'])->name('store');
+        Route::put('/{id}', [OccupancyRateController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [OccupancyRateController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     // B4 minibar girişi (kat hizmetleri, masaüstü ve telefon)
     Route::middleware('permission:housekeeping.minibar')->prefix('housekeeping/minibar')->name('housekeeping.minibar')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Housekeeping\MinibarController::class, 'index']);
-        Route::post('/', [\App\Http\Controllers\Housekeeping\MinibarController::class, 'store'])->name('.store');
+        Route::get('/', [MinibarController::class, 'index']);
+        Route::post('/', [MinibarController::class, 'store'])->name('.store');
     });
     // SORU-19/9 bilgi faturası / proforma (mali belge değil)
-    Route::middleware('permission:cashiering.billing')->get('/reservations/{reservation}/proforma', [\App\Http\Controllers\Reservations\ProformaController::class, 'show'])->whereNumber('reservation')->name('reservations.proforma');
+    Route::middleware('permission:cashiering.billing')->get('/reservations/{reservation}/proforma', [ProformaController::class, 'show'])->whereNumber('reservation')->name('reservations.proforma');
     // SORU-19/5 ekler (Suite8 Linked Documents): dosya yalnız bu yollardan verilir (storage/app/private)
     Route::middleware('permission:attachments.view')->group(function () {
-        Route::get('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'index'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.index');
-        Route::get('/attachments/{attachment}/download', [\App\Http\Controllers\AttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
-        Route::get('/attachments/{attachment}/preview', [\App\Http\Controllers\AttachmentController::class, 'preview'])->whereNumber('attachment')->name('attachments.preview');
+        Route::get('/{type}/{id}/attachments', [AttachmentController::class, 'index'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.index');
+        Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
+        Route::get('/attachments/{attachment}/preview', [AttachmentController::class, 'preview'])->whereNumber('attachment')->name('attachments.preview');
     });
     // Tarama kutusu (kimlik / pasaport tarayıcısı, docs/23)
     Route::middleware('permission:setup.options')->prefix('settings/scan-inbox')->name('setup.scan-inbox')->group(function () {
-        Route::get('/', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'edit']);
-        Route::post('/', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'update'])->name('.update');
-        Route::post('/test', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'test'])->name('.test');
+        Route::get('/', [ScanInboxSettingsController::class, 'edit']);
+        Route::post('/', [ScanInboxSettingsController::class, 'update'])->name('.update');
+        Route::post('/test', [ScanInboxSettingsController::class, 'test'])->name('.test');
     });
     Route::middleware(['permission:attachments.manage', 'permission:attachments.sensitive'])->prefix('front-office/scan-inbox')->name('scan-inbox.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'index'])->name('index');
-        Route::get('/{id}/preview', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'preview'])->whereNumber('id')->name('preview');
-        Route::post('/{id}/link', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'link'])->whereNumber('id')->name('link');
-        Route::post('/{id}/ignore', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'ignore'])->whereNumber('id')->name('ignore');
-        Route::post('/{id}/retry', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'retry'])->whereNumber('id')->name('retry');
+        Route::get('/', [ScanInboxController::class, 'index'])->name('index');
+        Route::get('/{id}/preview', [ScanInboxController::class, 'preview'])->whereNumber('id')->name('preview');
+        Route::post('/{id}/link', [ScanInboxController::class, 'link'])->whereNumber('id')->name('link');
+        Route::post('/{id}/ignore', [ScanInboxController::class, 'ignore'])->whereNumber('id')->name('ignore');
+        Route::post('/{id}/retry', [ScanInboxController::class, 'retry'])->whereNumber('id')->name('retry');
     });
     Route::middleware('permission:attachments.manage')->group(function () {
-        Route::post('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'store'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.store');
-        Route::delete('/attachments/{attachment}', [\App\Http\Controllers\AttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
+        Route::post('/{type}/{id}/attachments', [AttachmentController::class, 'store'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.store');
+        Route::delete('/attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
     });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php
 foreach (config('legacy_paths', []) as $legacyPath => $targetRoute) {
-    Route::get($legacyPath, \App\Http\Controllers\LegacyRedirectController::class)->defaults('_target', $targetRoute);
+    Route::get($legacyPath, LegacyRedirectController::class)->defaults('_target', $targetRoute);
 }

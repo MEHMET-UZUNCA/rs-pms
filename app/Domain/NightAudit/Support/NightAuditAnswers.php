@@ -27,7 +27,7 @@ class NightAuditAnswers
      * Her zaman Stop: çıkışı yapılmamış misafir ve açık kasa kapanışta kendiliğinden çözülemez. SORU-31: çıkışı yapılmamış misafir
      * Genel Ayarlar → Gece kapanışı → auto_extend_due_outs açıksa Continue olur (bir gece uzatılır); Varsayılan (Suite8): kapalı (Stop).
      */
-    public const FIXED = ['departures_pending', 'open_cashier_shifts', 'missing_country', 'unposted_nights'];
+    public const FIXED = ['departures_pending', 'open_cashier_shifts', 'missing_country', 'unposted_nights', 'imbalance_accounts'];
 
     public const ANSWERS = ['stop', 'continue'];
 

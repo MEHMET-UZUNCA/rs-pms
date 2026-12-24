@@ -133,7 +133,8 @@
             @endif
         </section>
 
-        {{-- Fidelio More Fields --}}
+        {{-- Fidelio More Fields (Genel ayarlar → Profil "Show More Fields tab"; kapalıyken alanlar gönderilmez, değerleri korunur) --}}
+        @if (\App\Support\GlobalSettings::value($currentProperty->id, 'profile', 'show_more_fields'))
         <section class="win !min-h-fit p-3 grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1.5 items-center content-start">
             <b class="col-span-2">{{ __('pms.prof.more_fields') }}</b>
             <span></span>
@@ -171,6 +172,7 @@
                 </div>
             @endif
         </section>
+        @endif
 
         @if ($individual)
             <section class="win !min-h-fit p-3">

@@ -181,6 +181,12 @@ class ProfileController extends Controller
             'address.city' => __('pms.prof.city'), 'address.state' => __('pms.prof.state'), 'address.country_code' => __('pms.prof.country'),
         ]);
         foreach (['no_mailing', 'no_emailing'] as $flag) {   // store_private_data formda yok (SORU-27); sütun Fidelio aktarımı için kalır
+            // Suite8 "Show More Fields tab" kapalıysa alanlar formda yok: kayıtlı değer değişmez, yeni profile varsayılan geçer
+            if (! GlobalSettings::value($p->id, 'profile', 'show_more_fields') && ! $request->has($flag)) {
+                $data += $profile ? [] : [$flag => $flag === 'no_mailing' && GlobalSettings::value($p->id, 'profile', 'no_mailing_on_new_profile')];
+
+                continue;
+            }
             $data[$flag] = $request->boolean($flag);
         }
         if ($request->has('wants_turndown')) {   // Turndown: formda yalnız ayar açıkken; yeni rezervasyonlara geçer
@@ -292,8 +298,8 @@ class ProfileController extends Controller
 
         $candidates = $merge->candidates($profile);
         $found = $q === '' ? collect() : Profile::query()->where('property_id', $profile->property_id)->where('type', $profile->type)->where('id', '!=', $profile->id)
-                ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
-                ->get(['id', 'display_name', 'birth_date', 'nationality_code']);
+            ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
+            ->get(['id', 'display_name', 'birth_date', 'nationality_code']);
         $ids = $candidates->pluck('id')->merge($found->pluck('id'))->push($profile->id)->map(fn ($id) => (int) $id)->unique()->values()->all();
 
         // SORU-48: onay penceresi taşınacakları söyler; cari hesaplı profil A/R hakkı olmadan birleştirilemez

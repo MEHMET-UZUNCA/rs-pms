@@ -7,6 +7,7 @@
 @endphp
 @section('title', __('pms.invoice.folio').' '.$folio->folio_number)
 @section('back', $back)
+@section('actions')@if ($phone !== null)<a href="{{ request()->fullUrlWithQuery(['phone' => $phone ? 0 : 1]) }}" data-phone-details>{{ __($phone ? 'pms.invoice.phone_hide' : 'pms.invoice.phone_show') }}</a>@endif@endsection
 @section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.invoice.folio')) }}</b>{{ __('pms.invoice.info_copy') }}<br>{{ __('pms.invoice.no') }} {{ $folio->folio_number }}@if ($folio->reservation_id) · {{ __('pms.billing.window', ['n' => $folio->window]) }}@endif @endsection
 @section('content')
 <dl class="meta">

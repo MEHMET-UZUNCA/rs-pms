@@ -20,7 +20,8 @@ class RegistrationCardService
 
     /** Şablonda kullanılabilen alanlar (ayar ekranında listelenir). */
     public const FIELDS = ['guest_name', 'first_name', 'last_name', 'confirmation_number', 'arrival_date', 'departure_date', 'nights', 'room', 'room_type',
-        'adults', 'children', 'rate_code', 'company', 'agent', 'hotel', 'business_date'];
+        'adults', 'children', 'rate_code', 'company', 'agent', 'hotel', 'business_date',
+        'hotel_zip', 'hotel_mobile', 'hotel_fax', 'bank_name', 'bank_account', 'bank_clearing', 'bank_iban', 'bank_bic'];   // Genel ayarlar → Otel bilgileri
 
     /** @return array<string, mixed> yazdırma görünümünün bir kartlık verisi */
     public function card(Reservation $r, ?string $lang = null): array
@@ -72,6 +73,7 @@ class RegistrationCardService
         $profile = $r->profile;
         $name = fn (?int $id) => $id ? (string) Profile::whereKey($id)->value('display_name') : '';
         $property = DB::table('pms_properties')->where('id', $r->property_id)->first(['name', 'current_business_date']);
+        $hotel = GlobalSettings::get((int) $r->property_id, 'generic');
 
         return [
             'guest_name' => (string) $profile?->display_name, 'first_name' => (string) $profile?->first_name, 'last_name' => (string) $profile?->last_name,
@@ -82,7 +84,8 @@ class RegistrationCardService
             'adults' => (string) $r->adults, 'children' => (string) ((int) $r->children + (int) $r->infants), 'rate_code' => (string) $r->rateCode?->code,
             'company' => $name($r->company_profile_id), 'agent' => $name($r->agent_profile_id),
             'hotel' => (string) $property?->name, 'business_date' => $property?->current_business_date ? date('d.m.Y', strtotime($property->current_business_date)) : '',
-        ];
+            'hotel_zip' => (string) $hotel['zip'], 'hotel_mobile' => (string) $hotel['mobile'], 'hotel_fax' => (string) $hotel['fax'],
+        ] + array_map('strval', array_intersect_key($hotel, array_flip(['bank_name', 'bank_account', 'bank_clearing', 'bank_iban', 'bank_bic'])));
     }
 
     /**

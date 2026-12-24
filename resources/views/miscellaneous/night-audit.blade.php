@@ -33,6 +33,14 @@
                                     <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.account', $fa)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach
                         </tbody></table>
+                    @elseif ($count && $code === 'imbalance_accounts')
+                        <table class="grid-table mt-2"><tbody>
+                            @foreach ($check['items'] as $f)
+                                <tr><td class="w-24 font-semibold">{{ $f->folio_number }}</td><td>{{ $f->reservation?->profile?->display_name ?? $f->name }}</td><td class="text-muted">{{ $f->reservation?->confirmation_number }}</td>
+                                    <td class="text-right tabular-nums">{{ number_format((float) $f->balance, 2, ',', '.') }}</td>
+                                    <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="$f->reservation_id ? route('billing.reservation', [$f->reservation_id, 'window' => $f->window]) : route('billing.account', $f)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
+                            @endforeach
+                        </tbody></table>
                     @elseif ($count && $code !== 'open_cashier_shifts')
                         <table class="grid-table mt-2"><tbody>
                             @foreach ($check['items'] as $r)
