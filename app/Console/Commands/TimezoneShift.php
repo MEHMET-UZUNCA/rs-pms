@@ -54,7 +54,7 @@ class TimezoneShift extends Command
     ];
 
     /** Bu projenin çalışırken veritabanına yazan servisleri (docs/15 §15.9 cron satırları, routes/console.php) */
-    public const SERVICES = ['pms:simphony-listen', 'pms:interface-listen', 'queue:work', 'pms:simphony-ifc8-import', 'pms:migration-live',
+    public const SERVICES = ['pms:simphony-listen', 'pms:interface-listen', 'queue:work', 'pms:simphony-ifc8-import', 'pms:simphony-relay-import', 'pms:migration-live',
         'pms:fidelio-sync', 'pms:scan-inbox', 'pms:scheduled-tasks'];
 
     /** Saat değil sayı tutan ya da geçici çerçeve tabloları */

@@ -11,6 +11,7 @@ use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
+use App\Domain\Pos\Simphony\RelayStatus;
 use App\Support\BackgroundServices;
 use App\Support\DbTimezone;
 use App\Support\GlobalSettings;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  *  - Bakım modu: açıksa HATA (site 503), son güncelleme günlüğü ve yapılacak komut.
  *  - Kuyruk: işçi başka bağlantıyı dinliyorsa (QUEUE_CONNECTION ile crontab uyuşmazlığı) HATA, nedeni ve çözümü.
  *  - Zamanlayıcı, kuyruk ve arayüz dinleyicileri (Simphony, santral, TV): Heartbeat kaydı (Ayarlar → Arka plan servisleri ile aynı sınırlar).
+ *  - Simphony aktarıcısı (docs/04 §4.8; yalnız kullanılıyorsa): süreç, port, IFC8 bağlantısı, kopyalanamayan / işlenmeyen ileti (RelayStatus).
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
  *    Paralel dönemde (RS PMS'te kapanış kapalı) geride kalan iş günü bilgi satırıdır: RS ve eski PMS'in açık günü.
  *  - Döviz kurları (tesis başına): bugünün kuru bankadan alındı mı (sabah çekiminden önce dünkü yeter); kaynak elle ise iş gününün kurları.
@@ -147,11 +149,24 @@ class SystemHealth
     private function services(int $propertyId): void
     {
         foreach (BackgroundServices::list($propertyId) as $s) {
+            if ($s['key'] === 'simphony-relay') {
+                if ($relay = RelayStatus::health(DB::table('pms_pos_interfaces')->where('property_id', $propertyId)->where('system', 'simphony')->orderBy('id')->first())) {
+                    $this->add('Simphony aktarıcı', ...$relay);
+                }
+
+                continue;
+            }
             [$state, $last] = BackgroundServices::state($s);
             $name = 'Servis: '.$s['key'].($s['name'] ? ' ('.$s['name'].')' : '');
             $seen = $last ? 'son sinyal '.$last->locale('tr')->diffForHumans() : 'hiç sinyal yok';
             if ($state === 'running' && str_starts_with($s['key'], 'interface-')) {
                 $this->link($propertyId, substr($s['key'], 10), $name, $seen);
+
+                continue;
+            }
+            if ($s['key'] === 'simphony' && $state === 'running'
+                && ($error = DB::table('pms_pos_interfaces')->where('property_id', $propertyId)->where('system', 'simphony')->orderBy('id')->value('log_error'))) {
+                $this->add($name, 'warn', "{$seen}; {$error}");   // okuyucu çalışıyor ama log klasörü boş / okunamıyor
 
                 continue;
             }

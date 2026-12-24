@@ -70,7 +70,7 @@ esac
 # Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez; cron (flock -n, docs/15 §15.9) her dakika yeniden
 # başlatır. Önce bunlar durdurulur ve cron'un kilit dosyaları betik bitene kadar burada tutulur (scripts/geri-yukle.sh ile aynı).
 LOCK_DIR="${RS_PMS_LOCK_DIR:-$HOME}"
-SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
+SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:simphony-relay-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
 hold_services() {
     local name fd entry p
     local fds=()

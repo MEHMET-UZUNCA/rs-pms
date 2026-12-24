@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Pos\Simphony\RelayStatus;
 use App\Http\Controllers\Controller;
 use App\Support\BackgroundServices;
 use Illuminate\View\View;
@@ -27,7 +28,9 @@ class ServicesController extends Controller
                 // İşçi uygulamanın işleri koyduğu bağlantıyı dinler (QUEUE_CONNECTION); farklıysa işler hiç alınmaz
                 'queue' => ['cron' => $line('queue:work '.BackgroundServices::queueConnection().' --sleep=3 --tries=3 --max-time=3600', 'queue', 'queue'), 'link' => null],
                 // IFC8 log klasörü: zamanlayıcı okur, ayrı crontab satırı gerekmez
-                'simphony' => ['cron' => $s['source'] === 'ifc8_log' ? null : $line('pms:simphony-listen', 'simphony', 'simphony'), 'link' => route('setup.simphony')],
+                'simphony' => ['cron' => in_array($s['source'], ['ifc8_log', 'relay'], true) ? null : $line('pms:simphony-listen', 'simphony', 'simphony'), 'link' => route('setup.simphony')],
+                // Aktarıcı Laravel'siz ayrı süreçtir, ikinci kopya kendiliğinden çıkar (kilit ve bakım modu istemez)
+                'simphony-relay' => ['cron' => RelayStatus::cron(), 'link' => route('setup.simphony')],
                 'interface-pbx' => ['cron' => $line('pms:interface-listen --kind=pbx', 'pbx', 'pbx'), 'link' => route('setup.pbx')],
                 'interface-tv' => ['cron' => $line('pms:interface-listen --kind=tv', 'tv', 'tv'), 'link' => route('setup.pbx')],
             };

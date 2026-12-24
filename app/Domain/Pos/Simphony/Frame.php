@@ -59,7 +59,7 @@ final class Frame
 
     public function encode(): string
     {
-        $body = $this->source.self::STX.self::FS.$this->sequence.' '.$this->type;
+        $body = $this->source.self::STX.self::FS.$this->sequence.($this->retransmit ? 'R' : ' ').$this->type;
         foreach ($this->fields as $field) {
             $body .= self::FS.$field;
         }

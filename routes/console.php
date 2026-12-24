@@ -38,6 +38,9 @@ Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Ni
 // Simphony IFC8 log klasörü (Ayarlar → Simphony, kaynak "IFC8 log"): her dakika başlar, dakika boyunca 10 saniyede bir okur. Kaynak doğrudansa hemen çıkar.
 Schedule::command('pms:simphony-ifc8-import')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
+// Simphony aktarıcısının kopyası (kaynak "aktarıcı", docs/04 §4.8): dakika boyunca 2 saniyede bir. Aktarımın kendisi ayrı süreçtir, buna bağlı değildir.
+Schedule::command('pms:simphony-relay-import')->everyMinute()->withoutOverlapping(5)->runInBackground();
+
 // Fidelio aktarımı (Ayarlar → Fidelio aktarımı): otomatik açıksa ayarlanan aralıkla bir dilim (yarım ay) profil aktarır
 Schedule::command('pms:fidelio-sync')->everyMinute()->withoutOverlapping(60)->runInBackground();
 

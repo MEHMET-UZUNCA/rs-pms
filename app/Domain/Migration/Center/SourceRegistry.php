@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Geçiş kaynakları. PMS: eski sistemin veritabanı bağdaştırıcısı. POS: kasa sisteminin RS PMS'e ulaşma yolu
- * (IFC8 log klasörü — eski PMS canlıyken; doğrudan bağlantı — geçişten sonra). Yeni kaynak buraya eklenir.
+ * (IFC8 log klasörü ya da aktarıcı — eski PMS canlıyken; doğrudan bağlantı — geçişten sonra). Yeni kaynak buraya eklenir.
  */
 class SourceRegistry
 {
@@ -23,6 +23,7 @@ class SourceRegistry
     /** POS kaynağı → Simphony arayüz kaydının (pms_pos_interfaces) kaynak değeri; arayüz tesis başına tektir. */
     public const POS = [
         'simphony_ifc8' => 'ifc8_log',
+        'simphony_relay' => 'relay',
         'simphony_direct' => 'direct',
     ];
 

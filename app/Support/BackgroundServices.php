@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Domain\Pos\Simphony\RelayStatus;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,6 +24,7 @@ class BackgroundServices
             ['key' => 'scheduler', 'needed' => true, 'limit' => 3, 'name' => null, 'source' => null],
             ['key' => 'queue', 'needed' => true, 'limit' => 12, 'name' => null, 'source' => null],
             ['key' => 'simphony', 'needed' => (bool) $simphony, 'limit' => 2, 'name' => null, 'source' => $simphony?->source],
+            ['key' => 'simphony-relay', 'needed' => $simphony?->source === 'relay', 'limit' => 2, 'name' => null, 'source' => null],
             ['key' => 'interface-pbx', 'needed' => (bool) $pbx?->is_active, 'limit' => 2, 'name' => $pbx?->name, 'source' => null],
             ['key' => 'interface-tv', 'needed' => (bool) $tv?->is_active, 'limit' => 2, 'name' => $tv?->name, 'source' => null],
         ];
@@ -62,9 +65,15 @@ class BackgroundServices
         return $c === 'sync' ? 'database' : $c;
     }
 
-    /** @param array{key: string, needed: bool, limit: int} $service @return array{0: 'running'|'stopped'|'not_needed', 1: ?\Illuminate\Support\Carbon} */
+    /** @param array{key: string, needed: bool, limit: int} $service @return array{0: 'running'|'stopped'|'not_needed', 1: ?Carbon} */
     public static function state(array $service): array
     {
+        if ($service['key'] === 'simphony-relay') {   // veritabanına bağlanmaz: sinyali kendi durum dosyasıdır
+            $relay = RelayStatus::read();
+
+            return [$service['needed'] && $relay['running'] ? 'running' : ($service['needed'] ? 'stopped' : 'not_needed'),
+                isset($relay['written_at']) ? Carbon::createFromTimestamp($relay['written_at'], config('app.timezone')) : null];
+        }
         $last = Heartbeat::last($service['key']);
 
         return [$last && $last->gt(now()->subMinutes($service['limit'])) ? 'running' : ($service['needed'] ? 'stopped' : 'not_needed'), $last];

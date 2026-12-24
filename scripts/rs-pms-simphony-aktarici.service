@@ -1,0 +1,23 @@
+# Simphony aktarıcısı (systemd; docs/04 §4.8, docs/28 §28.9). Laravel ve veritabanından bağımsızdır; Ayarlar → Simphony'de kapalıyken port açmaz.
+# Kurulum: sudo cp scripts/rs-pms-simphony-aktarici.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          && sudo systemctl enable --now rs-pms-simphony-aktarici
+# CWP'de User=pms ve yollar /home/pms/rs-pms. MariaDB'ye bağlanmaz: After=mariadb yazılmaz.
+[Unit]
+Description=RS PMS Simphony relay (Simphony - RS PMS - IFC8)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=www-data
+WorkingDirectory=/var/www/rs-pms
+ExecStart=/usr/bin/php scripts/simphony-aktarici.php
+Restart=always
+RestartSec=2
+KillMode=mixed
+TimeoutStopSec=15
+StandardOutput=append:/var/www/rs-pms/storage/logs/simphony-aktarici.log
+StandardError=inherit
+
+[Install]
+WantedBy=multi-user.target

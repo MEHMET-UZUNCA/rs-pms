@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Center\NegotiatedRateImport;
 use App\Domain\Migration\Center\SourceRegistry;
 use App\Domain\Migration\LegacyCodeBackfill;
 use App\Domain\Migration\LegacyMissingCodes;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
@@ -38,7 +40,7 @@ class MigrationCenterController extends Controller
             'settings' => $settings, 'adapter' => $adapter, 'transfer' => $adapter->transfer($p->id), 'pos' => SourceRegistry::posInterface($p->id),
             'statuses' => $this->center->statuses($p->id), 'checks' => $checks, 'checklist' => $this->center->checklist($p->id),
             // Kurulacak bileşenler (CLI'nin son denetimi + zamanlayıcı nabzı + son bağlantı denemesi)
-            'components' => $settings->pmsSource() === 'fidelio_suite8' ? app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->panel($p->id) : null,
+            'components' => $settings->pmsSource() === 'fidelio_suite8' ? app(ConnectionCheck::class)->panel($p->id) : null,
             // Eksik kodlar (aktarımın gördüğü, RS PMS'te olmayan; açılan / elle tanımlanan düşer)
             'missingCodes' => $settings->pmsSource() === 'fidelio_suite8' ? LegacyMissingCodes::pending($p->id) : null,
             'backfill' => $settings->pmsSource() === 'fidelio_suite8' ? LegacyCodeBackfill::state($p->id) : null,
@@ -53,9 +55,13 @@ class MigrationCenterController extends Controller
         $p = app(Property::class);
         $data = $request->validate(['mode' => ['required', Rule::in(MigrationSettings::MODES)], 'pms_source' => ['required', Rule::in(array_keys(SourceRegistry::PMS))],
             'pos_source' => ['nullable', Rule::in(array_keys(SourceRegistry::POS))]]);
+        $pos = SourceRegistry::posInterface($p->id);
+        $source = SourceRegistry::POS[$data['pos_source'] ?? ''] ?? null;
+        if ($pos && $source && $source !== $pos->source && in_array('relay', [$source, $pos->source], true)) {
+            return back()->withInput()->with('error', __('pms.simphony.err_relay_here'));   // adresler ve canlı bağlantı denetimi o ekranda
+        }
         $settings = MigrationSettings::for($p->id);
         $changed = $settings->update(['mode' => $data['mode'], 'pms_source' => $data['pms_source']], $request->user()->id);
-        $pos = SourceRegistry::posInterface($p->id);
         if ($pos && ! empty($data['pos_source']) && ($pos->source ?? 'direct') !== SourceRegistry::POS[$data['pos_source']]) {
             DB::table('pms_pos_interfaces')->where('id', $pos->id)->update(['source' => SourceRegistry::POS[$data['pos_source']], 'updated_at' => now()]);
             Audit::record('settings', $p->id, 'updated', ['pos_source' => $pos->source ?? 'direct'], ['pos_source' => SourceRegistry::POS[$data['pos_source']]], MigrationSettings::KEY, $p->id);
@@ -178,7 +184,7 @@ class MigrationCenterController extends Controller
     }
 
     /** SORU-12: anlaşmalı fiyatlar eski PMS'in CSV dışa aktarımından (profil eski no, fiyat kodu, başlangıç, bitiş, sıra). */
-    public function negotiatedRates(Request $request, \App\Domain\Migration\Center\NegotiatedRateImport $import): RedirectResponse
+    public function negotiatedRates(Request $request, NegotiatedRateImport $import): RedirectResponse
     {
         $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']], [], ['file' => __('pms.migration.neg_file')]);
         $r = DB::transaction(fn () => $import->run(app(Property::class)->id, $request->file('file')->getRealPath(), $request->user()->id));

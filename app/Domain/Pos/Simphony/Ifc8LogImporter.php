@@ -43,7 +43,8 @@ class Ifc8LogImporter
      */
     public const PARALLEL = 'not_posted:parallel';
 
-    private int $posted = 0;
+    /** Bu çalışmada folyoya yazılan çek */
+    public int $posted = 0;
 
     public function __construct(private readonly Ifc8LogReader $reader, private readonly MessageHandler $handler) {}
 
@@ -82,11 +83,14 @@ class Ifc8LogImporter
             $chunk = (string) fread($h, $size - $from);
             fclose($h);
             // IFC8 her yazışta son satırın biçim kodlarını ve kapanış "\par }" satırını yeniden yazar: son log satırı bir sonraki tura kalır.
-            $end = strrpos($chunk, "\n\\par [");
-            if ($end === false) {
-                continue;
+            // Günü bitmiş dosyaya (yenisi açılmış, 10 dakikadır yazılmıyor) artık satır gelmez: sonuna kadar okunur, günün son çeki kaybolmaz.
+            if ($file === end($files) || time() - filemtime($file) < 600) {
+                $end = strrpos($chunk, "\n\\par [");
+                if ($end === false) {
+                    continue;
+                }
+                $chunk = substr($chunk, 0, $end + 1);
             }
-            $chunk = substr($chunk, 0, $end + 1);
             $offsets[$name] = [$from + strlen($chunk), $head];
             $stats['files']++;
             foreach ($this->reader->parse($chunk) as $e) {
@@ -99,7 +103,7 @@ class Ifc8LogImporter
                     [$r, $id] = $this->record($interface, $pending[$key], $a);
                     unset($pending[$key]);
                     $stats[$r] = ($stats[$r] ?? 0) + 1;
-                    if ($id) {
+                    if ($id && $r !== 'duplicate') {
                         unset($recent[$check]);
                         $recent[$check] = $id;
                     }
@@ -114,7 +118,9 @@ class Ifc8LogImporter
         $recent = array_slice($recent, -200, null, true);
         DB::table('pms_settings')->updateOrInsert(['property_id' => $interface->property_id, 'key' => self::STATE],
             ['value' => json_encode(['offsets' => $offsets, 'pending' => $pending, 'recent' => $recent]), 'updated_at' => now(), 'created_at' => now()]);
-        DB::table('pms_pos_interfaces')->where('id', $interface->id)->update(['log_last_read_at' => now(), 'last_heartbeat_at' => now(), 'log_error' => null]);
+        // Bağlantısı düşmüş paylaşımın yerinde boş klasör kalır: "okundu, çek yok" değil, uyarı görünsün
+        DB::table('pms_pos_interfaces')->where('id', $interface->id)->update(['log_last_read_at' => now(), 'last_heartbeat_at' => now(),
+            'log_error' => $files === [] ? Str::limit(__('pms.simphony.err_no_files', ['path' => $dir]), 250, '') : null]);
         Heartbeat::beat('simphony', 0);
         $stats['posted'] = $this->posted;
         unset($stats['duplicate']);
@@ -123,20 +129,27 @@ class Ifc8LogImporter
     }
 
     /**
+     * Fidelio'nun cevapladığı tek istek → pms_pos_postings. IFC8 logu ve aktarıcı (RelayImporter, kendi $key'i ile) aynı yolu kullanır.
+     *
      * @param  array<string, mixed>  $req
      * @param  array<string, string>  $answer
-     * @return array{0: string, 1: ?int} durum ve yeni kaydın id'si
+     * @param  string  $at  isteğin saati (Y-m-d H:i:s; log satırının ya da aktarıcının saati)
+     * @return array{0: string, 1: ?int} durum (accepted / rejected / duplicate) ve yeni kaydın ya da öteki kaynaktan gelmiş eşinin id'si
      */
-    private function record(object $interface, array $req, array $answer): array
+    public function record(object $interface, array $req, array $answer, string $source = 'ifc8', ?string $key = null, ?string $at = null): array
     {
         $date = (string) ($req['Date'] ?? '');   // yymmdd
         // Aynı çekte iptal / düzeltme / bölünmüş ödeme ayrı isteklerdir (çek saati aynı kalır): ödeme tipi, tutar ve log zamanı da anahtarda
-        $key = 'ifc8:'.implode(':', [$date.($req['Time'] ?? ''), ltrim($req['WSNum'] ?? '', '0'), trim($req['PostNum'] ?? ''), $req['CheckNum'] ?? '',
+        $key ??= 'ifc8:'.implode(':', [$date.($req['Time'] ?? ''), ltrim($req['WSNum'] ?? '', '0'), trim($req['PostNum'] ?? ''), $req['CheckNum'] ?? '',
             $req['PaymentMethod'] ?? '', $req['TotalAmount'] ?? '', str_replace(['.', '/', ':'], '', $req['_stamp'] ?? '')]);
         if (DB::table('pms_pos_postings')->where('idempotency_key', $key)->exists()) {
             return ['duplicate', null];
         }
         $ok = ($answer['AnswerStat'] ?? '') === 'OK';
+        $at ??= self::stampTime((string) ($req['_stamp'] ?? ''));
+        if ($twin = $this->twin($interface, $req, $ok, $source, $key, $at)) {
+            return ['duplicate', $twin];
+        }
         $amount = fn (string $k) => round(((int) ($req[$k] ?? 0)) / 100, 2);
         $series = function (string $prefix) use ($req, $amount) {
             $out = [];
@@ -158,8 +171,8 @@ class Ifc8LogImporter
             'property_id' => $p->id, 'interface_id' => $interface->id, 'outlet_id' => $outletId, 'rvc_number' => $rvc, 'check_number' => (string) ($req['CheckNum'] ?? ''),
             'workstation' => ltrim((string) ($req['WSNum'] ?? ''), '0') ?: null, 'employee_number' => $req['UserID'] ?? null, 'covers' => (int) ($req['Covers'] ?? 0),
             'pos_business_date' => strlen($date) === 6 ? (MessageHandler::posDate('20'.$date) ?: null) : null,
-            'business_date' => $p->current_business_date->toDateString(), 'room_number' => $room !== '' ? $room : ($answerRoom !== '' ? $answerRoom : 'POS'), 'total_amount' => $amount('TotalAmount'),
-            'subtotals' => json_encode(['source' => 'ifc8', 'tender' => (int) ($req['PaymentMethod'] ?? 0), 'sales' => $series('Subtotal'), 'discounts' => $series('Discount'),
+            'business_date' => $p->current_business_date->toDateString(), 'room_number' => mb_substr($room !== '' ? $room : ($answerRoom !== '' ? $answerRoom : 'POS'), 0, 10), 'total_amount' => $amount('TotalAmount'),
+            'subtotals' => json_encode(['source' => $source, 'at' => $at, 'tender' => (int) ($req['PaymentMethod'] ?? 0), 'sales' => $series('Subtotal'), 'discounts' => $series('Discount'),
                 'services' => $series('ServiceCharge') ?: $series('Service'), 'taxes' => $series('Tax'), 'serving_period' => $req['ServingTime'] ?? null,
                 'time' => $req['Time'] ?? null, 'guest_name' => $answer['GuestName'] ?? ($req['GuestName'] ?? null), 'fidelio_guest' => $answer['GuestNum'] ?? null]),
             'status' => $ok ? 'accepted' : 'rejected', 'reject_reason' => $ok ? null : Str::limit((string) ($answer['ClearText'] ?? ''), 30, ''),
@@ -186,11 +199,65 @@ class Ifc8LogImporter
         return [$ok ? 'accepted' : 'rejected', $id];
     }
 
+    /** Log saatindeki yıl yok ("AA.GG/SS:DD:SS"): bugüne göre en yakın geçmiş yıl. */
+    public static function stampTime(string $stamp): ?string
+    {
+        if (! preg_match('#^(\d\d)\.?(\d\d)/?(\d\d):?(\d\d):?(\d\d)$#', $stamp, $m) || ! checkdate((int) $m[1], (int) $m[2], 2024)) {
+            return null;
+        }
+        $year = (int) now()->year;
+        $at = CarbonImmutable::parse("{$year}-{$m[1]}-{$m[2]} {$m[3]}:{$m[4]}:{$m[5]}");
+
+        return ($at->gt(now()->addDays(2)) ? $at->subYearNoOverflow() : $at)->toDateTimeString();
+    }
+
+    /** Aynı istek öteki kaynaktan (IFC8 logu ↔ aktarıcı) gelmişse saatleri en çok bu kadar ayrılır (iki bilgisayarın saati). */
+    private const TWIN_SECONDS = 600;
+
+    /**
+     * Kaynak değişince (aktarıcı ↔ log klasörü) aynı istek iki yoldan da okunur ve iki kaynağın anahtarı farklıdır. Öteki kaynaktan gelmiş,
+     * aynı çek + kasa + ödeme tipi + tutar + sonuç ve yakın saatli kayıt bu isteğin eşidir: işaretlenir, ikinci kez yazılmaz. Eşleme bire
+     * birdir: aynı çekte +180, −180, yine +180 iki kaynakta da üç istektir.
+     *
+     * @param  array<string, mixed>  $req
+     */
+    private function twin(object $interface, array $req, bool $ok, string $source, string $key, ?string $at): ?int
+    {
+        if ($at === null) {
+            return null;
+        }
+        $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('rvc_number', (int) ($req['SalesOutlet'] ?? 0))
+            ->where('check_number', (string) ($req['CheckNum'] ?? ''))->where('total_amount', round(((int) ($req['TotalAmount'] ?? 0)) / 100, 2))
+            ->where('status', $ok ? 'accepted' : 'rejected')->where(fn ($q) => $q->where('idempotency_key', 'like', 'ifc8:%')->orWhere('idempotency_key', 'like', 'relay:%'))
+            ->where('idempotency_key', 'not like', $source.':%')->orderBy('id')->get(['id', 'workstation', 'subtotals', 'idempotency_key', 'reject_reason']);
+        $best = null;
+        foreach ($rows as $row) {
+            $sub = json_decode((string) $row->subtotals, true) ?: [];
+            if (($sub['twin'] ?? null) === $key) {
+                return (int) $row->id;   // aynı dosya yeniden okunuyor
+            }
+            $seen = $sub['at'] ?? self::stampTime(preg_replace('/^.*:(\d{4})(\d{6})$/', '$1$2', (string) $row->idempotency_key));   // eski kayıt: saat anahtarda
+            if (isset($sub['twin']) || ! $seen || (string) $row->workstation !== ltrim((string) ($req['WSNum'] ?? ''), '0')
+                || (int) ($sub['tender'] ?? 0) !== (int) ($req['PaymentMethod'] ?? 0) || $row->reject_reason === RelayImporter::NO_ANSWER) {
+                continue;
+            }
+            $gap = abs(CarbonImmutable::parse($seen)->diffInSeconds(CarbonImmutable::parse($at)));
+            if ($gap <= self::TWIN_SECONDS && ($best === null || $gap < $best[0])) {
+                $best = [$gap, (int) $row->id];
+            }
+        }
+        if ($best) {
+            DB::table('pms_pos_postings')->where('id', $best[1])->update(['subtotals->twin' => $key]);
+        }
+
+        return $best[1] ?? null;
+    }
+
     /**
      * Folyoya yazılamamış çekler: bekleyen (PENDING: yazma yarıda kaldı) ve gece kapanışında tutulan (AUDIT_HELD). Saklanan istekle yeniden
      * yazılır; idempotency anahtarı aynı olduğundan iki kez yazılmaz, kapanış hâlâ sürüyorsa beklenir. Neden yazma başarılı olana dek silinmez.
      */
-    private function retryUnposted(object $interface): void
+    public function retryUnposted(object $interface): void
     {
         if (! $interface->log_post_to_folio) {
             return;

@@ -8,6 +8,7 @@ use App\Domain\Pos\Simphony\Ifc8LogReader;
 use App\Domain\Pos\Simphony\MessageHandler;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\Health\SystemHealth;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -129,6 +130,31 @@ class Ifc8LogImportTest extends DomainTestCase
         $this->write($lines[0]."\r\n".self::TICK.$lines[1]."\r\n".self::TICK);
         $this->assertSame(1, $this->import()['accepted']);
         $this->assertSame(1, DB::table('pms_pos_postings')->count());
+    }
+
+    /** Günü bitmiş dosyanın son satırı da okunur (yeni günün dosyası açılmış); içinde yazılan dosyada son satır yine bekler. */
+    public function test_last_check_of_a_finished_day_is_not_lost(): void
+    {
+        $lines = explode("\r\n", self::roomCharge());
+        $this->write($lines[0]."\r\n".$lines[1]."\r\n");
+        touch($this->dir.'/M87POS_SPH_IFC1_12.01.RTF', time() - 3600);
+        $this->assertSame(0, $this->import()['accepted']);   // yenisi yok: dosya sürüyor olabilir
+        $this->write(self::TICK, 'M87POS_SPH_IFC1_12.02.RTF');
+        $this->assertSame(1, $this->import()['accepted']);
+        $this->import();
+        $this->assertSame(1, DB::table('pms_pos_postings')->count());
+    }
+
+    /** Paylaşımın bağlantısı düşünce yerinde boş klasör kalır: sessizce "okundu" görünmez. */
+    public function test_empty_folder_is_reported(): void
+    {
+        $this->import();
+        $this->assertStringContainsString($this->dir, (string) DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->value('log_error'));
+        $row = collect(app(SystemHealth::class)->run())->first(fn ($r) => str_starts_with($r['check'], 'Servis: simphony'));
+        $this->assertSame('warn', $row['status']);
+        $this->write(self::TICK);
+        $this->import();
+        $this->assertNull(DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->value('log_error'));
     }
 
     public function test_post_to_folio_uses_outlet_mappings_like_direct_link(): void

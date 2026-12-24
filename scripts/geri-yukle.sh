@@ -101,7 +101,7 @@ sql() { "$CLIENT" --defaults-extra-file="$CNF" "$@"; }
 # dakika yeniden başlatır. Geri yüklemede önce bunlar durdurulur ve cron'un kilit dosyaları betik bitene kadar bu betikte tutulur:
 # güvenlik yedeğinden sonra hiçbir Simphony çeki ya da yazma kaybolmaz. Kilitler betik çıkınca (hata dahil) kendiliğinden bırakılır.
 LOCK_DIR="${RS_PMS_LOCK_DIR:-$HOME}"
-SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
+SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:simphony-relay-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
 hold_services() {
     local name fd entry p
     local fds=()

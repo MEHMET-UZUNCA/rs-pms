@@ -47,4 +47,7 @@ return [
         'fetch_size' => (int) env('PMS_FIDELIO_FETCH_SIZE', 500),
     ],
 
+    // Simphony aktarıcısının dosyaları (docs/04 §4.8); scripts/simphony-aktarici.php'nin varsayılanıyla aynı
+    'simphony_relay' => ['dir' => storage_path('app/simphony-relay')],
+
 ];
