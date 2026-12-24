@@ -37,6 +37,7 @@ use App\Http\Controllers\Reservations\QuickReservationController;
 use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
+use App\Http\Controllers\Reservations\ShareNewReservationController;
 use App\Http\Controllers\Reservations\TurnawayController;
 use App\Http\Controllers\Reservations\WaitlistController;
 use App\Http\Controllers\Setup\AuditLogController;
@@ -174,6 +175,8 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{reservation}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
+            Route::get('/{reservation}/share-new', [ShareNewReservationController::class, 'create'])->whereNumber('reservation')->name('share-new');
+            Route::post('/{reservation}/share-new', [ShareNewReservationController::class, 'store'])->whereNumber('reservation')->name('share-new.store');
             Route::post('/{reservation}/share-price', [ReservationCardController::class, 'sharePrices'])->whereNumber('reservation')->name('share-price');
             Route::post('/{reservation}/share-role', [ReservationCardController::class, 'shareRole'])->whereNumber('reservation')->name('share-role');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');

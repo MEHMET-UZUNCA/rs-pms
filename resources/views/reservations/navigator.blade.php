@@ -115,6 +115,7 @@
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['tentative', 'confirmed'], true)) data-url-no-show="{{ route('reservations.no-show', $r) }}" data-url-no-show-form="{{ route('reservations.no-show-form', $r) }}" @endif
+                                @if ($canCancel && ! $r->is_day_use && in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'in_house'], true)) data-url-share-new="{{ route('reservations.share-new', $r) }}" @endif
                                 @if ($canQueue && in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
                                 @foreach ($columns as $col)
@@ -199,6 +200,8 @@
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undoCheckout" data-hotkey="alt+y"><span class="truncate" title="{{ __('pms.res.undo_check_out') }}">{{ __('pms.res.undo_check_out_short') }}</span> <span class="kbd ml-auto">Alt+Y</span></button></form>
             @endcan
             @if ($canCancel)
+                {{-- Suite8 Options → Share with new reservation --}}
+                <a class="btn btn-side" data-needs-selection="res-grid" data-action="shareNew" data-hotkey="alt+s"><span class="truncate" title="{{ __('pms.share.new') }}">{{ __('pms.share.new_short') }}</span> <span class="kbd ml-auto">Alt+S</span></a>
                 <button type="button" form="no-show-form" class="btn btn-side" data-needs-selection="res-grid" data-action="noShow" data-modal-open="no-show-dialog" data-hotkey="alt+h">{{ __('pms.nsh.button') }} <span class="kbd ml-auto">Alt+H</span></button>
                 <button type="button" form="cancel-form" class="btn btn-side" data-needs-selection="res-grid" data-action="cancel" data-modal-open="cancel-dialog" data-hotkey="alt+x">{{ __('pms.res.cancel') }} <span class="kbd ml-auto">Alt+X</span></button>
             @endif

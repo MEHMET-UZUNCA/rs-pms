@@ -107,7 +107,7 @@ class ReservationCardController extends Controller
         }
         try {
             $reservation = DB::transaction(function () use ($service, $data, $property, $request) {
-                $profileId = ($data['profile_id'] ?? null) ?: $this->newGuest($property->id, $data, $request->user()->id);
+                $profileId = ($data['profile_id'] ?? null) ?: self::newGuest($property->id, $data, $request->user()->id);
                 if (empty($data['tax_exemption_id'])) {
                     unset($data['tax_exemption_id']);   // SORU-13: boşsa profilden gelir
                 }
@@ -411,7 +411,8 @@ class ReservationCardController extends Controller
             && Gate::forUser(($request ?? request())->user())->allows('permission', 'reservations.tax_exemption');
     }
 
-    private function newGuest(int $propertyId, array $data, int $userId): int
+    /** Karttan ve "Yeni rezervasyonla paylaş" ekranından yeni misafir profili. */
+    public static function newGuest(int $propertyId, array $data, int $userId): int
     {
         $last = trim($data['last_name']);
         $first = trim((string) ($data['first_name'] ?? ''));

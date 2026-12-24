@@ -23,15 +23,7 @@
 
     {{-- HATA-122: yeni misafir için kopya profil adayları --}}
     @if ($new && ($dups = session('duplicates')))
-        <div class="flash flash-error m-2 mb-0 flex flex-col gap-1" role="alert" data-profile-duplicates>
-            <b>{{ __('pms.prof.dup_title') }}</b>
-            <table class="grid-table bg-panel">
-                <tbody>@foreach ($dups as $dup)<tr><td class="font-semibold">{{ $dup['display_name'] }}</td><td>{{ $dup['birth_date'] ? \Carbon\Carbon::parse($dup['birth_date'])->format('d.m.Y') : '' }}</td>
-                    <td>{{ collect($dup['reasons'])->map(fn ($x) => __('pms.merge.reasons.'.$x))->implode(', ') }}</td>
-                    <td><button name="use_profile_id" value="{{ $dup['id'] }}" class="btn !h-6">{{ __('pms.prof.dup_use') }}</button></td></tr>@endforeach</tbody>
-            </table>
-            <div><button name="duplicates_confirmed" value="1" class="btn">{{ __('pms.prof.dup_save_anyway') }}</button></div>
-        </div>
+        @include('reservations._profile-duplicates')
     @endif
     <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
         @foreach ($tabs as $tab => $key)
@@ -60,25 +52,7 @@
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-2">
                 <legend class="px-1 text-[12px] text-muted">{{ __('pms.card.guest') }}</legend>
                 @if ($new)
-                    @php $preGuest = ($pre = old('profile_id', $r->profile_id)) ? \App\Domain\Profiles\Models\Profile::query()->where('property_id', $r->property_id ?? app(\App\Domain\Core\Models\Property::class)->id)->find($pre) : null; @endphp
-                    <input type="hidden" name="profile_id" value="{{ $preGuest?->id }}" data-profile-id>
-                    <div class="relative">
-                        <label class="field-label" for="profile_search">{{ __('pms.card.search_profile') }}</label>
-                        <input id="profile_search" class="input" autocomplete="off" data-profile-search="{{ route('reservations.profiles') }}" data-blacklisted="{{ __('pms.prof.statuses.blacklisted') }}" value="{{ $preGuest?->display_name }}" autofocus>
-                        <div class="absolute z-20 left-0 right-0 bg-panel border border-line rounded shadow-lg hidden max-h-60 overflow-auto" data-profile-results></div>
-                    </div>
-                    <div @class(['text-[12px] font-semibold text-brand-700', 'hidden' => ! $preGuest, '!text-danger' => $preGuest?->status === 'blacklisted']) data-profile-chosen>{{ $preGuest?->display_name }}</div>
-                    <div @class(['text-[12px] text-muted', 'hidden' => $preGuest]) data-new-guest-label>{{ __('pms.card.new_guest') }}</div>
-                    <div @class(['grid grid-cols-2 gap-2', 'hidden' => $preGuest]) data-new-guest>
-                        <div><label class="field-label" for="last_name">{{ __('pms.card.last_name') }} *</label><input id="last_name" name="last_name" value="{{ old('last_name') }}" class="input @error('last_name') input-error @enderror"></div>
-                        <div><label class="field-label" for="first_name">{{ __('pms.card.first_name') }}</label><input id="first_name" name="first_name" value="{{ old('first_name') }}" class="input"></div>
-                        <div><label class="field-label" for="nationality_code">{{ __('pms.card.nationality') }}</label>
-                            <select id="nationality_code" name="nationality_code" class="input"><option value="">—</option>
-                                @foreach ($countries as $c)<option value="{{ $c->code }}" @selected(old('nationality_code') === $c->code)>{{ $c->code }} {{ app()->getLocale() === 'tr' ? $c->name_tr : $c->name_en }}</option>@endforeach
-                            </select></div>
-                        <div><label class="field-label" for="phone">{{ __('pms.card.phone') }}</label><input id="phone" name="phone" value="{{ old('phone') }}" class="input"></div>
-                        <div class="col-span-2"><label class="field-label" for="email">{{ __('pms.card.email') }}</label><input id="email" name="email" type="email" value="{{ old('email') }}" class="input"></div>
-                    </div>
+                    @include('reservations._guest-picker', ['profileId' => $r->profile_id])
                 @else
                     <div class="text-[15px] font-semibold">{{ $r->profile?->display_name }} <span class="text-muted font-normal">{{ $r->profile?->nationality_code }}</span></div>
                     @if ($r->block_id && ($blk = \App\Domain\Reservations\Models\Block::find($r->block_id)))
@@ -271,6 +245,7 @@
                                 @endif
                                 <label class="flex items-center gap-1" title="{{ __('pms.share.role_hint') }}"><input type="checkbox" name="share_master" value="1" form="share-form" data-share-master> {{ __('pms.share.as_master') }}</label>
                                 <button form="share-form" class="btn !h-7">{{ __('pms.share.add') }}</button>
+                                @unless ($r->is_day_use)<a href="{{ route('reservations.share-new', $r) }}" class="btn !h-7" title="{{ __('pms.share.new_hint') }}" data-share-new>{{ __('pms.share.new') }}</a>@endunless
                                 @if ($sharePartners->isNotEmpty())
                                     @if (! $shareImported && Gate::allows('permission', 'reservations.rate_override'))<button form="share-form" formaction="{{ route('reservations.share-price', $r) }}" class="btn !h-7" data-share-price-apply>{{ __('pms.share.price_apply') }}</button>@endif
                                     @if ($r->share_role !== 'master')<button form="share-role-form" name="share_role" value="master" class="btn !h-7">{{ __('pms.share.make_master') }}</button>@endif

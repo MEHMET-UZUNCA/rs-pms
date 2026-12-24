@@ -813,6 +813,16 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
     gece kapanışının otomatik uzatması uygulatmaz.
   - Giriş ayrıdır; birinin girişinden sonra odadaki diğerlerinin girişi sorulur. Çıkış ve iptal her kayıtta ayrıdır.
   - Kartta *Asıl kayıt yap* / *Bağımsız paylaşım* ile iki yöne çevrilir. Master ayrılırsa ya da tek kayıt kalırsa bağımsıza döner.
+- **Yeni rezervasyonla paylaş (Suite8 Share with new reservation, s. 234; `ReservationService::shareWithNew`):** asıl kaydın kopyası başka misafirle
+  açılır ve aynı işlemde paylaştırılır; bir adım olmazsa (yeni profil dahil) hiçbiri yazılmaz.
+  - Kopyalanır: tarih (içeridekinde bugünden çıkışa), oda, oda tipi, fiyat oda tipi, fiyat kodu, durum (içerideki → kesin), opsiyon tarihi, blok,
+    rezervasyon tipi, pazar / kaynak / kanal, firma / acenta / kaynak / grup profili, garanti türü, oda hesabına yazma izni.
+  - Kopyalanmaz (kılavuz söylemez): elle fiyat, promosyon, depozito, ek misafir, çocuk, ek yatak, ek ücret ve paket, notlar, kart, kredi limiti.
+    Fiyat kodunun depozito politikası varsa her yeni kayıttaki gibi kendi tutarından talep açar.
+  - Kopya paylaşım grubunda doğar: overbooking, blok kotası ve müsaitlik ikinci oda saymaz; dolu ya da fazla satılmış gecede de açılır. Fiyat kodunun
+    satış kuralları yeniden denetlenmez (oda o kodla zaten satılmıştır). Bekleme listesindeki kayıt da kopyalanır; günübirlik kayıt kopyalanmaz.
+  - Çift tıklama: ekran, açıldığı andaki paylaşım grubunu gönderir; asıl kayıt kilitliyken grup değişmişse aynı kullanıcının aynı misafirle açtığı
+    kayda dönülür, başka değişiklikte ekran yeniden açtırılır.
   - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),
     sıfır fiyatlı kayıtta paket satırı ve oranlama kaydı yazılmaz (paket, tam ödeyenin kendi kişi sayısıyladır). Elle fiyatın alt sınırı paketin
     gerçek değeridir, kırpılmış pay değil. Pay gecenin dövizinde kuruşu kuruşuna bölünür; otel parasına her folyo kendi tutarıyla çevrilir

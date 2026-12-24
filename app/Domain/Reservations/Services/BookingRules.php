@@ -45,7 +45,7 @@ class BookingRules
 
     private static int $heldByBlock = 0;
 
-    /** Oda müsaitlikten düşen kesin bloğun kotasından alınıyor: müsaitliği değiştirmez, kapasite yeniden denetlenmez (diğer kurallar geçerli). */
+    /** Oda müsaitlikten düşen kesin bloğun kotasından ya da paylaşılan odadan alınıyor (shareWithNew): müsaitliği değiştirmez, kapasite yeniden denetlenmez (diğer kurallar geçerli). */
     public static function heldByBlock(\Closure $callback): mixed
     {
         self::$heldByBlock++;

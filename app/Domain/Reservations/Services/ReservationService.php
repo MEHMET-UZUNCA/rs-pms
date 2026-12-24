@@ -1147,6 +1147,7 @@ class ReservationService
                 $room?->update(['fo_status' => 'occupied'] + ($room->current_reservation_id ? [] : ['current_reservation_id' => $reservation->id]));
             }
             $this->log($reservation, 'checked_out', 'in_house', $userId);
+            $this->warnShareCapacity($reservation->fresh());   // odaya dönen misafirle paylaşılan odanın kapasitesi aşılıyorsa uyarır, kaydeder
             Audit::record('reservation', $reservation->id, 'check_out_undone', ['status' => 'checked_out'], ['status' => 'in_house'], null, $reservation->property_id);
 
             return $reservation->fresh();
@@ -1750,6 +1751,65 @@ class ReservationService
             $this->setShareRate($reservation->fresh(), $price, $userId);
             $this->warnShareCapacity($reservation->fresh(), true);
         });
+    }
+
+    /**
+     * "Yeni rezervasyonla paylaş" konaklaması: kopya, asıl kaydın kalan geceleridir (içerideki misafirde bugünden).
+     *
+     * @return array{CarbonImmutable, CarbonImmutable} [geliş, çıkış]
+     */
+    public function newSharerStay(Reservation $original): array
+    {
+        if (! in_array($original->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
+            throw new ReservationException(__('pms.share.err_status', ['no' => $original->confirmation_number]));
+        }
+        [$from, $to] = [$original->arrival_date->toImmutable(), $original->departure_date->toImmutable()];
+        if ($original->status === 'in_house') {
+            $from = $from->max(Property::query()->findOrFail($original->property_id)->current_business_date->toImmutable());
+        }
+        if ($original->is_day_use || $to->lte($from)) {
+            throw new ReservationException(__('pms.share.err_new_stay', ['no' => $original->confirmation_number]));
+        }
+
+        return [$from, $to];
+    }
+
+    /**
+     * Suite8 "Share with new reservation" (Reservation Manual 8.9, s. 234): asıl kaydın kopyası başka misafirle açılır ve aynı işlemde
+     * paylaştırılır; biri olmazsa hiçbiri yazılmaz. Kopyalanan: tarih, oda, oda tipi, fiyat kodu, durum, blok, pazar / kaynak kodları, firma /
+     * acenta, garanti türü. Kopyalanmayan (kılavuz söylemez): elle fiyat, promosyon, depozito, ek misafir, çocuk, ek yatak, ek ücret ve paket,
+     * notlar, kart, kredi limiti. Kopya paylaşım grubunda doğar: overbooking, blok kotası ve müsaitlik ikinci oda saymaz.
+     *
+     * @param  bool  $master  asıl kayıt master, yeni kayıt slave olur; false: bağımsız (grup zaten master / slave ise yeni kayıt slave olur)
+     */
+    public function shareWithNew(Reservation $original, int $profileId, int $adults, bool $master = false, ?int $userId = null): Reservation
+    {
+        return DB::transaction(function () use ($original, $profileId, $adults, $master, $userId) {
+            $this->lockForWrite($original);
+            [$from, $to] = $this->newSharerStay($original);
+            if (! $original->share_group_id) {   // önce asıl kayıt gruba girer: kopyanın geceleri yazılırken oda zaten tektir
+                $this->auditShare([$original->id => null], (int) $original->id, (int) $original->property_id);
+                Reservation::query()->whereKey($original->id)->update(['share_group_id' => $original->id, 'updated_by' => $userId]);
+                $original->refresh();
+            }
+
+            // Kopya asıl kaydın tuttuğu odadadır, müsaitliği değiştirmez: dolu ya da fazla satılmış gecede de açılır
+            return BookingRules::heldByBlock(function () use ($original, $profileId, $adults, $master, $userId, $from, $to) {
+                $new = $this->create([
+                    ...$original->only(['property_id', 'status', 'share_group_id', 'option_date', 'room_type_id', 'charge_room_type_id', 'rate_code_id', 'block_id', 'uses_block_rate',
+                        'reservation_type_id', 'market_segment_id', 'source_code_id', 'channel_code_id', 'company_profile_id', 'agent_profile_id', 'source_profile_id',
+                        'group_profile_id', 'guarantee_type', 'room_charges_allowed']),
+                    'status' => $original->status === 'in_house' ? 'confirmed' : $original->status,
+                    'profile_id' => $profileId, 'adults' => $adults, 'arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(),
+                ], $userId);
+                if ($adults === 0) {
+                    $this->assertZeroAdultsAllowed($new);
+                }
+                $this->share($original, $new, $userId, null, $master);
+
+                return $new->fresh();
+            });
+        }, 3);
     }
 
     /** Suite8 Master Share / Independent Share: kurulmuş paylaşımda bu kayıt asıl olur (diğerleri slave) ya da grup bağımsız paylaşıma döner. */

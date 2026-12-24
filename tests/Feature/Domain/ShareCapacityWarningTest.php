@@ -175,6 +175,29 @@ class ShareCapacityWarningTest extends ReservationFixtureTestCase
         $this->assertSame([], $this->warnings());
     }
 
+    public function test_undo_check_out_warns_when_the_returned_nights_exceed_the_capacity(): void
+    {
+        [$a, $b] = [$this->book('2026-12-01', '2026-12-04'), $this->book('2026-12-01', '2026-12-04', ['adults' => 1])];
+        $this->svc->share($a, $b);
+        $this->checkIn($a, 'DBL1');
+        $this->svc->checkIn($b->fresh());
+        DB::table('pms_reservation_nights')->where('reservation_id', $a->id)->update(['status' => 'posted']);
+        $this->svc->changeDates($b->fresh(), '2026-12-01', '2026-12-04');
+        $this->businessDate('2026-12-02');
+        DB::table('pms_reservation_nights')->where('reservation_id', $a->id)->where('stay_date', '>=', '2026-12-02')->update(['status' => 'expected']);
+        $this->svc->checkOut($a->fresh());
+        $this->svc->takeWarnings();
+        $this->svc->undoCheckOut($a->fresh());
+        $this->assertSame('in_house', $a->fresh()->status);   // uyarır, kaydeder
+        $this->assertSame([$this->text('adults', 2, 3, '02.12.2026, 03.12.2026')], $this->warnings());
+
+        DB::table('pms_room_types')->where('id', $this->type)->update(['max_adults' => 3]);
+        $this->svc->checkOut($a->fresh());
+        $this->svc->takeWarnings();
+        $this->svc->undoCheckOut($a->fresh());
+        $this->assertSame([], $this->warnings());
+    }
+
     public function test_card_shows_the_warning(): void
     {
         [$a, $b] = [$this->book('2026-12-10', '2026-12-12'), $this->book('2026-12-10', '2026-12-12')];

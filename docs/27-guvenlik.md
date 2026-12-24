@@ -270,7 +270,10 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | DELETE | `/reservations/{reservation}/routing/{rule}` | reservations.routing.destroy | reservations.view + reservations.edit |
 | DELETE | `/reservations/{reservation}/share` | reservations.unshare | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/share` | reservations.share | reservations.view + reservations.edit |
+| GET | `/reservations/{reservation}/share-new` | reservations.share-new | reservations.view + reservations.edit |
+| POST | `/reservations/{reservation}/share-new` | reservations.share-new.store | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/share-price` | reservations.share-price | reservations.view + reservations.edit |
+| POST | `/reservations/{reservation}/share-role` | reservations.share-role | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/summary` | reservations.summary | reservations.view |
 | POST | `/reservations/{reservation}/undo-check-in` | reservations.undo-check-in | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/undo-check-out` | reservations.undo-check-out | reservations.view + front_office.undo_checkout |

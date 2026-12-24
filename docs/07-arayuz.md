@@ -119,6 +119,10 @@ Ayarlar → Rezervasyon seçenekleri → *Calculate Share Price Together* (kapal
 paylaşımlı kayıtta girilir.
 **Paylaşım türü (Suite8 Independent / Master-Slave):** *Paylaş*ın yanındaki *Asıl kayıt bu olsun* işaretlenmezse paylaşım bağımsızdır. Kart türü
 (Bağımsız / Asıl / Bağlı) gösterir; *Asıl kayıt yap* ve *Bağımsız paylaşım* ile değişir. Kurallar: docs/03 rezervasyon kuralları.
+**Yeni rezervasyonla paylaş (Suite8 Share with new reservation):** kartta *Paylaş*ın yanında ve navigatörde (`Alt+S`). Misafir aranır ya da yeni misafir
+girilir, yetişkin sayısı (0 dahil) seçilir, ilk rezervasyonun master olup olmayacağı sorulur (evet: asıl / bağlı, hayır: bağımsız). Yeni rezervasyon aynı
+oda, tarih, oda tipi ve fiyat koduyla açılır, otel dolu olsa da ikinci oda satılmaz. Çift fiyatı bölmek için 0 yetişkinle açıp kartta *Fiyat bölüşülür*
+seçin. İlk kayıtta birden çok yetişkin varsa yetişkin alanı 0 gelir. Kopyalanmayanlar ekranda yazar.
 **Gece fiyatları tablosu:** tutarlar satırdaki dövizdedir. *Net* gece fiyatının vergisi düşülmüş hali; *Paket* bir gecelik pansiyon tutarı
 (yazılmamış gecede gece kapanışının yazacağı, yazılmış gecede yazılan tutar; kur yoksa —).
 **Başka tipteki odaya taşıma (HATA-140) — Varsayılan (Suite8):** Room Rack'te rezervasyon başka oda tipindeki odaya sürüklenince oda
@@ -235,9 +239,9 @@ tipinde en çok 3 yetişkin kalabilir, 4 girildi." görünür (engel, gerekçe y
 oda tipi değişikliğinde; kişi sayısı ya da oda tipi değişmeyen kayıtta tekrar çıkmaz. Kural Web API'nin reddettiği kuralla aynıdır
 (`RoomType::exceeded`); Fidelio aktarımı ve canlı eşitleme uyarmaz.
 Paylaşımlı odada (otelin kararı) toplam kişi de denetlenir: paylaşım kurulurken, paylaşanın kişi sayısı, odası ya da oda tipi değişince uyarır,
-kayıt sürer. Tarih değişince yalnız yeni kesişen geceler için, paylaşan bekleme listesinden kesinleşince ya da iptali / no-show'u geri alınınca
-da uyarır (odası henüz atanmamışsa paylaşanın odasında sayılır). Yalnız aynı odadaki açık kayıtların ortak, geçmemiş geceleri sayılır; iletide
-aşılan geceler yazar.
+kayıt sürer. Tarih değişince yalnız yeni kesişen geceler için, paylaşan bekleme listesinden kesinleşince, iptali / no-show'u geri alınınca
+ya da çıkışı geri alınınca da uyarır (odası henüz atanmamışsa paylaşanın odasında sayılır). Yalnız aynı odadaki
+açık kayıtların ortak, geçmemiş geceleri sayılır; iletide aşılan geceler yazar.
 Seçilen tarihlerde başka rezervasyona atanmış oda listede "atanmış (onay no)" yazar ve seçilemez (kayıttaki çakışma denetimiyle aynı kural;
 çıkış günü boştur); geliş / çıkış değişince liste ekranda yenilenir. Form sunucu hatasıyla geri dönünce tarih alanları yazılan biçimde
 (21.12.2026) gelir: `KeepTypedDateInput` ara katmanı, denetleyicinin ISO'ya çevirdiği eski girdiyi kullanıcının yazdığıyla değiştirir (bütün formlar).

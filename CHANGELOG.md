@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Yeni rezervasyonla paylaş (Suite8 Share with new reservation, Reservation Manual s. 234):** kartta ve navigatörde (`Alt+S`). Misafir seçilir ya da yeni
+  profil açılır, yetişkin sayısı (0 dahil) ve ilk kaydın master olup olmayacağı sorulur; aynı oda, tarih, oda tipi ve fiyat koduyla kopya tek işlemde
+  açılıp paylaştırılır. İkinci oda satılmaz (overbooking, blok kotası, müsaitlik); çift tıklama tek kayıt açar. docs/03, docs/07.
+  Test: `ShareWithNewReservationTest`, `ConcurrencyTest`. (M.U)
+- **Çıkış geri alınınca paylaşımlı oda kapasitesi:** geri gelen gecelerde toplam kişi oda tipi kapasitesini aşarsa uyarır, kaydeder. docs/07.
+  Test: `ShareCapacityWarningTest`. (M.U)
 - **Paylaşımda çift fiyat eşit bölünür: 2 + 0 yetişkin (Suite8, Reservation Manual s. 233, 240–241):** paylaşımlı kayıtta yetişkin 0 girilebilir;
   hesap fiyatı 0'dır, *Fiyat bölüşülür* seçilince çift fiyat iki kayda eşit bölünür (150 → 75 + 75), toplam kaybolmaz. Elle girilmiş fiyat da
   bölünür. Paylaşımsız kayıtta 0 yetişkin girilemez; odada yetişkin kalmayan gece uyarılır. House Status kişi başı ortalaması 0 yetişkinli
