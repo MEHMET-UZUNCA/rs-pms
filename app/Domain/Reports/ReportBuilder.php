@@ -1112,9 +1112,13 @@ class ReportBuilder
 
     // ------------------------------------------------------------ Rezervasyon listeleri (kaynaksız; numarasız)
 
+    /** İptal / no-show: konaklama tutarı (kayıttaki rezervasyon tutarı) gelire girmez; raporlarda ayrı "iptal / no-show tutarı" sütununda. */
+    private const LOST = ['cancelled', 'no_show'];
+
     /**
      * Oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar): kaydın oluşturulma zamanı (takvim günü) aralıkta; durumu ne olursa
-     * olsun (sonradan iptal edilen de durumuyla). Tutar konaklamanın oda toplamı, otel para biriminde (geliş günü kuru).
+     * olsun (sonradan iptal edilen de durumuyla). Gelir konaklamanın oda toplamı (iptal geceler hariç), otel para biriminde (geliş günü kuru);
+     * iptal / no-show kaydın tutarı gelire ve gece toplamına girmez, ayrı "iptal / no-show tutarı" sütununda yazar.
      */
     private function reservationsCreated(): array
     {
@@ -1125,11 +1129,13 @@ class ReportBuilder
                 r.status, COALESCE(ag.display_name, co.display_name) AS firm, COALESCE(NULLIF(r.legacy_created_by, \'\'), u.username) AS username, '.$this->stayRevenue().' AS revenue')->get();
 
         return $this->result([['created', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'],
-            ['room_type', 'text'], ['rate_code', 'text'], ['status', 'text'], ['agent_company', 'text'], ['user', 'text'], ['revenue', 'money']],
+            ['room_type', 'text'], ['rate_code', 'text'], ['status', 'text'], ['agent_company', 'text'], ['user', 'text'], ['revenue', 'money'], ['cancelled_value', 'money']],
             $data->map(fn ($r) => ['created' => CarbonImmutable::parse($r->created_at)->format('d.m.Y H:i'), 'confirmation' => $r->confirmation_number, 'guest' => $r->guest,
                 'arrival' => $r->arrival_date, 'departure' => $r->departure_date, 'nights' => (int) $r->nights, 'room_type' => $r->room_type, 'rate_code' => $r->rate_code,
-                'status' => __('pms.res.statuses.'.$r->status), 'agent_company' => $r->firm, 'user' => $r->username, 'revenue' => round((float) $r->revenue, 2)]),
-            ['created' => __('pms.reports.total'), 'confirmation' => $data->count(), 'nights' => (int) $data->sum('nights'), 'revenue' => round((float) $data->sum('revenue'), 2)]);
+                'status' => __('pms.res.statuses.'.$r->status), 'agent_company' => $r->firm, 'user' => $r->username]
+                + (in_array($r->status, self::LOST, true) ? ['revenue' => null, 'cancelled_value' => round((float) $r->revenue, 2)] : ['revenue' => round((float) $r->revenue, 2), 'cancelled_value' => null])),
+            ['created' => __('pms.reports.total'), 'confirmation' => $data->count(), 'nights' => (int) $data->whereNotIn('status', self::LOST)->sum('nights'),
+                'revenue' => round((float) $data->whereNotIn('status', self::LOST)->sum('revenue'), 2), 'cancelled_value' => round((float) $data->whereIn('status', self::LOST)->sum('revenue'), 2)]);
     }
 
     /**

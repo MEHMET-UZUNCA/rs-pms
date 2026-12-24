@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Tests\Feature\Domain\DomainTestCase;
 
 /** Ayarlar → Fidelio aktarımı: varlık başına yeniden eskiye parti aktarımı (docs/06-fidelio-gecis.md §6.6). Veriler uydurmadır. */
@@ -1099,6 +1100,34 @@ class FidelioSyncTest extends DomainTestCase
         }
         $this->assertStringContainsString(e(__('pms.fidelio_sync.skipped', ['reason' => __('pms.fidelio_sync.skip_reasons.status', ['code' => 14]), 'count' => 1])), $html);
         $this->assertStringContainsString(e(__('pms.fidelio_sync.missing', ['kind' => __('pms.migration.missing.kinds.vip_levels'), 'codes' => '16'])), $html);
+    }
+
+    /**
+     * Test bulgusu: "eksik languages: XYZ", "eksik countries: KKTC". Aktarımın eksik kod olarak yazdığı bütün türler (kaynaktan okunur:
+     * lookup('tür', …) ve missing_codes['tür']) iki dilde adıyla; kartta iç anahtar görünmez.
+     */
+    public function test_every_missing_code_kind_has_a_name_in_both_languages(): void
+    {
+        $src = file_get_contents(app_path('Domain/Migration/FidelioImporter.php'));
+        preg_match_all("/lookup\\('([a-z_]+)'|\\['missing_codes'\\]\\['([a-z_]+)'\\]/", $src, $m);
+        $kinds = array_values(array_unique(array_filter(array_merge($m[1], $m[2]))));
+        $this->assertContains('languages', $kinds);
+        $this->assertContains('countries', $kinds);
+        foreach ($kinds as $kind) {
+            foreach (['tr', 'en'] as $locale) {
+                $this->assertTrue(Lang::has('pms.migration.missing.kinds.'.$kind, $locale, false), $locale.': '.$kind);
+            }
+        }
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['last_run_at' => now(),
+            'details' => json_encode(['missing_codes' => array_fill_keys($kinds, ['XYZ' => 1])])]);
+        $html = $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->getContent();
+        foreach ($kinds as $kind) {
+            $this->assertStringNotContainsString(' '.$kind.':', $html, $kind);
+            $this->assertStringContainsString(e(__('pms.fidelio_sync.missing', ['kind' => __('pms.migration.missing.kinds.'.$kind), 'codes' => 'XYZ'])), $html, $kind);
+        }
     }
 
     /**
