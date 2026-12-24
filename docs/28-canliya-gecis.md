@@ -593,3 +593,68 @@ gösterir; bunlar adım 7.4'te (ya da hemen istenirse **Tamamlama → Başlat** 
    düşene dek (en çok 20 dk) hiçbir şey yapmıyordu, nedeni yazmıyordu.~~ Düzeltildi: 3 dk'dan uzun bekleyen kartta "Sırada" satırı (adım 1.4).
 9. ~~Mutabakat (7.2) aktarımdan önce Fidelio'da çıkmış bugünkü konaklamayı "RS PMS'te yok" farkı sayıyordu; bilerek aktarılmadığı için fark
    hiç kapanmıyor, 7.2 temiz olmuyordu.~~ Düzeltildi: bilgi satırı. İçerideyken RS PMS'te olmayan misafir yine farktır.
+
+## 28.9 Simphony aktarıcısı (isteğe bağlı; docs/04 §4.8)
+
+Paralel dönemde önerilen yol IFC8 log klasörüdür (§4.7). Aktarıcı yalnız otel kararıyla açılır: kasa ile Fidelio arasına RS PMS sunucusu girer.
+RS PMS sunucusu IFC8 bilgisayarıyla (192.168.200.11) aynı ağdadır; güvenlik duvarı ve erişim henüz denenmedi.
+
+> **Canlı IFC8 portuna (192.168.200.11:5010) deneme bağlantısı açmayın** (telnet, `nc`, port tarama, izleme yazılımı). Oracle belgesi
+> (E94145 XML POS, *Client/Server*): bir portta tek istemci olur, yeni istemci bağlanınca arayüz **eskisini kapatır**, yeniden kurulması
+> birkaç saniye sürebilir. O belge IFC8'in XML POS sürücüsünü anlatır; otelin M87 sürücüsü için ayrı belge yok, aynı davrandığı varsayılır.
+> Yani tek bir yoklama kasaların bağlantısını düşürebilir. RS PMS de bu porta yoklama yapmaz.
+
+### A. Önce kasaya dokunmayan yol (canlı saatte yapılabilir)
+
+1. RS PMS sunucusundan yalnız: `ping -c 3 192.168.200.11` ve dosya paylaşımı portu `timeout 3 bash -c '</dev/tcp/192.168.200.11/445' && echo açık`.
+2. IFC8 klasörü salt okunur bağlanır (docs/04 §4.7), Ayarlar → Simphony → *IFC8 log klasöründen*, *Folyoya yaz* kapalı.
+3. Birkaç gün Mutabakat → *POS çekleri* izlenir. Yeterliyse burada durulur; aktarıcı gerekmez.
+
+### B. Hazırlık (kasaya etkisi yok)
+
+1. **Port:** RS PMS sunucusunda gelen TCP **5010**, güvenlik duvarında **yalnız 192.168.200.9** (Simphony sunucusu CAPS-ROCKS). CSF:
+   `/etc/csf/csf.allow`'a `tcp|in|d=5010|s=192.168.200.9`, sonra `csf -r`; 5010 genel açık portlar (`TCP_IN`) listesinde olmamalı. Giden:
+   RS PMS → 192.168.200.11:5010 (çıkış kısıtlıysa `tcp|out|d=5010|d=192.168.200.11`). IFC8 bilgisayarının Windows güvenlik duvarı RS PMS
+   sunucusundan 5010'a izin vermeli; kural eklenir, bağlanarak denenmez.
+2. **Servis (root):** `scripts/rs-pms-simphony-aktarici.service` (kurulum dosyanın başında; CWP'de `User=pms`, yol `/home/pms/rs-pms`).
+   systemd yoksa Ayarlar → Cron / Arka plan servisleri'ndeki satır; o zaman ölen süreç en geç bir dakikada kalkar, bu yüzden systemd tercih edilir.
+3. Bugünkü EMC değerlerinin ekran görüntüsü alınır: #101 → TCP Host **192.168.200.11**, Port **5010**.
+
+### C. Test ödeme tipiyle deneme (Fidelio'ya hiç gitmez)
+
+Deneme #102'nin ucuna gerçek IFC8 **konmaz**: #102 aktarıcıdan geçip aynı IFC8 portuna bağlanırsa #101'in canlı bağlantısını düşürür.
+
+1. RS PMS sunucusunda sahte IFC8: `php scripts/simphony-sahte-ifc8.php --port=5099` (her kaydı "TEST - KAYIT YOK" ile reddeder, yalnız 127.0.0.1).
+2. Ayarlar → Simphony → *Aktarıcı*: dinleme 0.0.0.0:5010, izinli 192.168.200.9, IFC8 adresi **127.0.0.1**, port **5099**, Etkin. Bu sırada
+   log klasörü okunmaz; dönünce kaldığı yerden okur.
+3. EMC: yeni arayüz #102 (MF_ENH, #101'in seçenekleriyle; TCP Host RS PMS sunucusu, Port 5010), bir test RVC'sinde boş bağlantı no, ayrı
+   "TEST" ödeme tipi ve düğmesi. Service Host sakin saatte yeniden başlatılır (bütün kasaların PMS bağlantısı kısa süre kesilir).
+4. Test kasasında ödeme "TEST - KAYIT YOK" ile reddedilir; RS PMS'te Son çekler'de aynı çek **Ret** görünür. Bozuk Türkçe harf, tutar,
+   RVC ve kasa no kontrol edilir. Çek silinir / iptal edilir.
+5. Sahte IFC8 durdurulup yeniden denenir: kasanın verdiği bağlantı hatası not edilir.
+6. **#102 EMC'den kaldırılır**, Service Host yeniden başlatılır. Ekranda *Simphony bağlı değil* görülmeden D'ye geçilmez.
+
+### D. Gerçek geçiş (sakin saat; FOM ve IT kasada)
+
+1. Ayarlar → Simphony: IFC8 adresi **192.168.200.11**, port **5010**. Aktarıcı bu anda IFC8'e bağlanmaz; ilk bağlantı Simphony'den gelince olur.
+2. EMC → *Setup → Interfaces* → #101 → TCP Host = RS PMS sunucusu, Port 5010 → Service Host yeniden başlatılır.
+3. Kontrol: oda sorgusu; küçük bir oda hesabı ve iptali; nakit çek; olmayan oda (ret). Dördü Fidelio'da da RS PMS *Son çekler*'de de görünür.
+4. `php artisan pms:health` → *Simphony aktarıcı* TAMAM. İlk gün Mutabakat → *POS çekleri* bakılır.
+5. Sorun olursa beklemeden geri dönülür (E). Kasa 30 sn zaman aşımı bekler; ikinci denemede de gelmiyorsa dönülür.
+
+### E. Geri dönüş (eski adrese)
+
+1. EMC → #101 → TCP Host **192.168.200.11**, Port **5010** → Service Host yeniden başlatılır. RS PMS sunucusu kapalı olsa da yapılabilir.
+2. Kasada oda sorgusu denenir.
+3. **Sonra** Ayarlar → Simphony → kaynak *IFC8 log klasöründen* (onay kutusu ekranda yalnız bağlantı hâlâ açıksa çıkar). Sıra önemlidir: önce
+   RS PMS kapatılırsa kasa Fidelio'suz kalır. Log kaldığı yerden okunur, aktarıcının kaydettikleri ikinci kez girmez.
+
+### F. İşletme
+
+- `guncelle.sh` aktarıcıyı durdurmaz. `pms:health` "yeni sürüm kurulu" derse sakin saatte `systemctl restart rs-pms-simphony-aktarici`
+  (cron ile: `pkill -f simphony-aktarici.php`, en geç bir dakikada kalkar); Simphony yeniden bağlanır.
+- RS PMS sunucusu bakıma alınacaksa (yeniden başlatma, ağ) önce E yapılır.
+- Geri yükleme ya da sıfırlama veritabanındaki kaynağı değiştirebilir; aktarıcı kendi ayar dosyasıyla sürer, `pms:health` uyuşmazlığı HATA gösterir.
+- **RS PMS'e geçiş gecesi** (§28.4): EMC zaten RS PMS'i gösterdiğinden yalnız Ayarlar → Simphony'de kaynak *Simphony'den doğrudan* yapılır (onay
+  kutusuyla) ve `pms:simphony-listen` servisi açık olur. Aynı port 5010'dur; Simphony yeniden bağlanır.
+

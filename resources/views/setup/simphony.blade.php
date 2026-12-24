@@ -67,7 +67,7 @@
                 <div class="col-span-2 grid grid-cols-2 gap-x-3 gap-y-2" data-source-box="direct relay" @if ($source === 'ifc8_log') hidden @endif>
                     <div><label class="field-label" for="listen_host">{{ __('pms.simphony.listen_host') }}</label><input id="listen_host" name="listen_host" value="{{ $v('listen_host', '0.0.0.0') }}" maxlength="100" class="input" required></div>
                     <div><label class="field-label" for="listen_port">{{ __('pms.simphony.listen_port') }}</label><input id="listen_port" name="listen_port" value="{{ $v('listen_port', 5010) }}" inputmode="numeric" class="input" required></div>
-                    <div class="col-span-2"><label class="field-label" for="allowed_ips">{{ __('pms.pbx.allowed_ips') }}</label>
+                    <div class="col-span-2"><label class="field-label" for="allowed_ips">{{ __('pms.simphony.allowed_ips') }}</label>
                         <input id="allowed_ips" name="allowed_ips" value="{{ old('allowed_ips', $ips) }}" class="input"></div>
                 </div>
 

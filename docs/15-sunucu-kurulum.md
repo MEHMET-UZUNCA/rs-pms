@@ -171,7 +171,11 @@ onu hemen yeniden başlatır, Simphony bağlantıyı kendisi yeniden kurar. Supe
 (`Restart=always`; kurulum dosyanın başında). `--max-memory` başlangıç belleğinden düşük verilirse dinleyici ilk mesajdan önce çıkıp
 sürekli yeniden başlardı: sınır en az başlangıç + 16 MB'a yükseltilir ve bir uyarı yazılır.
 
-Güvenlik duvarı: 5010 numaralı port yalnız Simphony sunucusuna (192.168.200.x) açılır; 443 yalnız otel ağına.
+**Simphony aktarıcısı** (yalnız Ayarlar → Simphony'de kaynak *Aktarıcı* seçilirse; docs/04 §4.8, kurulum docs/28 §28.9) ayrı servistir:
+systemd birimi `scripts/rs-pms-simphony-aktarici.service`. `guncelle.sh`, `geri-yukle.sh` ve `sifirla.sh` onu durdurmaz: kasa bağlantısı
+kesilmez, kopya dosyada birikir. Kodu değiştiyse `pms:health` sakin saatte yeniden başlatılmasını ister.
+
+Güvenlik duvarı: 5010 numaralı port yalnız Simphony sunucusuna (192.168.200.9) açılır; 443 yalnız otel ağına.
 
 ```bash
 sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow from 192.168.200.0/24 to any port 443 proto tcp
@@ -451,7 +455,7 @@ zamanlayıcıyla çalışır; cron yoksa ekran "Zamanlayıcı çalışmadı" uya
 - Laravel'in varsayılanı 24 saattir; sunucu yeniden başlarsa ya da süreç öldürülürse iş bir gün dururdu. Artık kilit en geç bu sürede kendiliğinden düşer.
 
 **root — güvenlik duvarı (CSF):** Simphony dinleyicisinin portu yalnız Simphony sunucusuna açılır; `/etc/csf/csf.allow`'a
-`tcp|in|d=5010|s=192.168.200.11` eklenip `csf -r`.
+`tcp|in|d=5010|s=192.168.200.9` (Simphony sunucusu CAPS-ROCKS; 192.168.200.11 IFC8'dir) eklenip `csf -r`.
 
 **Güncelleme (tek komut):** `scripts/guncelle.sh` — yedek, bakım modu, pull, paketler, migration, seeder, derleme, Fidelio köprüsü (kuruluysa ve kaynak değiştiyse yeniden derlenir; derlenemezse yalnız uyarı, docs/06 §6.6), önbellek, arka plan işleri.
 ```bash
@@ -589,6 +593,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 |---|---|
 | Bakım modu | Site bakımda (`php artisan down`): herkes 503 görür. Son `storage/logs/guncelleme-*.log` ve komut yazılır: güncelleme yarıda kaldıysa `bash scripts/guncelle.sh`, bilerek kapatıldıysa `php artisan up` (§15.7). |
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. Kuyruk işçisi çalışıyor ama başka bağlantıyı dinliyorsa (`.env` `QUEUE_CONNECTION=redis`, crontab `queue:work database`) "hiç sinyal yok" yerine nedeni ve çözümü: crontab satırını `queue:work redis` yapın, `pkill -u pms -f queue:work`. İşçi hiç yoksa crontab'daki satır sorulur. |
+| Simphony aktarıcı | Yalnız aktarıcı kullanılıyorsa. HATA: süreç durmuş (durum dosyası 60 sn'den eski), port açılamamış, IFC8'e bağlanılamıyor, ayar ile kaynak uyuşmuyor. UYARI: Simphony bağlı değil, kopyalanamayan / okunamayan ileti var, kopya birikmiş (1 MB üstü), yeni sürüm kurulu ama eskisi çalışıyor. IFC8'e yoklama bağlantısı açılmaz |
 | Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. Paralel dönemde (Geçiş Merkezi, RS PMS'te kapanış kapalı) geride kalan iş günü hata değil bilgidir: "paralel dönem: RS …, Fidelio açık günü …" (docs/28 §28.3). |
 | Döviz kurları (tesis) | Otomatik çekim 09:30'dan (İstanbul) sonra bugün, öncesinde dünden beri başarılı olmamış. Çekim başarılı ama daha önce kuru olan bir dövizin iş günü kuru yoksa **UYARI**. Kaynak *Elle* ise yalnız iş gününün eksik kurları **UYARI** olur. |
@@ -677,7 +682,7 @@ mariadb -u root -e "SELECT CONVERT_TZ('2026-07-01 09:00','UTC','Europe/Nicosia')
 Son komut `2026-07-01 12:00:00` vermelidir. Saat dilimi tabloları olmadan veritabanı oturumu sabit farkla çalışır, yaz / kış geçişinde
 saatler bir saat kayar; `pms:health` "Saat dilimi" satırında UYARI verir. Sunucunun varsayılan saat dilimi değiştirilmez.
 
-Güvenlik duvarı (CSF): `/etc/csf/csf.allow`'a `tcp|in|d=5010|s=192.168.200.11` (Simphony), sonra `csf -r`.
+Güvenlik duvarı (CSF): `/etc/csf/csf.allow`'a `tcp|in|d=5010|s=192.168.200.9` (Simphony sunucusu), sonra `csf -r`.
 
 **Panelde (pms kullanıcısı) → MySQL Manager:** veritabanı `rspms` ve kullanıcı `rspms`. CWP önek ekler: **`pms_rspms`** / **`pms_rspms`**.
 Kullanıcının yetkisi yalnız bu veritabanıdır; ek yetki (PROCESS, SUPER) gerekmez. Yedek `--no-tablespaces` ile alınır, görünümler ve

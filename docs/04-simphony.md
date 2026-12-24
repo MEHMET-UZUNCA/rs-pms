@@ -298,6 +298,7 @@ Ayarlar → **Simphony (POS)** ekranında veri kaynağı seçilir:
 |---|---|---|
 | **Simphony'den doğrudan** | Simphony RS PMS'e TCP ile bağlanır (MF_ENH, `pms:simphony-listen`, ayrı cron satırı); oda sorgusunu RS PMS cevaplar, ücreti RS PMS yazar | Fidelio kapatılınca |
 | **IFC8 log klasöründen** | Fidelio canlı kalır; IFC8'in yazdığı `M87POS_SPH_IFC1_AA.GG.RTF` dosyaları okunur (`pms:simphony-ifc8-import`, zamanlayıcı her dakika başlatır, dakika boyunca 10 sn'de bir okur). Simphony'ye dokunulmaz | Paralel dönem |
+| **Aktarıcı** | Simphony RS PMS'e bağlanır, RS PMS her iletiyi aynen IFC8'e geçirir ve kopyasını alır (§4.8) | Paralel dönem, log klasörü yetmezse |
 
 Ekrandaki durum (Düşük t): **Çalışıyor / Çalışmıyor** dinleyicinin (doğrudan) ya da okuyucunun (log klasörü) "çalışıyorum" kaydından
 (`Heartbeat`, `heartbeat.simphony`) gelir; Arka plan servisleri ekranıyla aynı sınır (2 dk). Çek / ileti gelmemesi durum değildir:
@@ -350,5 +351,65 @@ mount -t cifs //IFC8-SUNUCU/SPH /mnt/ifc8/SPH -o ro,username=pmsread,uid=pms,gid
 Kalıcı olması için aynı satır `/etc/fstab`'a (şifre `credentials=/root/.ifc8-cred` dosyasında) yazılır. Ekranda klasör yolu `/mnt/ifc8/SPH`,
 dosya kalıbı `M87POS_SPH_IFC*.RTF` girilir; ekran klasörün okunduğunu ve son dosyayı gösterir, **Şimdi oku** zamanlayıcıyı beklemeden okur.
 
+Sağlamlık (gözden geçirildi): günü bitmiş dosyanın (yenisi açılmış, 10 dakikadır yazılmıyor) son satırı da okunur; önceden günün son
+çeki "bir sonraki satır"ı bekleyip kaybolabiliyordu. Klasörde hiç log yoksa (paylaşımın bağlantısı düşünce yerinde boş klasör kalır) ekran
+ve `pms:health` uyarır.
+
+## 4.8 Aktarıcı: Simphony aynı anda hem Fidelio'ya hem RS PMS'e
+
+Soru: "Simphony'den verileri nasıl doğrudan alırız; hem Fidelio'ya hem bizim sisteme nasıl yazar?"
+
+**Kısa cevap:** Simphony bir ödemeyi tek arayüze gönderir. Çift yazma Simphony'de açılacak bir seçenek değildir; araya giren bir aktarıcı ya da
+IFC8 logu ile olur.
+
+| Yol | Ne gelir, ne kadar gecikmeyle | Fidelio'ya / kasaya etkisi, arıza | Otelden gereken | Dayanak ve karar |
+|---|---|---|---|---|
+| **1. Aktarıcı** (Simphony → RS PMS → IFC8) | Oda sorgusu dışındaki bütün arayüz kayıtları, Fidelio'nun cevabı, fiş; yaklaşık 2 sn | Cevap Fidelio'nundur. Ama RS PMS sunucusu kasa ile Fidelio arasına girer: **sunucu ya da aktarıcı durursa oda hesabı durur** (süreç 2 sn'de kalkar; sunucu kapalıysa EMC'de eski adrese dönülür) | EMC #101'in adresi, Service Host yeniden başlatma, güvenlik duvarı | F16307 s. 1-1: Simphony TCP istemcidir, karşı tarafın adresi / portu ayardır, kopunca yeniden bağlanır. Oracle "aktarıcı" tarif etmez; bizim çözümümüzdür. **Yapıldı, kapalı gelir** |
+| **2. IFC8'in ikinci sisteme göndermesi** | — | — | — | E94145 XML POS belgesi, *Client/Server*: arayüz "yalnız tek uygulamayla" konuşur, portta tek istemci. Yayımlanmış IFC8 belgelerinde (XML POS, FIAS 2.25, OPERA IFC8) çoğaltma ayarı yok. **Yok sayılır** |
+| **3. Simphony'de ikinci arayüz kaydı** | Yalnız o arayüze bağlı ödeme tipleri | Aynı ödeme iki yere **gitmez**: ödeme tipinde tek *Interface Link* seçilir | #102 kaydı, ayrı ödeme tipi | F12084 s. 3-2 / 3-3 (RVC'de 1–16 bağlantı no, ödeme tipinde biri). **Yalnız deneme için** |
+| **4a. R&A BI API** | Bütün çekler, ürün satırlarıyla. Oracle örneği 15 dk'da bir sorar; gecikme süresi yazmaz | Kasaya ve Fidelio'ya etkisi yok. Oda / misafir kabulünü vermez, folyoya yazma yolu değildir | R&A'da BI API hesabı (*Sales and Operations* yetkisi). Oteldeki R&A sürümünün ve lisansının uygunluğu Oracle'a / yetkili servise sorulur | BI API 20.1, *Real-Time Guest Check Transaction Data*. **Ciro için önerilen** (§4.3 A); erişim bekleniyor |
+| **4b. Transaction Services (Gen 1)** | Açık ve kapalı çeklerin özeti, ayrıntısı; sorarak. 18.1'den beri `GetChecks` + `IncludeClosedCheck` | Fidelio'ya etkisi yok; sorgular Simphony sunucusuna yük olur. Fidelio'nun cevabını vermez | Ayrı lisans (Simphony Transaction Services, L101379 / L101380) ve API kasası tanımı | F11773 (18.2) s. 3-5, F10217 lisans kılavuzu. **Gerekmez** (R&A olmazsa ikinci seçenek) |
+| **4c. Transaction Services Gen 2** | Çekler, REST | — | Simphony 19.2+ ve Oracle bulutunda barındırma | Simphony 19.5 yapılandırma kılavuzu, *Transaction Services*. **18'de yok** |
+| **4d. Import/Export API** | Tanımlar | — | — | F12083 (18.2) tanım aktarımı içindir, çek / satış anlatmaz. **Uygun değil** |
+| **5a. IFC8 log klasörü** (§4.7) | 1 ile aynı içerik; yaklaşık 10–20 sn | **Hiçbir etkisi yok**; durursa yalnız RS PMS geç alır, sonra kaldığı yerden okur | Klasörün salt okunur paylaşımı | Gerçek log. **Yapılmış, paralel dönem için önerilen** |
+| **5b. Ağ kopyası** (port mirroring) | 1 ile aynı baytlar, anlık | Etkisi yok; paket kaçarsa geri istenemez, kayıt sessizce eksilir | Yönetilebilir anahtar, sunucuda ikinci ağ kartı, paket birleştirme yazılımı | Oracle belgesi yok. 5a aynı bilgiyi daha sağlam verir. **Seçilmedi** |
+| Simphony veritabanını okuma | — | — | — | Desteklenmez. **Kullanılmaz** |
+
+**Öneri.** Paralel dönemde **IFC8 log klasörü (5a)**: çift yazma bugün bununla olur ve kasaya hiçbir risk eklemez. Aktarıcı (1) iki
+durumda açılır: klasör paylaşılamıyorsa ya da 10–20 saniyelik gecikme gerçekten sorunsa. Aktarıcının bir yararı da geçiştir: EMC zaten RS
+PMS'i gösterdiğinden geçiş gecesi yalnız kaynak *Doğrudan* yapılır. Bütün ciro için R&A BI API (4a) ayrıca istenir.
+
+### Aktarıcı nasıl çalışır
+
+```
+Simphony (192.168.200.9) ──► RS PMS :5010  aktarıcı ──► IFC8 (192.168.200.11:5010) ──► Fidelio
+                         ◄── cevap aynen ◄──          ◄──
+                                   │ kopya (boru, beklemez)
+                                   ▼
+                     yazıcı süreç → storage/app/simphony-relay/journal-YYYYAAGG.jsonl → pms:simphony-relay-import → pms_pos_postings
+```
+
+- `scripts/simphony-aktarici.php` Laravel'i ve veritabanını hiç yüklemez. Uygulama güncellenirken, bakımdayken, MariaDB kapalıyken aktarır.
+- Baytlar değiştirilmeden iletilir; RS PMS hiçbir zaman cevap üretmez. Kopya iletimden **sonra** ayrı yazıcı sürece verilir: disk donsa
+  ya da dolsa kasa beklemez. Bekleyen kopya bellekte en çok 16 MB'dır; aşarsa ileti sayılarak atılır ve sağlık ekranında görünür.
+- Her Simphony bağlantısına bir IFC8 bağlantısı açılır. **Simphony bağlanmadan IFC8'e bağlanılmaz.** İzin listesinde olmayan adres IFC8'e
+  ulaşmadan kapatılır; liste boşsa kimse kabul edilmez.
+- IFC8 kapalıysa Simphony'nin bağlantısı kapatılır. Bugünden tek fark: bağlantı önce kurulur, hemen (en geç 5 sn) kapanır; bugün hiç
+  kurulmuyor. Simphony'nin kasada göstereceği ileti denemede görülecek.
+- Kabul / ret Fidelio'nun cevabındandır. 10 dakika cevap gelmeyen istek **ret, `no_answer`** görünür: Fidelio yazmış olabilir, elle bakılır.
+- `R` bayraklı tekrar ikinci kayıt olmaz. Aynı çekte iptal ve yeniden yazma ayrı isteklerdir.
+- Kaynak değişince aynı çek iki yoldan okunabilir: çek + kasa + ödeme tipi + tutar + sonuç aynı ve saatler en çok 10 dakika ayrıysa bir
+  kez kaydedilir (bire bir eşlenir).
+- **Eksik tamamlama:** aktarıcı bir süre kopya alamadıysa EMC eski adrese döndükten sonra kaynak *IFC8 log klasörü* yapılır; log kaldığı
+  yerden okunur, yalnız eksik çekler eklenir.
+- Folyo ve paralel dönem kuralları §4.7 ile aynıdır (`not_posted:parallel`).
+- Kopya dosyaları misafir adı içerir: yalnız uygulama kullanıcısı okur (0600), yedeğe girmez, işlendikten 30 gün sonra silinir.
+- Kasa bağlıyken kaynağı / adresi değiştirmek ekranda ayrıca onay ister; Geçiş Merkezi'nden değiştirilemez.
+- Ölçüm (geliştirme makinesi, aynı makinede sahte IFC8): eklenen gecikme orta değerde 0,2 ms'nin altında. Gerçek ağda ayrıca bir ağ turu eklenir.
+
+Kurulum, deneme ve geri dönüş: docs/28 §28.9.
+
 Kaynaklar: Oracle Help Center — Simphony PMS Interface Reference 18.2 (F12084), Simphony Enhanced PMS Interface Specifications (F16307),
 Reporting and Analytics Business Intelligence API Guide 20.1.
+Aktarıcı araştırması: Simphony 18.2 kitaplığı (F12084, F16307, F11773, F12083, F10217), Simphony 19.5 Configuration Guide (Transaction Services),
+R&A BI API 20.1, IFC8 belgeleri E94145 (XML POS, FIAS 2.25, OPERA IFC8).

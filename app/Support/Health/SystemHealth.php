@@ -150,7 +150,7 @@ class SystemHealth
     {
         foreach (BackgroundServices::list($propertyId) as $s) {
             if ($s['key'] === 'simphony-relay') {
-                if ($relay = RelayStatus::health(DB::table('pms_pos_interfaces')->where('property_id', $propertyId)->where('system', 'simphony')->orderBy('id')->first())) {
+                if ($relay = RelayStatus::health(DB::table('pms_pos_interfaces')->where('property_id', $propertyId)->where('system', 'simphony')->orderBy('id')->first(), 'tr')) {
                     $this->add('Simphony aktarıcı', ...$relay);
                 }
 

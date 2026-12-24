@@ -353,13 +353,13 @@ class SimphonyRelayTest extends DomainTestCase
         fwrite($s, self::charge('6', '01', '3013', 600, '1102'));
         $this->assertSame('', (string) fread($s, 100));   // cevap üretilmez, bağlantı kapanır
         $this->assertTrue(feof($s));
-        $this->until(fn () => ($h = RelayStatus::health($this->interface)) && $h[0] === 'fail' && str_contains($h[1], 'IFC8'), 'sağlık IFC8 hatasını göstermedi');
+        $this->until(fn () => ($h = RelayStatus::health($this->interface, 'tr')) && $h[0] === 'fail' && str_contains($h[1], 'IFC8'), 'sağlık IFC8 hatasını göstermedi');
 
         $this->startIfc8();
         $s = $this->simphony();
         $this->assertSame('P', $this->ask($s, self::charge('6', '01', '3013', 600, '1102'))->field(1));
         $this->until(fn () => RelayStatus::live(), 'canlı görünmedi');
-        $this->assertSame('ok', RelayStatus::health($this->interface)[0]);
+        $this->assertSame('ok', RelayStatus::health($this->interface, 'tr')[0]);
 
         // IFC8 kapanınca Simphony'nin bağlantısı da kapanır
         $this->stop('ifc8');
@@ -370,7 +370,7 @@ class SimphonyRelayTest extends DomainTestCase
         $this->stop('relay', SIGKILL);
         $this->startRelay();
         $this->stop('relay');
-        $this->assertStringContainsString('durmuş', RelayStatus::health($this->interface)[1]);
+        $this->assertStringContainsString('durmuş', RelayStatus::health($this->interface, 'tr')[1]);
     }
 
     /** IFC8 tek istemci tutar: yetkisiz adres IFC8'e hiç bağlanmadan kapatılır, canlı bağlantı düşmez. */

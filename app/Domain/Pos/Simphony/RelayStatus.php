@@ -53,42 +53,40 @@ class RelayStatus
     }
 
     /**
-     * Sağlık: [durum, ayrıntı]; aktarıcı ne ayarda ne kaynakta kullanılıyorsa null.
+     * Sağlık: [durum, ayrıntı]; aktarıcı ne ayarda ne kaynakta kullanılıyorsa null. pms:health Türkçedir, ekran kullanıcının dilinde.
      *
      * @return array{0: 'ok'|'warn'|'fail', 1: string}|null
      */
-    public static function health(?object $interface): ?array
+    public static function health(?object $interface, ?string $locale = null): ?array
     {
+        $t = fn (string $key, array $values = []) => __('pms.simphony.relay_health.'.$key, $values, $locale);
         $wanted = $interface && $interface->source === 'relay' && $interface->is_active;
         $s = self::read();
         if (! $wanted && ! $s['configured']) {
             return null;
         }
         if ($wanted !== $s['configured']) {
-            return ['fail', $wanted ? 'kaynak aktarıcı ama aktarıcının ayarı kapalı; Ayarlar → Simphony ekranını yeniden kaydedin'
-                : 'aktarıcı çalışıyor ama kaynak aktarıcı değil (geri yükleme / sıfırlama?): kasa Fidelio\'ya bağlı kalır, kopya işlenmez; Ayarlar → Simphony'];
+            return ['fail', $t($wanted ? 'not_configured' : 'orphan')];
         }
         if (! $s['running']) {
-            return ['fail', 'aktarıcı durmuş'.($s['age'] !== null ? " ({$s['age']} sn önce)" : '').': kasalar Fidelio\'ya ulaşamıyor olabilir; servisi başlatın,'
-                .' başlamıyorsa EMC\'de eski IFC8 adresine dönün (docs/28 §28.9)'];
+            return ['fail', $t($s['age'] === null ? 'never' : 'stopped', ['seconds' => $s['age']]).' '.$t('stopped_fix')];
         }
         if (! empty($s['error']) || empty($s['listening'])) {
-            return ['fail', 'port açılamadı: '.($s['error'] ?? 'bekliyor')];
+            return ['fail', $t('port', ['error' => $s['error'] ?? '…'])];
         }
         if (! empty($s['upstream_error'])) {
             return ['fail', "IFC8 {$s['upstream']}: {$s['upstream_error']} (".date('d.m H:i:s', (int) $s['upstream_error_at']).')'];
         }
-        $backlog = $interface ? RelayImporter::backlog((int) $interface->property_id) : 0;
-        $state = RelayImporter::state((int) ($interface->property_id ?? 0));
-        $detail = "{$s['listening']} → {$s['upstream']}; ".($s['connections'] ? "{$s['connections']} bağlantı" : 'Simphony bağlı değil')
-            .', son ileti '.($s['last_in'] ? date('d.m H:i:s', (int) $s['last_in']) : 'yok');
+        $propertyId = (int) ($interface->property_id ?? 0);
+        [$backlog, $failed] = [RelayImporter::backlog($propertyId), RelayImporter::state($propertyId)['failed']];
         $problems = array_filter([
-            ($s['version'] ?? null) === RelayFiles::version() ? null : 'yeni sürüm kurulu, aktarıcı eskisiyle çalışıyor: sakin saatte yeniden başlatın (docs/28 §28.9)',
-            $s['connections'] ? null : 'Simphony bağlı değil',
-            $s['dropped'] > 0 ? "{$s['dropped']} ileti kopyalanamadı (disk): log klasöründen tamamlayın (docs/04 §4.8)" : null,
-            $state['failed'] > 0 ? "{$state['failed']} kopya satırı okunamadı (storage/logs)" : null,
-            $backlog > 1024 * 1024 ? 'işlenmeyi bekleyen kopya '.round($backlog / 1048576, 1).' MB' : null,
+            ($s['version'] ?? null) === RelayFiles::version() ? null : $t('version'),
+            $s['connections'] ? null : $t('no_link'),
+            $s['dropped'] > 0 ? $t('dropped', ['count' => $s['dropped']]) : null,
+            $failed > 0 ? $t('failed', ['count' => $failed]) : null,
+            $backlog > 1024 * 1024 ? $t('backlog', ['mb' => round($backlog / 1048576, 1)]) : null,
         ]);
+        $detail = "{$s['listening']} → {$s['upstream']}; ".$t('link', ['count' => $s['connections'], 'last' => $s['last_in'] ? date('d.m H:i:s', (int) $s['last_in']) : '—']);
 
         return [$problems ? 'warn' : 'ok', $detail.($problems ? ' — '.implode('; ', $problems) : '')];
     }

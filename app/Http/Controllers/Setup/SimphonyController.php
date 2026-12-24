@@ -58,7 +58,7 @@ class SimphonyController extends Controller
             'relay_host' => ['nullable', 'required_if:source,relay', 'ipv4'], 'relay_port' => ['nullable', 'required_if:source,relay', 'integer', 'between:1,65535'],
             'log_path' => ['nullable', 'required_if:source,ifc8_log', 'string', 'max:500'], 'log_pattern' => ['required', 'string', 'max:100', 'regex:/^[\w.*?\-\[\]]+$/'],
         ], [], ['log_path' => __('pms.simphony.log_path'), 'log_pattern' => __('pms.simphony.log_pattern'),
-            'allowed_ips' => __('pms.pbx.allowed_ips'), 'relay_host' => __('pms.simphony.relay_host'), 'relay_port' => __('pms.simphony.relay_port')]);
+            'allowed_ips' => __('pms.simphony.allowed_ips'), 'relay_host' => __('pms.simphony.relay_host'), 'relay_port' => __('pms.simphony.relay_port')]);
         $ips = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) ($data['allowed_ips'] ?? '')))));
         if ($data['source'] === 'relay') {
             if (array_filter($ips, fn ($ip) => ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4))) {

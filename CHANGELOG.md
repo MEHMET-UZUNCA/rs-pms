@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Simphony aktarıcısı (kapalı gelir):** Ayarlar → Simphony'de üçüncü kaynak. Simphony → RS PMS → IFC8; baytlar ve Fidelio'nun cevabı
+  değişmeden geçer, RS PMS kopyasını kaydeder (kabul / ret Fidelio'nun cevabından; paralel dönemde folyoya yazılmaz). Aktarıcı Laravel'siz
+  ayrı süreçtir (`scripts/simphony-aktarici.php`): veritabanı, uygulama ya da disk durunca kasa beklemez; kopya dosyada birikir,
+  `pms:simphony-relay-import` işler. Aktarıcı ile IFC8 logundan gelen aynı çek bir kez kaydedilir. `pms:health` satırı, sahte IFC8
+  (`scripts/simphony-sahte-ifc8.php`). Yolların karşılaştırması docs/04 §4.8, kurulum ve geri dönüş docs/28 §28.9. Yeni sütunlar:
+  `pms_pos_interfaces.relay_host`, `relay_port`. Test: `SimphonyRelayTest`. (M.U)
+- **IFC8 log okuma:** günü bitmiş dosyanın son satırı da okunur (günün son çeki kaybolabiliyordu); log dosyası olmayan klasör ekranda ve
+  `pms:health`'te uyarı verir. docs/15'teki güvenlik duvarı örneğinde Simphony sunucusunun adresi düzeltildi (192.168.200.9). Test:
+  `Ifc8LogImportTest`. (M.U)
 - **Girişi geri al odanın durumunu sorar (Suite8 Undo Check In → Select room status):** pencerede Clean / Inspected / Dirty / Pick Up
   seçilir (kapalı housekeeping kodu ve zorunlu kontrol listesi geçilmemiş Inspected çıkmaz). Hazır seçim girişten önceki durum; girişten
   sonra değiştirildiyse bugünkü. Seçilmeden çağrılırsa aynı değer uygulanır; önceden oda Dirty kalır, ikinci giriş kirli oda uyarısına
