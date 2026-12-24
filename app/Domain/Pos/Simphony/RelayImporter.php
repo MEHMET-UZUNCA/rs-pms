@@ -3,6 +3,7 @@
 namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Pos\Simphony\Relay\RelayFiles;
+use App\Support\GlobalSettings;
 use App\Support\Heartbeat;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\DetectsConcurrencyErrors;
@@ -28,8 +29,6 @@ class RelayImporter
     public const NO_ANSWER = 'no_answer';
 
     private const ANSWER_SECONDS = 600;
-
-    private const KEEP_DAYS = 30;
 
     /** Veritabanı ayaktayken aynı satır bu kadar denemede işlenemezse atlanır ve sayılır: tek bozuk satır kuyruğu durdurmaz. */
     private const TRIES = 3;
@@ -78,7 +77,7 @@ class RelayImporter
         }
         $this->expire($interface, $state, $stats);
         $this->save($interface, $state);
-        $this->prune($files, $state);
+        $this->prune((int) $interface->property_id, $files, $state);
         DB::table('pms_pos_interfaces')->where('id', $interface->id)->update(['log_last_read_at' => now(), 'log_error' => null]
             + ($state['last'] ? ['last_heartbeat_at' => CarbonImmutable::createFromTimestamp($state['last'], config('app.timezone'))] : []));
         Heartbeat::beat('simphony', 0);
@@ -252,16 +251,21 @@ class RelayImporter
     }
 
     /**
-     * Tamamı işlenmiş, KEEP_DAYS günden eski kopya dosyaları (misafir adı içerir) silinir; kayıtlar veritabanındadır.
+     * Tamamı işlenmiş kopya dosyaları öteki loglarla aynı süre saklanır (Gece kapanışı → delete_logs_after_days; 0 = hiç silinmez).
+     * Kayıtlar veritabanındadır.
      *
      * @param  list<string>  $files
      * @param  array<string, mixed>  $state
      */
-    private function prune(array $files, array $state): void
+    private function prune(int $propertyId, array $files, array $state): void
     {
+        $days = (int) GlobalSettings::value($propertyId, 'night_audit', 'delete_logs_after_days');
+        if ($days <= 0) {
+            return;
+        }
         foreach ($files as $file) {
             clearstatcache(true, $file);
-            if (filemtime($file) < time() - self::KEEP_DAYS * 86400 && ($state['offsets'][basename($file)] ?? 0) === filesize($file)) {
+            if (filemtime($file) < time() - $days * 86400 && ($state['offsets'][basename($file)] ?? 0) === filesize($file)) {
                 @unlink($file);
             }
         }

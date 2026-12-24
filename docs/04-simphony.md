@@ -403,7 +403,8 @@ Simphony (192.168.200.9) ──► RS PMS :5010  aktarıcı ──► IFC8 (192.
 - **Eksik tamamlama:** aktarıcı bir süre kopya alamadıysa EMC eski adrese döndükten sonra kaynak *IFC8 log klasörü* yapılır; log kaldığı
   yerden okunur, yalnız eksik çekler eklenir.
 - Folyo ve paralel dönem kuralları §4.7 ile aynıdır (`not_posted:parallel`).
-- Kopya dosyaları misafir adı içerir: yalnız uygulama kullanıcısı okur (0600), yedeğe girmez, işlendikten 30 gün sonra silinir.
+- Kopya dosyaları misafir adı içerir: yalnız uygulama kullanıcısı okur (0600), yedeğe girmez. Öteki loglarla
+  aynı süre saklanır (Genel ayarlar → Gece kapanışı → log silme günü, otelde 999; 0 = hiç silinmez); işlenmemiş dosya silinmez.
 - Kasa bağlıyken kaynağı / adresi değiştirmek ekranda ayrıca onay ister; Geçiş Merkezi'nden değiştirilemez.
 - Ölçüm (geliştirme makinesi, aynı makinede sahte IFC8): eklenen gecikme orta değerde 0,2 ms'nin altında. Gerçek ağda ayrıca bir ağ turu eklenir.
 

@@ -11,6 +11,7 @@ use App\Domain\Pos\Simphony\RelayImporter;
 use App\Domain\Pos\Simphony\RelayStatus;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -454,6 +455,26 @@ class SimphonyRelayTest extends DomainTestCase
         file_put_contents($this->dir.'/journal-20261201.jsonl', substr($half, 50)."\n", FILE_APPEND);
         $this->import();
         $this->assertSame(0, RelayImporter::backlog($this->property));
+    }
+
+    public function test_processed_copies_are_kept_as_long_as_the_hotel_keeps_logs(): void
+    {
+        $a = self::charge('6', '02', '3013', 600, '1102');
+        $this->journal([['2026-12-01 11:00:02', 'in', $a], ['2026-12-01 11:00:03', 'out', self::reply($a)]]);
+        $file = $this->dir.'/journal-20261201.jsonl';
+        $age = function (int $days) use ($file): bool {
+            touch($file, time() - $days * 86400);
+            $this->import();
+            clearstatcache();
+
+            return is_file($file);
+        };
+        $this->assertTrue($age(900));
+        GlobalSettings::save($this->property, 'night_audit', ['delete_logs_after_days' => 0], null);
+        $this->assertTrue($age(5000));
+        GlobalSettings::save($this->property, 'night_audit', ['delete_logs_after_days' => 999], null);
+        $this->assertFalse($age(1001));
+        $this->assertSame(1, DB::table('pms_pos_postings')->count());
     }
 
     // ---------------------------------------------------------------- ayar ekranı
