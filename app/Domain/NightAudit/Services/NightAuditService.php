@@ -687,6 +687,10 @@ class NightAuditService
             }
         }
 
+        if (($currency = app(FixedChargeService::class)->missingRate((int) $property->id, $bd)) !== null) {   // dövizli sabit ücret
+            throw new NightAuditException(__('pms.fixed.err_no_rate', ['currency' => $currency]));
+        }
+
         // Paket harcama hakkı: önceki gecelerin kullanılmayan hakkı kapatılır (forfeit / credit) — AllowanceService
         app(AllowanceService::class)->settle($bd, null, $property->id, $userId);
 

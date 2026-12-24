@@ -106,6 +106,7 @@
             </div>
         @endif
         @if (session('overbook_retry'))<form method="POST" action="{{ session('overbook_retry') }}" class="flash flash-error">@csrf @if (session('overbook_method')) @method(session('overbook_method')) @endif<input type="hidden" name="overbook" value="1"><button type="submit" class="btn btn-sm">{{ __('pms.card.overbook_anyway') }}</button></form>@endif
+        @if (session('currency_retry'))<form method="POST" action="{{ session('currency_retry') }}" class="flash flash-warn">@csrf<button type="submit" class="btn btn-sm">{{ __('pms.card.currency_yes') }}</button></form>@endif
         @if (session('alerts'))
             {{-- Rezervasyon uyarıları (Suite8 Alerts): girişte / çıkışta; çıkışta "yine de çıkış" ile onaylanır --}}
             <div class="flash flash-error" role="alertdialog" aria-label="{{ __('pms.opt.alerts') }}" data-res-alerts>

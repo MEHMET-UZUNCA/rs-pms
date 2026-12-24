@@ -66,6 +66,7 @@ class ReservationOptions
         'show_guest_age' => false,                   // Show age column for accompanying guests
         'meal_forecast_guests' => true,              // Display guests on mealplan forecast screen: öğün sayılarında günün misafir listesi, ek misafirlerle
         'copy_guests_to_add_on' => true,             // "Do not copy multi guests to add on reservation" kapalı: kopyalanan rezervasyona ek misafirler de geçer
+        'ask_currency_change' => false,              // Ask if new rate code has different currency (kılavuz varsayılan yazmaz: kapalı)
         // Reservation 3 / 4
         'block_code_format' => 'CCCMMYY',            // Block code format: yeni blokta kod bu biçimle dolar (değiştirilebilir)
         // Suite8'de olup önce eksik kalanlar (docs/29). Otelin değeri bilinmiyor: hepsi kapalı / boş = önceki davranış
@@ -108,7 +109,7 @@ class ReservationOptions
             'room_move_reason_mandatory', 'ask_credit_card_at_check_in', 'show_billing_after_check_in', 'queue_rooms', 'show_acceptable_waitlist'],
         'room_status' => ['status_after_check_in', 'status_after_check_out', 'status_after_audit_occupied', 'status_after_no_show', 'dirty_room_check_in', 'inspection_checklist'],
         'meal_plan' => ['meal_plan', 'meal_forecast_guests', 'blocks_in_meal_plan', 'block_meal_plan_default', 'meals'],
-        'exchange' => ['global:exchange'],
+        'exchange' => ['global:exchange', 'ask_currency_change'],
         'guests' => ['multiple_guest_profile', 'adults_match_linked_guests', 'match_children_number', 'guest_documents_warn', 'guest_documents_deny_check_in',
             'show_guest_age', 'guest_age_warn', 'guest_age_deny_check_in', 'copy_guests_to_add_on', 'calculate_share_price_together'],
         'rates' => ['show_original_rate', 'show_extra_charges', 'calculate_rate_promotions', 'day_type_rates'],

@@ -412,8 +412,10 @@ class ReservationOptionsService
     /** Önerilen provizyon tutarı (Suite8: konaklama tutarı + sabit ücretler). */
     public function suggestedAuthorization(Reservation $r): float
     {
-        $fixed = (float) DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->sum('amount');
-        // FD-11: öneri rezervasyonun dövizindedir; sabit ücretler otel para biriminde tutulur (kur yoksa eklenmez)
+        // FD-11: öneri rezervasyonun dövizindedir; sabit ücretler önce otel para birimine çevrilir (kur yoksa eklenmez)
+        $today = Property::query()->findOrFail($r->property_id)->current_business_date->toDateString();
+        $fixed = DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->get(['amount', 'currency_code'])
+            ->sum(fn ($f) => (float) $f->amount * ($f->currency_code ? (float) ContractExchangeRate::chargeRate($r, $f->currency_code, $today) : 1.0));
         $rate = ContractExchangeRate::rate($r, $r->currency_code, null);   // sözleşme kuru
         $fixed = $rate ? $fixed / $rate : 0.0;
 

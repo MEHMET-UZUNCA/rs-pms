@@ -481,7 +481,7 @@ iki dilde bulur (sonuç "Rezervasyon seçenekleri › Blok" gibi o sekmeyi açar
 | Genel | Check In / Check Out ve günübirlik saatleri, günübirlik odaya aynı gün geceleyen, Queue Rooms, Display acceptable reservations automatically **açık**; Default Room Type / Rate Code, Assign room if room type has only one room, Ask for Credit Card at Check-In, Show billing after check-in, Mandatory room move reason (otelin değeri bilinmiyor, kapalı gelir) |
 | Oda durumu | Room Status after Check In **Dirty**, after Check Out **Dirty**, after N/A if occupied **Dirty**, after No Show **No Action**; kirli odaya giriş (Uyararak izin ver); Inspected kontrol listesi |
 | Öğün planı | Meal plan, Display guests on mealplan forecast screen **açık**, Blocks in meal plan forecast **açık** (Include by default **kapalı**), Meal Plan defaults (giriş / çıkış / günübirlik günü öğünleri) |
-| Kur | Kur yenileme (Dev1, `global.exchange`) |
+| Kur | Kur yenileme (Dev1, `global.exchange`); Ask if new rate code has different currency **kapalı** |
 | Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı** (açılırsa 0 yetişkinli paylaşan ana misafiriyle girer, profili odayı ödeyen kaydın eksik yetişkini yerine sayılır; altında: Match children number, belge ve yaş uyarısı / giriş reddi), Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
 | Fiyat ve paket | Show original rate amount **açık**, Show sum of extra charges **açık**, Calculate Rate Promotions **açık** (posting: No posting), Calculate day type rates **kapalı** |
 | Blok | Block code format **CCCMMYY**, Groups Nationality Handling **açık** |

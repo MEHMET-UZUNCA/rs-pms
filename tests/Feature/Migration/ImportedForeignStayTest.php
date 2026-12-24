@@ -13,6 +13,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ContractExchangeRate;
+use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\ReservationService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ModuleDefaultsSeeder;
@@ -148,5 +149,19 @@ class ImportedForeignStayTest extends DomainTestCase
         $this->assertSame(['100' => 3680.0, '110' => 720.0], $this->posted($r, '2026-12-01'));   // 20 USD × 36 = 720
         $this->closeDay('2026-12-02');
         $this->assertSame(['100' => 3860.0, '110' => 740.0], $this->posted($r, '2026-12-02'));   // 4.600; 20 USD × 37 = 740
+    }
+
+    /** Sabit ücret gecenin dövizindeyse rezervasyonun aktarılmış kuru (38,5), başka dövizdeyse giriş gününün kuru (USD 35). */
+    public function test_fixed_charges_of_an_imported_stay_use_its_rate(): void
+    {
+        $r = $this->import($this->rows('9104', '2026-11-30', '2026-12-03', 3, 'DBL3'));
+        foreach (['EUR', 'USD'] as $currency) {
+            app(FixedChargeService::class)->add($r->fresh(), ['transaction_code_id' => $this->code('100'), 'description' => $currency, 'quantity' => 1, 'amount' => 10, 'frequency' => 'daily',
+                'date_from' => '2026-12-01', 'date_to' => '2026-12-02', 'currency_code' => $currency]);
+        }
+        $this->closeDay('2026-12-01');
+        $this->closeDay('2026-12-02');
+        $rows = DB::table('pms_postings')->where('source', 'fixed_charge')->orderBy('id')->pluck('amount')->map(fn ($a) => (float) $a)->all();
+        $this->assertSame([385.0, 350.0, 385.0, 350.0], $rows);
     }
 }
