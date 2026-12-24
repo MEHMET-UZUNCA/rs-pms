@@ -3,6 +3,7 @@
 namespace App\Domain\Reservations\Services;
 
 use App\Domain\Reservations\Support\ReservationLock;
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CommissionService;
@@ -283,10 +284,11 @@ class ReservationService
      * @param  array<string, float>|null  $nightPrices  gece fiyatları (tarih → tutar, elle fiyat olarak): eski PMS eşitlemesi kaynağın gece
      *                                                  tutarını verir, fiyat kodunun RS PMS'te tutarı olmasa da işlem yapılır (HATA-31)
      * @param  bool  $allowPast  iş gününden önceki geliş / çıkış kabul edilir: yalnız eski PMS eşitlemesi (kaynakta olmuş işlemi yansıtır)
+     * @param  bool  $shareDates  master / slave paylaşımda değişiklik öbür kayıtlara da uygulanır; gece kapanışının uzatması uygulatmaz
      */
-    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null, ?array $nightPrices = null, bool $allowPast = false): Reservation
+    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null, ?array $nightPrices = null, bool $allowPast = false, bool $shareDates = true): Reservation
     {
-        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices, $allowPast) {
+        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices, $allowPast, $shareDates) {
             $this->lockForWrite($reservation);
             $this->assertActive($reservation);
             $this->assertAuditAllows($reservation);
@@ -347,6 +349,9 @@ class ReservationService
                 $rules->assertRate($reservation->fresh(), Property::query()->find($reservation->property_id)->current_business_date->toImmutable());
             }
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
+            if ($shareDates) {
+                $this->followMasterDates($reservation->fresh(), $oldFrom, $oldTo, $userId);
+            }
 
             return $reservation->fresh(['nightRows']);
         });
@@ -363,6 +368,10 @@ class ReservationService
         return DB::transaction(function () use ($reservation, $data, $userId) {
             $this->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
             $this->assertActive($reservation);
+            if (isset($data['adults']) && (int) $data['adults'] === 0 && (int) $reservation->adults !== 0) {
+                $this->assertZeroAdultsAllowed($reservation);
+            }
+            $zeroSharer = $this->zeroSharer($reservation);
             [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
             $people = fn (Reservation $x) => [(int) $x->room_type_id, (int) $x->adults, (int) $x->children];   // SORU-36
             $peopleBefore = $people($reservation);
@@ -462,6 +471,9 @@ class ReservationService
                 $members = Reservation::query()->where('share_group_id', $reservation->share_group_id)->orderBy('id')->get();
                 $this->repriceShared($members->where('id', '<>', $reservation->id), $this->sharedDates($members), false);
             }
+            if ($repricing && ($zeroSharer || $this->zeroSharer($reservation))) {   // 0 yetişkinli paylaşanın payı bu kaydın fiyatından gelir
+                $this->repriceZeroShare($reservation);
+            }
             if (isset($manualOldDates)) {   // elle fiyatlı tarih değişikliği: denetimler yeni geceler kurulduktan sonra (changeDates ile aynı)
                 if ($roomId === $reservation->room_id) {
                     $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114
@@ -469,6 +481,7 @@ class ReservationService
                 $this->recountStay($reservation, $manualOldDates);
                 $this->followShareRate($reservation, $manualOldDates);
                 $this->warnShareCapacity($reservation, oldDates: $manualOldDates);
+                $this->followMasterDates($reservation, $oldFrom, $oldTo, $userId);
                 $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                 $rules = app(BookingRules::class);
                 $rules->assertCapacity($reservation, $from, CarbonImmutable::parse($oldFrom));
@@ -527,6 +540,7 @@ class ReservationService
             $this->lockForWrite($reservation);
             $this->assertAuditAllows($reservation);
             $this->repriceExpected($reservation);
+            $this->repriceZeroShare($reservation->fresh());
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
@@ -1285,6 +1299,9 @@ class ReservationService
         $promoRows = [];
         $belowPackage = [];   // HATA-100
         $shareOthers = ShareRate::others($reservation);   // SORU-49: paylaşım fiyatı seçiliyse, geceye göre diğer paylaşanlar
+        // Suite8 (s. 233): paylaşımda 0 yetişkinli kaydın hesap fiyatı 0'dır (varsa çocuk tutarı); oda bazlı blok fiyatı da ona yazılmaz
+        $inShare = $reservation->share_group_id !== null;
+        $zeroAdults = $inShare && (int) $reservation->adults === 0;
         // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz. Bağlanırken
         // kendi fiyatını koruyan üye (uses_block_rate = false) sonraki tarih / kişi değişikliğinde de blok fiyatına geçmez
         $blockRates = $reservation->block_id && DB::table('pms_reservations')->where('id', $reservation->id)->value('uses_block_rate') ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
@@ -1295,25 +1312,26 @@ class ReservationService
                 continue;
             }
             $quote = $this->rates->quote($rateCode, (int) $reservation->charge_room_type_id, $day, (int) $reservation->adults, $bands, $extraBeds, 0,
-                $reservation->room_id ? Room::query()->whereKey($reservation->room_id)->value('number') : null);
+                $reservation->room_id ? Room::query()->whereKey($reservation->room_id)->value('number') : null, $inShare);
             $override = $overrides[$day->toDateString()] ?? $manual;
             [$source, $reason] = match (true) {
                 $override === null => [null, null],
                 isset($overrides[$day->toDateString()]) => [$meta[$day->toDateString()]['source'] ?? 'legacy', $meta[$day->toDateString()]['reason'] ?? null],
                 default => ['card', $manualReason],
             };
-            $blockRate = $override === null ? ($blockRates[$day->toDateString()] ?? null) : null;
+            $blockRate = $override === null && ! $zeroAdults ? ($blockRates[$day->toDateString()] ?? null) : null;
             $date = $day->toDateString();
             $shared = $override === null && isset($shareOthers[$date]);
             // SORU-50: odadaki toplam kişinin fiyatı; pansiyon payı yine kaydın kendi kişileriyle ($quote), paket iki kez sayılmaz
             $room = $shared && $reservation->share_rate_together ? ShareRate::room($reservation, $bands, $extraBeds, $shareOthers[$date]) : null;
             $roomAmount = $room && $blockRate === null ? $this->rates->quote($rateCode, (int) $reservation->charge_room_type_id, $day, $room['adults'], $room['bands'], $room['extra_beds'], 0,
-                $reservation->room_id ? Room::query()->whereKey($reservation->room_id)->value('number') : null)->amount : null;
+                $reservation->room_id ? Room::query()->whereKey($reservation->room_id)->value('number') : null, true)->amount : null;
             $amount = $override ?? $blockRate ?? $roomAmount ?? $quote->amount;
             if ($amount === null) {
                 throw new ReservationException(__('pms.err.no_rate', ['rate' => $rateCode->code, 'date' => $day->format('d.m.Y')]));
             }
             if ($shared) {
+                $amount = $room ? $amount : $this->shareBase($reservation, (float) $amount, $day, $shareOthers[$date]);
                 $amount = ShareRate::portion($reservation->share_rate_mode, (int) $reservation->id, array_map(fn ($m) => $m['mode'], $shareOthers[$date]),
                     (float) $amount, $room['weights'] ?? []);
             }
@@ -1385,6 +1403,149 @@ class ReservationService
         $this->refreshTotals($reservation);
         if (! SyncContext::syncing()) {
             array_push($this->warnings, ...PackagePosting::warnings($reservation));   // HATA-159: paket gece fiyatının tamamını alıyor
+        }
+    }
+
+    /**
+     * Kılavuzun iki Spread tanımı birlikte (Reservation Manual 8.9, s. 233, 240, 241): payı bölünen tutar kaydın kendi hesaplanan fiyatıdır; 0
+     * yetişkinli kaydın kendi fiyatı olmadığından odayı ödeyen yetişkinli kayıtların fiyatından eşit pay alır (2 + 0 yetişkin: iki kayıt da çift
+     * fiyatın yarısı). Yetişkinli kayıt birden çoksa fiyatlarının ortalaması bölünür; 0 yetişkinli kaydın çocuk tutarı odaya eklenir. Böylece
+     * 0 yetişkinli kayıt eklenince odanın toplamı değişmez. Elle girilmiş fiyat seçim yapılırken bölünür (spreadEntered).
+     *
+     * @param  array<int, array<string, mixed>>  $others  ShareRate::others'ın o geceki kayıtları
+     */
+    private function shareBase(Reservation $reservation, float $own, CarbonImmutable $day, array $others): float
+    {
+        $self = (int) $reservation->adults === 0;
+        if (! $self && ! array_filter($others, fn ($o) => $o['adults'] === 0)) {
+            return $own;
+        }
+        $rooms = $self ? 0.0 : $own;
+        $children = $self ? $own : 0.0;
+        $payers = $self ? 0 : 1;
+        foreach ($others as $o) {
+            $payers += $o['adults'] > 0 && $self ? 1 : 0;
+            if (($o['adults'] > 0 && ! $self) || ($o['adults'] === 0 && array_sum($o['bands']) === 0)) {
+                continue;
+            }
+            $price = $this->sharerPrice($reservation, $o, $day);
+            $o['adults'] > 0 ? $rooms += $price : $children += $price;
+        }
+
+        return round(($payers > 0 ? $rooms / $payers : 0.0) + $children, 2);
+    }
+
+    /**
+     * Suite8 "spread the entered price among all" (s. 241): Fiyat bölüşülür seçilince, 0 yetişkinli paylaşanı olan gecede ödeyen kayıtların fiyatı
+     * elle girilmişse girilen toplam kayıtlara eşit bölünür ve elle fiyat olarak kalır (kaynak ve neden korunur). Toplam değişmediğinden yeniden
+     * uygulanması da aynı sonucu verir. Yazılmış gece ve bir ödeyeni fiyat kodundan gelen gece bölünmez.
+     */
+    private function spreadEntered(Collection $members): void
+    {
+        $open = $members->whereIn('status', ['confirmed', 'tentative', 'in_house']);
+        $ids = $open->pluck('id')->all();
+        $bd = Property::query()->findOrFail($members->first()->property_id)->current_business_date->toDateString();
+        $byDate = ReservationNight::query()->whereIn('reservation_id', $ids)->where('status', '<>', 'cancelled')->where('stay_date', '>=', $bd)->orderBy('reservation_id')->get()
+            ->groupBy(fn ($n) => $n->stay_date->toDateString());
+        $old = $new = [];
+        foreach ($byDate as $date => $nights) {
+            $payers = $nights->filter(fn ($n) => (int) $n->adults > 0);
+            $entered = $nights->where('is_overridden', true);
+            if ($nights->count() < 2 || $payers->isEmpty() || $payers->count() === $nights->count() || $payers->contains(fn ($n) => ! $n->is_overridden)
+                || $nights->contains(fn ($n) => $n->status !== 'expected') || $nights->pluck('currency_code')->unique()->count() > 1) {
+                continue;
+            }
+            $total = round((float) $entered->sum(fn ($n) => (float) $n->amount), 2);
+            $source = $payers->first();
+            $modes = $nights->mapWithKeys(fn ($n) => [(int) $n->reservation_id => ShareRate::SPLIT])->all();
+            foreach ($nights as $night) {
+                $id = (int) $night->reservation_id;
+                $amount = ShareRate::portion(ShareRate::SPLIT, $id, array_diff_key($modes, [$id => 1]), $total);
+                if ($night->is_overridden && round((float) $night->amount, 2) === $amount) {
+                    continue;
+                }
+                $code = RateCode::query()->with('roomTransactionCode')->findOrFail($night->rate_code_id);
+                $old[$id][$date] = round((float) $night->amount, 2);
+                $new[$id][$date] = $amount;
+                $values = ['amount' => $amount, 'net_amount' => $this->taxes->split($code->roomTransactionCode, $amount, CarbonImmutable::parse($date))['net'], 'manual_amount' => $amount,
+                    'is_overridden' => true, 'override_source' => $source->override_source, 'override_reason_code_id' => $source->override_reason_code_id, 'currency_code' => $night->currency_code]
+                    + ((float) $night->package_included_amount > $amount ? ['package_amount' => $amount, 'package_included_amount' => $amount]
+                        : ['package_amount' => $night->package_amount, 'package_included_amount' => $night->package_included_amount]);
+                DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night->id)->whereNull('legacy_system')->delete();
+                $night->update($values + $this->staleForeign($night, $values));
+            }
+        }
+        foreach ($new as $id => $amounts) {
+            $m = $members->firstWhere('id', $id)->fresh();
+            if ($m->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $m->property_id, min(array_keys($amounts)), max(array_keys($amounts)));   // FD-3
+            }
+            $this->refreshTotals($m);
+            Audit::record('reservation', $id, 'share_price_changed', $old[$id], $amounts, null, (int) $m->property_id);
+            app(DepositPolicyService::class)->sync($m->fresh());
+        }
+    }
+
+    /** Başka paylaşanın o geceki hesaplanan fiyatı (blok gece fiyatı ya da fiyat kodu), bu rezervasyonun dövizinde. */
+    private function sharerPrice(Reservation $reservation, array $other, CarbonImmutable $day): float
+    {
+        $rate = RateCode::query()->findOrFail($other['rate_code_id']);
+        $amount = $other['block_id'] && $other['uses_block_rate'] && $other['adults'] > 0 ? DB::table('pms_block_inventory')->where('block_id', $other['block_id'])
+            ->where('room_type_id', $other['room_type_id'])->whereDate('date', $day->toDateString())->value('rate_override') : null;
+        $amount ??= $this->rates->quote($rate, (int) $other['charge_room_type_id'], $day, $other['adults'], $other['bands'], $other['extra_beds'], 0,
+            $other['room_id'] ? Room::query()->whereKey($other['room_id'])->value('number') : null, true)->amount;
+        if ($amount === null) {
+            throw new ReservationException(__('pms.err.no_rate', ['rate' => $rate->code, 'date' => $day->format('d.m.Y')]));
+        }
+        try {
+            return PackagePosting::convert((float) $amount, $other['currency_code'], $reservation->currency_code, (int) $reservation->property_id, $day->toDateString())[0];
+        } catch (PostingException $e) {
+            throw new ReservationException($e->getMessage());
+        }
+    }
+
+    /** Fiyatı seçilmiş (kişi başına hesaplanmayan) paylaşımda 0 yetişkinli kayıt var mı: payı öbür kaydın fiyatına bağlıdır. */
+    private function zeroSharer(Reservation $reservation): bool
+    {
+        return $reservation->share_group_id && $reservation->share_rate_mode && ! $reservation->share_rate_together
+            && Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('adults', 0)->exists();
+    }
+
+    /** 0 yetişkinli paylaşanı olan odada bir kaydın fiyatı (kişi, fiyat kodu, blok fiyatı) değişince öbürlerinin payı yenilenir. */
+    private function repriceZeroShare(Reservation $reservation): void
+    {
+        if (! $reservation->share_group_id || SyncContext::syncing()) {
+            return;
+        }
+        $members = Reservation::query()->where('share_group_id', $reservation->share_group_id)->orderBy('id')->get();
+        if ($members->contains(fn ($m) => $m->share_rate_mode && ! $m->share_rate_together)) {
+            $this->repriceShared($members->where('id', '<>', $reservation->id), $this->sharedDates($members), false);
+        }
+    }
+
+    /** Suite8: 0 yetişkin yalnız paylaşımda, odada en az bir yetişkinli açık kayıt varken girilir (eşitleme kaynağı olduğu gibi yansıtır). */
+    private function assertZeroAdultsAllowed(Reservation $reservation): void
+    {
+        if (! SyncContext::syncing() && ! ($reservation->share_group_id && Reservation::query()->where('share_group_id', $reservation->share_group_id)
+            ->where('id', '<>', $reservation->id)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])->where('adults', '>', 0)->exists())) {
+            throw new ReservationException(__('pms.share.err_zero_adults'));
+        }
+    }
+
+    /** 0 yetişkinli paylaşan bir gece odada yetişkinsiz kalırsa (öbürü iptal, kısaldı, çıktı) gece 0 fiyatlanır: resepsiyon uyarılır. */
+    private function warnNoAdults(Reservation $reservation): void
+    {
+        if (SyncContext::syncing()) {
+            return;
+        }
+        unset($this->warnings[$key = 'share-adults-'.$reservation->share_group_id]);
+        $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+        $dates = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->where('r.share_group_id', $reservation->share_group_id)->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->where('n.status', 'expected')
+            ->where('n.stay_date', '>=', $bd)->groupBy('n.stay_date')->havingRaw('SUM(n.adults) = 0')->orderBy('n.stay_date')->pluck('n.stay_date')
+            ->map(fn ($d) => CarbonImmutable::parse($d)->format('d.m.Y'))->all();
+        if ($dates) {
+            $this->warnings[$key] = __('pms.share.warn_no_adults', ['dates' => implode(', ', array_slice($dates, 0, 3)).(count($dates) > 3 ? ' … '.end($dates) : '')]);
         }
     }
 
@@ -1527,10 +1688,12 @@ class ReservationService
      *
      * @param  ?string  $price  SORU-49 (Suite8 Shares → Price): own = herkes kendi fiyatı, split = bölüşülür, full = tam fiyat $reservation'da.
      *                          Verilmezse grubun seçimi sürer; seçim yoksa fiyatlar değişmez (kılavuzun varsayılanı).
+     * @param  bool  $master  Suite8 Master / Slave: $reservation asıl (master), diğerleri slave olur. false: bağımsız paylaşım (varsayılan); var
+     *                        olan master / slave gruba katılan kayıt slave olur.
      */
-    public function share(Reservation $reservation, Reservation $partner, ?int $userId = null, ?string $price = null): void
+    public function share(Reservation $reservation, Reservation $partner, ?int $userId = null, ?string $price = null, bool $master = false): void
     {
-        DB::transaction(function () use ($reservation, $partner, $userId, $price) {
+        DB::transaction(function () use ($reservation, $partner, $userId, $price, $master) {
             $this->lockForWrite([$reservation, $partner], [$reservation->room_id, $partner->room_id]);
             foreach ([$reservation, $partner] as $r) {
                 if (! in_array($r->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
@@ -1567,9 +1730,89 @@ class ReservationService
             foreach (Reservation::query()->whereIn('id', $members)->get() as $m) {
                 $this->refreshAvailability($m, $m->arrival_date->toImmutable(), $m->departure_date->toImmutable());
             }
+            $masterId = $master ? (int) $reservation->id : (int) (Reservation::query()->where('share_group_id', $group)->where('share_role', 'master')
+                ->orderByRaw('CASE WHEN id IN (?, ?) THEN 0 ELSE 1 END', [$reservation->id, $partner->id])->orderBy('id')->value('id') ?? 0);
+            if ($masterId) {
+                $this->applyShareRoles((int) $group, $masterId, $userId);
+            }
             $this->setShareRate($reservation->fresh(), $price, $userId);
             $this->warnShareCapacity($reservation->fresh(), true);
         });
+    }
+
+    /** Suite8 Master Share / Independent Share: kurulmuş paylaşımda bu kayıt asıl olur (diğerleri slave) ya da grup bağımsız paylaşıma döner. */
+    public function changeShareRole(Reservation $reservation, bool $master, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($reservation, $master, $userId) {
+            $this->lockForWrite($reservation);
+            $this->assertActive($reservation);
+            if (! $reservation->share_group_id) {
+                throw new ReservationException(__('pms.share.err_not_shared'));
+            }
+            $this->applyShareRoles((int) $reservation->share_group_id, $master ? (int) $reservation->id : null, $userId);
+        });
+    }
+
+    /**
+     * Grubun rollerini ve slave'lerden master'a kendiliğinden kurulan fatura talimatını yazar ($masterId null: bağımsız, talimat kalkar).
+     * Elle girilmiş talimatlara dokunulmaz; yazılmış harcamalar taşınmaz.
+     */
+    private function applyShareRoles(int $group, ?int $masterId, ?int $userId): void
+    {
+        $members = Reservation::query()->where('share_group_id', $group)->orderBy('id')->get();
+        DB::table('pms_routing_rules')->whereIn('source_reservation_id', $members->pluck('id'))->where('is_share', true)->where('is_active', true)
+            ->when($masterId, fn ($q) => $q->where(fn ($w) => $w->where('source_reservation_id', $masterId)->orWhere('target_reservation_id', '<>', $masterId)))
+            ->update(['is_active' => false, 'updated_at' => now()]);
+        foreach ($members as $m) {
+            $role = $masterId === null ? null : ((int) $m->id === $masterId ? 'master' : 'slave');
+            if ($m->share_role !== $role) {
+                $m->update(['share_role' => $role, 'updated_by' => $userId]);
+            }
+            if ($role === 'slave') {
+                DB::table('pms_routing_rules')->updateOrInsert(['source_reservation_id' => $m->id, 'is_share' => true, 'target_type' => 'reservation', 'target_reservation_id' => $masterId],
+                    ['property_id' => $m->property_id, 'is_active' => true, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+    }
+
+    /**
+     * Suite8 Master / Slave: girişten sonra girişi sorulacak paylaşanlar (bugün gelen, odası atanmış).
+     *
+     * @return list<array{url: string, label: string}>
+     */
+    public function sharersToCheckIn(Reservation $reservation): array
+    {
+        if (! $reservation->share_group_id || ! $reservation->share_role) {
+            return [];
+        }
+
+        return Reservation::query()->with('profile')->where('share_group_id', $reservation->share_group_id)->whereNotNull('share_role')->where('id', '<>', $reservation->id)
+            ->whereIn('status', ['confirmed', 'tentative'])->where('room_id', $reservation->room_id)->whereDate('arrival_date', $reservation->arrival_date->toDateString())
+            ->orderBy('id')->get()->map(fn (Reservation $m) => ['url' => route('reservations.check-in', $m), 'label' => trim($m->confirmation_number.' '.$m->profile?->display_name)])->all();
+    }
+
+    /**
+     * Suite8 Master / Slave: geliş / çıkış değişikliği sorulmadan bütün paylaşanlara uygulanır (değişen uç aynı tarih olur). İçerideki
+     * kaydın gelişi değişmez. Bağımsız paylaşımda, eşitlemede ve günübirlik / konaklama karışık odada uygulanmaz.
+     */
+    private function followMasterDates(Reservation $reservation, $oldFrom, $oldTo, ?int $userId): void
+    {
+        [$from, $to] = [$reservation->arrival_date, $reservation->departure_date];
+        [$fromChanged, $toChanged] = [! $from->isSameDay($oldFrom), ! $to->isSameDay($oldTo)];
+        if (! $reservation->share_group_id || ! $reservation->share_role || SyncContext::syncing() || (! $fromChanged && ! $toChanged)) {
+            return;
+        }
+        $fixed = $this->lastFixedExtension;
+        foreach (Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('id', '<>', $reservation->id)->whereNotNull('share_role')
+            ->where('is_day_use', $reservation->is_day_use)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])->orderBy('id')->get() as $m) {
+            $arrival = $fromChanged && $m->status !== 'in_house' ? $from : $m->arrival_date;
+            $departure = $toChanged ? $to : $m->departure_date;
+            if ($arrival->isSameDay($m->arrival_date) && $departure->isSameDay($m->departure_date)) {
+                continue;
+            }
+            $this->changeDates($m, $arrival->toDateString(), $departure->toDateString(), $userId, shareDates: false);
+        }
+        $this->lastFixedExtension = $fixed;
     }
 
     /** SORU-49 (Suite8 Shares → Spread Price / Full Price / Calculated Price): kurulmuş paylaşımın fiyat seçimi değişir. */
@@ -1600,6 +1843,7 @@ class ReservationService
             throw new ReservationException(__('pms.share.err_imported'));
         }
         $payer = (int) $reservation->id;
+        $spread = $price === ShareRate::SPLIT;
         // SORU-50: ayar seçim yapılırken okunur ve grupta kalır; sonradan değişmesi var olan paylaşımı yeniden hesaplatmaz (kılavuzun notu)
         $together = $price === null ? $members->contains(fn ($m) => $m->share_rate_mode !== null && $m->share_rate_together)
             : $price !== 'own' && ReservationOptions::get((int) $reservation->property_id)['calculate_share_price_together'];
@@ -1615,6 +1859,9 @@ class ReservationService
             if ($m->share_rate_mode !== $mode || $m->share_rate_together !== $together) {
                 $m->update(['share_rate_mode' => $mode, 'share_rate_together' => $together, 'updated_by' => $userId]);
             }
+        }
+        if ($spread && ! $together) {
+            $this->spreadEntered($members);
         }
         $this->repriceShared($members, $this->sharedDates($members), true);
     }
@@ -1639,7 +1886,11 @@ class ReservationService
      */
     private function followShareRate(Reservation $reservation, array $oldDates, bool $withSelf = false): void
     {
-        if (! $reservation->share_group_id || ! $reservation->share_rate_mode) {
+        if (! $reservation->share_group_id) {
+            return;
+        }
+        $this->warnNoAdults($reservation);
+        if (! $reservation->share_rate_mode) {
             return;
         }
         $now = $this->nightDates($reservation);
@@ -1723,9 +1974,19 @@ class ReservationService
             if ($reservation->status === 'in_house' && (clone $others)->where('status', 'in_house')->where('room_id', $reservation->room_id)->exists()) {
                 throw new ReservationException(__('pms.share.err_both_in_house'));
             }
+            $open = (clone $others)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])->pluck('adults');
+            if (! SyncContext::syncing() && ((int) $reservation->adults === 0 || ($open->isNotEmpty() && (int) $open->sum() === 0))) {   // 0 yetişkin yalnız paylaşımda
+                throw new ReservationException(__('pms.share.err_zero_unshare'));
+            }
+            if ($reservation->share_role === 'master' || (clone $others)->count() === 1) {   // asıl kayıt ayrılırsa ya da tek kalırsa bağımsız
+                $this->applyShareRoles((int) $group, null, $userId);
+            } elseif ($reservation->share_role) {
+                DB::table('pms_routing_rules')->where('source_reservation_id', $reservation->id)->where('is_share', true)->update(['is_active' => false, 'updated_at' => now()]);
+            }
+            $reservation->refresh();
             $shared = (clone $others)->whereIn('status', ['inquiry', 'tentative', 'confirmed', 'in_house'])->where('arrival_date', '<', $reservation->departure_date->toDateString())
                 ->where('departure_date', '>', $reservation->arrival_date->toDateString())->selectRaw('MIN(arrival_date) AS f, MAX(departure_date) AS t')->first();
-            $values = ['share_group_id' => null, 'updated_by' => $userId];
+            $values = ['share_group_id' => null, 'share_role' => null, 'updated_by' => $userId];
             // SORU-49: ayrılan kayıt kendi odasını tutar, kendi fiyatına döner; kalanların payı yeniden hesaplanır
             $priced = $reservation->share_rate_mode !== null;
             $rest = $priced ? (clone $others)->orderBy('id')->get() : collect();

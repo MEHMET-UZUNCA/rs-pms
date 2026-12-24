@@ -645,6 +645,7 @@ uses_block_rate      BOOLEAN def true        — Üye blok gece fiyatında mı; 
 share_group_id       BIGINT        null      — Aynı odayı paylaşan rezervasyonlar ‹F: SHARENUMBER›
 share_rate_mode      VARCHAR(10)   null      — Paylaşım fiyatı seçimi: boş = kendi fiyatı, split = bölüşülür, full = tam fiyat burada, zero = 0 (SORU-49)
 share_rate_together  BOOLEAN def false        — Paylaşım fiyatı odadaki toplam kişiye göre hesaplandı (SORU-50; seçim yapıldığı andaki ayar)
+share_role           VARCHAR(10)   null      — Paylaşım türü: boş = bağımsız (independent), master = asıl, slave = bağlı
 booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 -- Tarih
 arrival_date         DATE
@@ -793,6 +794,25 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
     ayar kapalıyken pay kaydın kendi fiyatından olduğu için diğerleri değişmez. Ayar seçim yapılırken okunur ve grupta kalır
     (`share_rate_together`): sonradan değiştirmek var olan paylaşımı yeniden hesaplamaz, kartta *Fiyatı uygula* ile yenilenir. "Her kayıt
     kendi fiyatı" seçimi ayardan etkilenmez.
+  - **Çift fiyatı eşit bölmek — Varsayılan (Suite8, Reservation Manual s. 233, 240–241):** bir kayda 2, öbürüne **0 yetişkin**, sonra *split*.
+    Paylaşımdaki 0 yetişkinli kaydın hesap fiyatı 0'dır (yalnız çocuk kategorisi / ek yatak tutarı; blok gece fiyatı ona yazılmaz). *split*'te payını
+    odayı ödeyen yetişkinli kayıtların fiyatından alır: 2 + 0 yetişkin, çift fiyat 150 → 75 + 75. Ödeyen birden çoksa fiyatlarının ortalaması
+    bölünür, 0 yetişkinlinin çocuk tutarı odaya eklenir; 0 yetişkinli kayıt eklenince oda toplamı değişmez. *full* 0 yetişkinli kayıtta
+    seçilirse odanın fiyatını o öder. Ödeyenin kişi sayısı, fiyat kodu ya da blok fiyatı değişince öbürünün payı yenilenir
+    (`ReservationService::shareBase`). Ödeyenlerin gecesi elle fiyatlıysa *split* seçilirken girilen toplam eşit bölünür (200 → 100 + 100) ve elle
+    fiyat olarak kalır; yeniden uygulamak toplamı değiştirmez. Yetişkinli kayıtlar arasında (2 + 1 gibi) kural değişmedi: her kaydın
+    kendi fiyatı ÷ kayıt sayısı. *Calculate Share Price Together* açıkken 0 kişilik kayıt 0 öder, oda toplamı yine aynıdır.
+  - **0 yetişkin yalnız paylaşımda** ve odada en az bir yetişkinli açık kayıt varken girilir; tek başına kalacaksa paylaşımdan çıkarma reddedilir.
+    Öbür kayıt iptal olur, kısalır ya da çıkarsa yetişkinsiz (0 fiyatlı) geceler için uyarı verilir. Doluluk (oda 1), kişi, geceleme, kahvaltı ve kişi
+    başına paket gecenin kişi alanından gelir: 2 + 0 = 2 kişi. Oda başına (flat) paket Suite8'deki gibi her kayda ayrı yazılır.
+- **Bağımsız ve Master / Slave paylaşım — Varsayılan (Suite8, s. 233–243): bağımsız.** Var olan ve Fidelio'dan aktarılan paylaşımlar bağımsızdır.
+  Paylaştırırken *Asıl kayıt bu olsun* işaretlenirse o kayıt `master`, diğerleri `slave` olur; master / slave gruba sonradan katılan slave olur.
+  - Slave'in bütün harcamaları (gece kapanışı dahil) master'ın 1. penceresine gider: `pms_routing_rules.is_share` talimatı kendiliğinden
+    kurulur. Elle girilen talimat önce gelir. Master çıkmış ya da iptalse harcama slave'de kalır. Yazılmış kayıtlar taşınmaz.
+  - Geliş / çıkış değişikliği sorulmadan bütün paylaşanlara uygulanır (değişen uç aynı tarih olur; içeridekinin gelişi değişmez). Eşitleme ve
+    gece kapanışının otomatik uzatması uygulatmaz.
+  - Giriş ayrıdır; birinin girişinden sonra odadaki diğerlerinin girişi sorulur. Çıkış ve iptal her kayıtta ayrıdır.
+  - Kartta *Asıl kayıt yap* / *Bağımsız paylaşım* ile iki yöne çevrilir. Master ayrılırsa ya da tek kayıt kalırsa bağımsıza döner.
   - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),
     sıfır fiyatlı kayıtta paket satırı ve oranlama kaydı yazılmaz (paket, tam ödeyenin kendi kişi sayısıyladır). Elle fiyatın alt sınırı paketin
     gerçek değeridir, kırpılmış pay değil. Pay gecenin dövizinde kuruşu kuruşuna bölünür; otel parasına her folyo kendi tutarıyla çevrilir
@@ -987,6 +1007,8 @@ timestamps
 ```
 
 ### pms_routing_rules — Yönlendirme (oda şirkete, ekstralar misafire)
+
+`is_share` (BOOLEAN def false): master / slave paylaşımın kendiliğinden kurduğu, bütün harcamaları kapsayan talimat.
 ```
 id, property_id,
 source_reservation_id FK

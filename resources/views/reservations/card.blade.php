@@ -97,7 +97,7 @@
                 <div><label class="field-label" for="departure_date">{{ __('pms.res.departure') }} *</label>
                     <input id="departure_date" name="departure_date" value="{{ old('departure_date', $date($r->departure_date)) }}" class="input @error('departure_date') input-error @enderror" required data-date></div>
                 <div><label class="field-label" for="adults">{{ __('pms.card.adults') }} *</label>
-                    <input id="adults" name="adults" type="number" min="1" max="20" value="{{ $v('adults', 2) }}" class="input" required></div>
+                    <input id="adults" name="adults" type="number" min="{{ $r->share_group_id ? 0 : 1 }}" max="20" value="{{ $v('adults', 2) }}" class="input" required></div>
                 <div class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span>
                     <output class="input !flex items-center bg-surface text-muted" data-child-total>{{ collect($childInputs)->sum(fn ($c) => (int) old($c->field, $c->count)) }}</output></div>
                 {{-- Çocuk yaş kategorileri (Fidelio CA1 / CA2 / CA3 / Other CA); toplam çocuk bunların toplamıdır --}}
@@ -256,8 +256,9 @@
                     <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-share>
                         <span class="text-muted">{{ __('pms.share.title') }}:</span>
                         @forelse ($sharePartners as $sp)
-                            <a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $sp->id) }}">{{ $sp->confirmation_number }} {{ $sp->display_name }}</a>
+                            <a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $sp->id) }}">{{ $sp->confirmation_number }} {{ $sp->display_name }}@if ($sp->share_role) ({{ __('pms.share.roles.'.$sp->share_role) }})@endif</a>
                         @empty<span class="text-muted">—</span>@endforelse
+                        @if ($r->share_group_id)<b class="font-semibold" title="{{ __('pms.share.role_hint') }}" data-share-role="{{ $r->share_role ?? 'independent' }}">{{ __('pms.share.roles.'.($r->share_role ?? 'independent')) }}</b>@endif
                         @can('permission', 'reservations.edit')
                             @if (! in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true))
                                 <input name="partner" form="share-form" class="input w-28 !h-7" placeholder="{{ __('pms.res.conf_no') }}" aria-label="{{ __('pms.share.partner') }}">
@@ -267,14 +268,18 @@
                                         @if ($r->share_rate_mode === 'zero')<option value="keep" selected>{{ __('pms.share.prices.zero') }}</option>@endif
                                         @foreach (\App\Domain\Reservations\Support\ShareRate::CHOICES as $choice)<option value="{{ $choice }}" @selected(($r->share_rate_mode ?? 'own') === $choice)>{{ __('pms.share.prices.'.$choice) }}</option>@endforeach</select>
                                 @endif
+                                <label class="flex items-center gap-1" title="{{ __('pms.share.role_hint') }}"><input type="checkbox" name="share_master" value="1" form="share-form" data-share-master> {{ __('pms.share.as_master') }}</label>
                                 <button form="share-form" class="btn !h-7">{{ __('pms.share.add') }}</button>
                                 @if ($sharePartners->isNotEmpty())
                                     @if (! $shareImported && Gate::allows('permission', 'reservations.rate_override'))<button form="share-form" formaction="{{ route('reservations.share-price', $r) }}" class="btn !h-7" data-share-price-apply>{{ __('pms.share.price_apply') }}</button>@endif
+                                    @if ($r->share_role !== 'master')<button form="share-role-form" name="share_role" value="master" class="btn !h-7">{{ __('pms.share.make_master') }}</button>@endif
+                                    @if ($r->share_role)<button form="share-role-form" name="share_role" value="independent" class="btn !h-7">{{ __('pms.share.make_independent') }}</button>@endif
                                     <button form="unshare-form" class="btn !h-7">{{ __('pms.share.remove') }}</button>
                                 @endif
                             @endif
                         @endcan
                         @if ($r->share_rate_mode && ! Gate::allows('permission', 'reservations.rate_override'))<span class="text-muted">{{ __('pms.share.prices.'.$r->share_rate_mode) }}</span>@endif
+                        @if ($sharePartners->isNotEmpty() && ! $shareImported)<div class="w-full text-[12px] text-muted" data-share-zero-hint>{{ __('pms.share.zero_adults_hint') }}</div>@endif
                         @if (in_array($r->share_rate_mode, ['full', 'zero'], true))<div class="w-full text-[12px] text-muted" data-share-full-hint>{{ __('pms.share.full_hint') }}</div>@endif
                         @if ($r->share_rate_together)<div class="w-full text-[12px] text-muted" data-share-together>{{ __('pms.share.together_hint') }}</div>@endif
                         @if ($shareImported)<div class="w-full text-[12px] text-muted" data-share-imported>{{ __('pms.share.imported_hint') }}</div>
@@ -309,7 +314,7 @@
                         <span class="text-muted">{{ __('pms.routing.title') }}:</span>
                         @forelse ($routings as $rt)
                             <div class="flex items-center gap-2">
-                                <span>{{ $rt->instruction ? $rt->instruction.' '.$rt->instruction_name.' ('.$rt->department_codes.')' : __('pms.billing.department_code').' '.$rt->dept_code }}</span>
+                                <span>{{ $rt->is_share ? __('pms.share.routing_all') : ($rt->instruction ? $rt->instruction.' '.$rt->instruction_name.' ('.$rt->department_codes.')' : __('pms.billing.department_code').' '.$rt->dept_code) }}</span>
                                 <span class="text-muted">→</span>
                                 <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]).(($windowTypes[$rt->target_window] ?? null) ? ' · '.$windowTypes[$rt->target_window] : ''), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
                                 @if ($rt->date_from || $rt->date_to)<span class="text-muted text-[12px]">{{ $rt->date_from ? \Illuminate\Support\Carbon::parse($rt->date_from)->format('d.m') : '' }}–{{ $rt->date_to ? \Illuminate\Support\Carbon::parse($rt->date_to)->format('d.m') : '' }}</span>@endif
@@ -789,6 +794,7 @@
 @endunless
 @if ($r->exists)
     <form method="POST" action="{{ route('reservations.share', $r) }}" id="share-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.share-role', $r) }}" id="share-role-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.block.attach', $r) }}" id="block-attach-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.block.detach', $r) }}" id="block-detach-form" hidden data-confirm="{{ __('pms.block.detach_confirm') }}">@csrf @method('DELETE')</form>
     <form method="POST" action="{{ route('reservations.routing.store', $r) }}" id="routing-form" hidden>@csrf</form>

@@ -122,6 +122,9 @@ class AuditText
         if (is_bool($value) || (self::isFlag($field) && in_array((string) $value, ['0', '1'], true))) {
             return __($value ? 'pms.common.yes' : 'pms.common.no');
         }
+        if ($field === 'share_role' && ($text = self::text('pms.share.roles.'.$value)) !== null) {
+            return $text;
+        }
         if ($field === 'share_rate_mode' && ($text = self::text('pms.share.prices.'.$value)) !== null) {   // SORU-49
             return $text;
         }

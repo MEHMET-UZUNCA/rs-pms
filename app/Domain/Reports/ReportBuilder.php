@@ -900,12 +900,12 @@ class ReportBuilder
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'n.override_reason_code_id')
             ->orderBy('rm.number')->orderBy('p.display_name')->orderBy('r.id')->orderBy('n.stay_date')
             ->get(array_merge(['r.id', 'n.stay_date', 'rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'n.rate_code_id', 'rc.code as rate_code',
-                'n.charge_room_type_id', 'n.adults', 'n.amount', 'n.currency_code', 'n.override_source', 'rs.name as reason'], array_map(fn ($c) => 'n.'.$c, ChildCategories::FIELDS)));
+                'n.charge_room_type_id', 'n.adults', 'n.amount', 'n.currency_code', 'n.override_source', 'rs.name as reason', 'r.share_group_id'], array_map(fn ($c) => 'n.'.$c, ChildCategories::FIELDS)));
         $codes = RateCode::query()->whereIn('id', $rows->pluck('rate_code_id')->unique())->get()->keyBy('id');
         $calc = app(RateCalculator::class);
         $data = $rows->map(function ($r) use ($codes, $calc) {
             $bands = array_map(fn ($c) => (int) $r->{$c}, ChildCategories::FIELDS);
-            $quote = $calc->quote($codes[$r->rate_code_id], (int) $r->charge_room_type_id, CarbonImmutable::parse($r->stay_date), (int) $r->adults, $bands);
+            $quote = $calc->quote($codes[$r->rate_code_id], (int) $r->charge_room_type_id, CarbonImmutable::parse($r->stay_date), (int) $r->adults, $bands, sharedRoom: $r->share_group_id !== null);
             $code = $quote->amount !== null ? round((float) $quote->amount, 2) : null;
             $amount = round((float) $r->amount, 2);
 

@@ -539,7 +539,7 @@ class NightAuditService
                         $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
                     }
                     // HATA-141: gece kapanışının içeridekini uzatması sistem işlemidir; fiyat kodu kısıtlamaları uygulanmaz
-                    $fresh = BookingRules::exempt(fn () => app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId));
+                    $fresh = BookingRules::exempt(fn () => app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId, shareDates: false));
                     foreach ($fresh->nightRows()->where('status', 'expected')->where('stay_date', '<', $bd)->orderBy('stay_date')->get() as $night) {
                         $night->setRelation('reservation', $fresh);
                         if ($night->is_complimentary || $night->is_house_use) {

@@ -68,6 +68,7 @@ class ReservationCardController extends Controller
             }
             $copied = array_filter($copy->only(['profile_id', 'room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
                 'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type']), fn ($v) => $v !== null);
+            $copied['adults'] = max(1, (int) $copy->adults);   // 0 yetişkin yalnız paylaşımda
         }
         $bands = $copy ? $copy->childBands() : ChildCategories::fromQuery($request);
 
@@ -291,7 +292,7 @@ class ReservationCardController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'arrival_date' => ['required', 'date'],
             'departure_date' => ['required', 'date', 'after_or_equal:arrival_date'],
-            'adults' => ['required', 'integer', 'min:1', 'max:20'],
+            'adults' => ['required', 'integer', $reservation?->share_group_id ? 'min:0' : 'min:1', 'max:20'],   // Suite8: 0 yetişkin yalnız paylaşımda (çift fiyatı bölmek)
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
             'child_band_1' => ['nullable', 'integer', 'min:0', 'max:20'], 'child_band_2' => ['nullable', 'integer', 'min:0', 'max:20'],
             'child_band_3' => ['nullable', 'integer', 'min:0', 'max:20'], 'child_other' => ['nullable', 'integer', 'min:0', 'max:20'],
@@ -438,12 +439,26 @@ class ReservationCardController extends Controller
             return back()->with('error', __('pms.share.not_found', ['no' => $no]));
         }
         try {
-            $service->share($reservation, $partner, $request->user()->id, $price);
+            $service->share($reservation, $partner, $request->user()->id, $price, $request->boolean('share_master'));
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]))->with('warning', $service->takeWarnings());
+    }
+
+    /** Suite8 Master Share / Independent Share: kurulmuş paylaşımın türü iki yöne çevrilir. */
+    public function shareRole(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        $role = $request->validate(['share_role' => ['required', Rule::in(['master', 'independent'])]], [], ['share_role' => __('pms.share.type')])['share_role'];
+        try {
+            $service->changeShareRole($reservation, $role === 'master', $request->user()->id);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.share.role_saved.'.$role));
     }
 
     /** SORU-49 (Suite8 Shares → Spread Price / Full Price): kurulmuş paylaşımın fiyat seçimi. */
@@ -666,14 +681,14 @@ class ReservationCardController extends Controller
             'routings' => $reservation->exists ? DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
                 ->leftJoin('pms_transaction_codes as tc', 'tc.id', '=', 'r.transaction_code_id')->leftJoin('pms_reservations as tr', 'tr.id', '=', 'r.target_reservation_id')
                 ->leftJoin('pms_folios as tf', 'tf.id', '=', 'r.target_folio_id')->where('r.source_reservation_id', $reservation->id)->where('r.is_active', true)
-                ->where(fn ($q) => $q->whereNotNull('r.billing_instruction_code_id')->orWhereNotNull('r.transaction_code_id'))
-                ->get(['r.id', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
+                ->where(fn ($q) => $q->whereNotNull('r.billing_instruction_code_id')->orWhereNotNull('r.transaction_code_id')->orWhere('r.is_share', true))
+                ->get(['r.id', 'r.is_share', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
                     'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
             'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
             'windowTypes' => \App\Domain\Cashiering\Services\FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
-                ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),
+                ->get(['r.id', 'r.confirmation_number', 'r.status', 'r.share_role', 'g.display_name']) : collect(),
             'shareDoubled' => $reservation->exists ? ShareRate::doubled($reservation) : ['nights' => 0, 'total' => 0.0],   // SORU-49
             'shareImported' => $reservation->exists && ShareRate::imported($p, $reservation->share_group_id),
             'blockChoices' => $reservation->exists ? app(BlockService::class)->candidates($reservation) : collect(),

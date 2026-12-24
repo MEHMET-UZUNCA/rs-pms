@@ -175,6 +175,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
             Route::post('/{reservation}/share-price', [ReservationCardController::class, 'sharePrices'])->whereNumber('reservation')->name('share-price');
+            Route::post('/{reservation}/share-role', [ReservationCardController::class, 'shareRole'])->whereNumber('reservation')->name('share-role');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
             Route::post('/{reservation}/block', [ReservationCardController::class, 'attachBlock'])->whereNumber('reservation')->name('block.attach');
             Route::delete('/{reservation}/block', [ReservationCardController::class, 'detachBlock'])->whereNumber('reservation')->name('block.detach');

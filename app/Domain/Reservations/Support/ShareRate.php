@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  * SORU-50 — Varsayılan (Suite8, "Calculate Share Price Together", s. 110–112; kapalı): açıkken (share_rate_together) odanın fiyatı odadaki
  * toplam kişinin fiyatıdır; split bunu kişi başına böler, kayıt kendi kişi sayısı kadarını öder (2 + 1 kişi, 3 kişi 200: 133,33 + 66,67), full'de
  * ödeyen kayıt tamamını öder. Her kayıt kendi fiyat kodu, oda tipi ve döviziyle hesaplanır.
+ * 0 yetişkinli kayıt (Suite8 s. 233: çift fiyatı bölmek için 2 + 0 yetişkin): kendi fiyatı 0'dır; payını odayı ödeyenlerin fiyatından alır, odanın
+ * toplamı kaybolmaz (ReservationService::shareBase). Tam fiyat ona seçilirse odanın fiyatını öder.
  * Elle fiyatlı geceye uygulanmaz. Hesap ReservationService::buildNights içindedir; promosyon paydan sonra düşülür.
  */
 final class ShareRate
@@ -26,6 +28,9 @@ final class ShareRate
 
     public const ZERO = 'zero';
 
+    /** Paylaşanın hesaplanan fiyatı için gereken rezervasyon alanları (0 yetişkinli kaydın payı, ReservationService::sharerPrice). */
+    private const PRICING = ['rate_code_id', 'charge_room_type_id', 'room_type_id', 'room_id', 'block_id', 'uses_block_rate', 'currency_code'];
+
     /** Ekrandaki seçimler; "own" seçimi kaldırır. */
     public const CHOICES = ['own', self::SPLIT, self::FULL];
 
@@ -33,7 +38,7 @@ final class ShareRate
      * Fiyat seçimine katılan diğer paylaşanların iptal olmayan geceleri: tarih => [rezervasyon id => seçim ve o gecenin kişileri]. Bekleme listesi ve kapanmış
      * (iptal, no-show) kayıt odayı tutmaz, sayılmaz.
      *
-     * @return array<string, array<int, array{mode: string, adults: int, bands: array<int, int>, extra_beds: int}>>
+     * @return array<string, array<int, array<string, mixed>>> mode, adults, bands, extra_beds ve fiyat alanları (rate_code_id …)
      */
     public static function others(Reservation $reservation): array
     {
@@ -44,9 +49,10 @@ final class ShareRate
         foreach (DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.property_id', $reservation->property_id)->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)
             ->whereNotNull('r.share_rate_mode')->whereIn('r.status', ['confirmed', 'tentative', 'in_house', 'checked_out'])
-            ->where('n.status', '<>', 'cancelled')->get(['n.stay_date', 'r.id', 'r.share_rate_mode', 'r.extra_beds', 'n.adults', ...array_map(fn ($c) => 'n.'.$c, array_values(ChildCategories::FIELDS))]) as $row) {
+            ->where('n.status', '<>', 'cancelled')->get(['n.stay_date', 'r.id', 'r.share_rate_mode', 'r.extra_beds', 'n.adults', ...array_map(fn ($c) => 'r.'.$c, self::PRICING), ...array_map(fn ($c) => 'n.'.$c, array_values(ChildCategories::FIELDS))]) as $row) {
             $out[substr((string) $row->stay_date, 0, 10)][(int) $row->id] = ['mode' => $row->share_rate_mode, 'adults' => (int) $row->adults,
-                'bands' => array_map(fn ($c) => (int) $row->{$c}, ChildCategories::FIELDS), 'extra_beds' => (int) $row->extra_beds];
+                'bands' => array_map(fn ($c) => (int) $row->{$c}, ChildCategories::FIELDS), 'extra_beds' => (int) $row->extra_beds]
+                + array_intersect_key((array) $row, array_flip(self::PRICING));
         }
 
         return $out;

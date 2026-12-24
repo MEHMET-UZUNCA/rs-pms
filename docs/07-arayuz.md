@@ -115,6 +115,10 @@ taşınmaz; ileti işaretli paylaşımcıyı söyler. Eski PMS eşitlemesi her r
 fiyat seçemez. Aynı gecede birden çok kayıt fiyat ödüyorsa kartta oda toplamıyla uyarı görünür. Kurallar: docs/03 rezervasyon kuralları.
 Tam fiyat seçiliyse kart, pansiyonun yalnız ödeyen kaydın kişileriyle yazıldığını söyler. Fiyatın odadaki toplam kişiye göre hesaplanması:
 Ayarlar → Rezervasyon seçenekleri → *Calculate Share Price Together* (kapalı gelir).
+Çift fiyatı eşit bölmek (Suite8): paylaştırın, ikinci kaydın yetişkin sayısını 0 yapın, *Fiyat bölüşülür* seçip *Fiyatı uygula*yın. Yetişkin 0 yalnız
+paylaşımlı kayıtta girilir.
+**Paylaşım türü (Suite8 Independent / Master-Slave):** *Paylaş*ın yanındaki *Asıl kayıt bu olsun* işaretlenmezse paylaşım bağımsızdır. Kart türü
+(Bağımsız / Asıl / Bağlı) gösterir; *Asıl kayıt yap* ve *Bağımsız paylaşım* ile değişir. Kurallar: docs/03 rezervasyon kuralları.
 **Gece fiyatları tablosu:** tutarlar satırdaki dövizdedir. *Net* gece fiyatının vergisi düşülmüş hali; *Paket* bir gecelik pansiyon tutarı
 (yazılmamış gecede gece kapanışının yazacağı, yazılmış gecede yazılan tutar; kur yoksa —).
 **Başka tipteki odaya taşıma (HATA-140) — Varsayılan (Suite8):** Room Rack'te rezervasyon başka oda tipindeki odaya sürüklenince oda

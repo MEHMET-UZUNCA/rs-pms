@@ -189,6 +189,11 @@ class NavigatorController extends Controller
         if ($messages = app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
             $back->with('alerts', $messages);
         }
+        // Suite8 Master / Slave: girişler ayrıdır, girişte paylaşanların girişi sorulur
+        if ($sharers = $service->sharersToCheckIn($reservation)) {
+            $back->with('share_check_in', $sharers);
+        }
+
         return $back;
     }
 
@@ -385,7 +390,7 @@ class NavigatorController extends Controller
         }
 
         return back()->with('status', __('pms.res.cancelled_ok', ['name' => $reservation->profile?->display_name, 'no' => $reservation->cancellation_number]))
-            ->with('selected', $reservation->id);
+            ->with('warning', $service->takeWarnings())->with('selected', $reservation->id);
     }
 
     /** No-show penceresinin içeriği (navigatör ve kart). */

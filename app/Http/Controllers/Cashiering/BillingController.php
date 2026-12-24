@@ -412,7 +412,7 @@ class BillingController extends Controller
         }
 
         return redirect()->route('reservations.navigator', ['f' => 'departed'])
-            ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]));
+            ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]))->with('warning', $service->takeWarnings());
     }
 
     /** Şehir hesabı için cari hesap: seçilen; yoksa rezervasyonun şirketi / acentası ya da folyonun ödeyicisi (ayar açıksa hesap açılır). */

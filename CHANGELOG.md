@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Paylaşımda çift fiyat eşit bölünür: 2 + 0 yetişkin (Suite8, Reservation Manual s. 233, 240–241):** paylaşımlı kayıtta yetişkin 0 girilebilir;
+  hesap fiyatı 0'dır, *Fiyat bölüşülür* seçilince çift fiyat iki kayda eşit bölünür (150 → 75 + 75), toplam kaybolmaz. Elle girilmiş fiyat da
+  bölünür. Paylaşımsız kayıtta 0 yetişkin girilemez; odada yetişkin kalmayan gece uyarılır. House Status kişi başı ortalaması 0 yetişkinli
+  kaydın payını odaya sayar. docs/03, docs/07. Test: `ShareZeroAdultsTest`. (M.U)
+- **Bağımsız ve Master / Slave paylaşım — Varsayılan (Suite8): bağımsız.** Paylaştırırken *Asıl kayıt bu olsun*: bağlı kaydın harcamaları asıl
+  kayda gider, geliş / çıkış değişikliği hepsine uygulanır, girişte paylaşanlar sorulur; sonradan iki yöne çevrilir. Var olan ve Fidelio'dan gelen
+  paylaşımlar bağımsız kalır. Migration `2026_12_31_140000_share_master_slave` (dizinsiz iki sütun, yeniden çalıştırılabilir). docs/03, docs/07.
+  Test: `ShareMasterSlaveTest`. (M.U)
 - **Paylaşımlı odada toplam kişi uyarısı (QA bo, otelin kararı: uyarır, kaydeder):** paylaşım kurulurken ve paylaşanın kişi sayısı, odası ya da oda
   tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. Tarih değişince (yalnız yeni kesişen geceler),
   bekleme listesinden kesinleşince ve iptal / no-show geri alınınca da uyarır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
