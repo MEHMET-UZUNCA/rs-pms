@@ -226,12 +226,13 @@ class PackagePosting
 
     /**
      * Gecenin fiyata dahil pansiyon payı (elle fiyatın alt sınırı). Elemanın para birimi seçiliyse güncel hesap (gece, para birimi seçilmeden
-     * önce kurulmuş olabilir); yoksa gecede yazılı pay (Fidelio'dan gelen gecede Fidelio'nun tutarı).
+     * önce kurulmuş olabilir); yoksa gecede yazılı pay (Fidelio'dan gelen gecede Fidelio'nun tutarı). Paylaşım fiyatı seçili kayıtta gecedeki pay
+     * bölünen tutara kırpılmış olabilir (SORU-49), bu yüzden orada da paketin gerçek değeri hesaplanır.
      */
     public static function includedShare(ReservationNight $night, Reservation $reservation): float
     {
         $board = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : null;
-        if (! $board || ! $board->is_included_in_rate || $board->elements->whereNotNull('currency_code')->isEmpty()) {
+        if (! $board || ! $board->is_included_in_rate || (! $reservation->share_rate_mode && $board->elements->whereNotNull('currency_code')->isEmpty())) {
             return (float) $night->package_included_amount;
         }
         $date = $night->stay_date->toDateString();

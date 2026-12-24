@@ -84,6 +84,11 @@ class MealPlanService
                         $difference += $diff;
                     }
                 }
+                // SORU-49: bölünen / sıfır fiyatlı gecede dahil pansiyon payı gece fiyatını aşmaz (ReservationService::buildNights ile aynı)
+                $amount = (float) ($values['amount'] ?? $night->amount);
+                if ($reservation->share_rate_mode && ($values['package_included_amount'] ?? 0) > $amount) {
+                    $values['package_amount'] = $values['package_included_amount'] = $amount;
+                }
                 $night->update($values);
             }
             if ($difference != 0.0) {

@@ -66,7 +66,7 @@ class NightPriceService
                 $night->update([
                     'amount' => $amount, 'net_amount' => $this->taxes->split($code->roomTransactionCode, $amount, CarbonImmutable::parse($date))['net'],
                     'manual_amount' => $amount, 'is_overridden' => true, 'override_reason_code_id' => $reasonCodeId, 'override_source' => 'night',
-                ]);
+                ] + ($reservation->share_rate_mode && $included > 0 ? ['package_amount' => $included, 'package_included_amount' => $included] : []));   // SORU-49: bölünen tutara kırpılmış pay elle fiyatla gerçek değerine döner
                 $changes[$date] = ['old' => $old, 'new' => $amount];
             }
             if ($changes === []) {

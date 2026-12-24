@@ -784,6 +784,10 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   - Yazılmış, iş gününden önceki ve elle fiyatlı geceye dokunulmaz. Değişen tutarlar `share_price_changed` denetim kaydındadır.
   - Fidelio'dan aktarılan paylaşımda (`pms_legacy_share_numbers`) seçim yapılamaz; gece tutarları Fidelio'daki gibi kalır. RS PMS'te yapılan
     seçim elle fiyat değişikliği sayılır, paralel dönemde eşitleme ezmez.
+  - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),
+    sıfır fiyatlı kayıtta paket satırı ve oranlama kaydı yazılmaz (paket, tam ödeyenin kendi kişi sayısıyladır). Elle fiyatın alt sınırı paketin
+    gerçek değeridir, kırpılmış pay değil. Pay gecenin dövizinde kuruşu kuruşuna bölünür; otel parasına her folyo kendi tutarıyla çevrilir
+    (kesirli kurda folyoların toplamı tek odanın karşılığından en çok paylaşan başına yarım kuruş ayrılabilir).
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
   depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
   yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.
