@@ -59,7 +59,9 @@ class GlobalSettingsEffectTest extends DomainTestCase
         $dead = [];
         foreach (GlobalSettings::GROUPS as $group => $fields) {
             foreach (array_keys($fields) as $field) {
-                if (! preg_match('/[\'"]'.$field.'[\'"]/', $source)) {
+                // Early Arrival / Late Departure alanları türle birlikte okunur: $type.'_code' (davranışları EarlyLateFeeTest'te)
+                $typed = $group === 'early_late' && str_contains($source, "\$type.'".preg_replace('/^(early_arrival|late_departure)/', '', $field)."'");
+                if (! $typed && ! preg_match('/[\'"]'.$field.'[\'"]/', $source)) {
                     $dead[] = $group.'.'.$field;
                 }
             }
