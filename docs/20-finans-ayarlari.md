@@ -505,8 +505,8 @@ hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur f
 ## 14. Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates)
 
 Kaynak: Setup.txt 25230–25290 (fiyat kodu), 17280–17345 (Genel ayarlar → Reservation 2, "default values"). Kod: `ContractExchangeRate`.
-Kılavuz kapsamı "rates, package and fixed charges": RS PMS'te sabit ücretler (Fixed Charges) otel para birimindedir, çevrilmez; dövizli
-fiyat kodu gecesi ve paket elemanının kendi dövizi bu kuralla çevrilir.
+Kılavuz kapsamı "rates, packages and fixed charges": dövizli fiyat kodu gecesi, paket elemanının kendi dövizi ve dövizli sabit ücret bu kuralla
+çevrilir.
 
 **Tek kural.** Gece kapanışı, proforma / ön fatura, paket çevrimi, iptal / no-show cezası, depozito talebi, ödeme provizyonu önerisi,
 gelir raporları (ReportBuilder), tahmin ve günlük doluluk, House Status, oda yönetimi ve profil istatistikleri aynı kuralı kullanır
@@ -555,10 +555,21 @@ Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; ü�
   yoksa giriş günü (iptal edilmiş, proforma "cancelled" gecede kalmış kur aktarılmış kur sayılmaz). Fidelio eşitlemesiyle gelen girişte
   dokunulmaz.
 - **Varsayılan:** girişin geri alınması günü değiştirmez (yeniden girişte ayara göre yeniden yenilenir); konaklama içinde döviz ya da fiyat
-  kodu değişince gün aynı kalır, yeni dövizin o günkü kuru kullanılır (kılavuzun "Ask if new rate code has different currency" seçeneği
-  yok).
+  kodu değişince gün aynı kalır, yeni dövizin o günkü kuru kullanılır.
 - Göçte: RS PMS'te açılmış içerideki rezervasyonun günü girişinin iş günü; gelmemiş olanınki boş (girişte yazılır, o güne dek günün kuru);
   Fidelio'dan aktarılmış rezervasyonda boş (aktarılmış kur korunur).
+
+**Dövizli sabit ücret** (`pms_fixed_charges.currency_code`, boş = otel para birimi; Reservations.txt 2811, kur türü Cashier.txt 6075). Tutar ×
+adet, `ContractExchangeRate::chargeRate` ile çevrilir: paket elemanıyla aynı kur; aktarılmış rezervasyonda ücret gecenin dövizindeyse gecenin
+aktarılmış kuru. Gece kapanışı, proforma, karttaki ek ücretler, yüzdeli depozito, provizyon önerisi ve paylaşım kopyası aynı hesabı
+(`FixedChargeService::amounts`) kullanır. Folyoya otel parası yazılır; döviz tutarı ve kur kayıttadır, folyo ve faturada görünür. Yazılmış
+gecenin kuru değişmez. Kur yoksa gece kapanışı hiçbir ücret yazmadan durur, proforma dövizi not eder. Uzatılan gecelerde kur aynıdır. RS PMS'te
+bloğa ya da toplu eklenen sabit ücret yoktur. Fidelio aktarımı: PROISV görünümlerinde sabit ücret **yok** (docs/fidelio/eslesme.md §10).
+
+**Fiyat kodunun dövizi değişince sor** (`ask_currency_change`, Rezervasyon seçenekleri → Kur; Setup 17334–17344). Kılavuz varsayılan yazmaz: kapalı.
+Açıkken kartta ya da blok fiyatıyla bloğa bağlarken fiyat kodu başka dövizli koda geçerse sorulur. Evet: yeni kod uygulanır, sözleşme günü
+aynı kalır. Hayır: hiçbir şey kaydedilmez, kart eski kodla döner. Kılavuzun "Answer No aborts rate change operation" alt seçeneği hep açık gibidir:
+RS PMS'te rezervasyonun dövizi her zaman fiyat kodununkidir.
 
 **Farklı dövizli paylaşım.** Girişte yalnız kur yenilenir; bölünmüş payların döviz tutarı yeniden hesaplanmaz. Kılavuzda yenileme yalnız kuru
 değiştirir ve indirim, fiyat her rezervasyonun kendisindedir (Reservations.txt 7561–7960). 100 EUR'luk oda 40 / 32 kurla 50 EUR + 62,50 USD
@@ -575,16 +586,18 @@ bölmek için kartta *Fiyat bölüşülür* yeniden uygulanır. Kartın "iki kez
 | X days after arrival | "VALUE gün"; bir kez mi, her VALUE günde bir mi yazmıyor | Her VALUE günde bir | Varsayılan |
 | First change in month | Suite8'de de uygulanmamış | Yok | Yok |
 | No contracted rate | Setup 25261, 17319: rezervasyondaki kura bakılmaz | Günün kuru | **Düzeltildi:** aktarılmış gece kuru kullanılıyordu |
-| Kapsam: fiyat, paket, sabit ücret | Setup 17278 | Fiyat ve paket | **Düzeltildi:** aktarılmış misafirde ve otel parası fiyatta dövizli paket. Sabit ücret yalnız otel parasında (eksik) |
+| Kapsam: fiyat, paket, sabit ücret | Setup 17278 | Fiyat, paket, sabit ücret | **Düzeltildi:** aktarılmış misafirde ve otel parası fiyatta dövizli paket; sabit ücrete döviz |
 | Ayar sırası | Rezervasyon > fiyat kodu > genel | Aynı | Yok |
 | Kur türü | Setup 2034, Quick Keys 3029: Rate Code Rate | `ratecode_rate`, yoksa folyo kuru | Yok |
 | Elle yenileme | Düğme anlatılmıyor; rezervasyonda yöntem / gün değişir | Kartta aynı alanlar | Yok |
 | Sabit yerel tutar seçenekleri (Constant local amount…, Increase total foreign price…) | TT 18069: iki seçenek | Seçenek yok; otel parasındaki paket hep kesin tutarıyla (iki seçenek de açık gibi) | Otelin seçimi bilinmiyor |
-| Lock exchange rate after group split | Setup 17329–17333 | Yok | Eksik |
-| Ask if new rate code has different currency | Setup 17334 | Sorulmaz; sözleşme günü aynı kalır | Eksik |
-| Enable monthly exchange rates | Setup 2010, 11785 | Yok | Eksik |
+| Lock exchange rate after group split | Setup 17329–17333 | Yok | Bizde yok |
+| Ask if new rate code has different currency | Setup 17334 | `ask_currency_change`, hazır değer kapalı | Yok |
+| Adults must match: Allow saving / deny check in ve diğer alt seçenekler | Setup 17381 | Yok | Bizde yok |
+| Enable monthly exchange rates | Setup 2010, 11785 | Yok | Bizde yok |
 | Konaklama içinde fiyat değişikliği, uzatma | "throughout the stay" dışında yazmıyor | Aynı sözleşme günü | Varsayılan |
 | İptal cezası, depozito, proforma, onay mektubu | Hangi kur olduğu yazmıyor | Sözleşme kuru | Varsayılan |
 
 Test: `ContractExchangeRateTest` (el hesabı: 100 EUR × 40 = 4.000,00 TRY; günün kuru 44 ile 4.400,00 olurdu), `ForeignPackageContractRateTest`
-(EUR fiyat, USD paket; farklı dövizli paylaşım), `ImportedForeignStayTest` (aktarım → kapanış → uzatma → çıkış).
+(EUR fiyat, USD paket; farklı dövizli paylaşım), `ImportedForeignStayTest` (aktarım → kapanış → uzatma → çıkış),
+`FixedChargeCurrencyTest`, `CurrencyChangeQuestionTest`.

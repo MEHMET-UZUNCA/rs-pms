@@ -40,6 +40,13 @@
             @if (session('rate_rule') && Gate::allows('permission', 'reservations.rate_override'))<label class="flex items-center gap-2 mt-1 font-semibold" data-rate-override><input type="checkbox" name="rate_override" value="1"> {{ __('pms.rules.override') }}</label>@endif</div>
     @endif
 
+    @if (session('currency_question'))
+        {{-- Suite8 "Ask if new rate code has different currency": cevap seçilip kart yeniden kaydedilir --}}
+        <div class="flash flash-warn m-3 mb-0" role="alert" data-currency-question><b>{{ session('currency_question') }}</b>
+            <label class="flex items-center gap-2 mt-1"><input type="radio" name="currency_change" value="1" required @checked(old('currency_change') === '1')> {{ __('pms.card.currency_yes') }}</label>
+            <label class="flex items-center gap-2"><input type="radio" name="currency_change" value="0"> {{ __('pms.card.currency_no') }}</label></div>
+    @endif
+
     @if (! $new && ($opt['cardAlerts'] ?? []))
         <div class="flash flash-error m-3 mb-0" role="alert" data-card-alerts><b>{{ __('pms.opt.alerts') }}:</b> {{ implode(' · ', $opt['cardAlerts']) }}</div>
     @endif
@@ -494,17 +501,17 @@
             @else
                 <table class="grid-table max-w-5xl">
                     <thead><tr><th>{{ __('pms.fixed.code') }}</th><th>{{ __('pms.fixed.description') }}</th><th class="text-right">{{ __('pms.fixed.quantity') }}</th>
-                        <th class="text-right">{{ __('pms.fixed.amount') }}</th><th class="text-right">{{ __('pms.fixed.total') }}</th><th>{{ __('pms.fixed.frequency') }}</th>
+                        <th class="text-right">{{ __('pms.fixed.amount') }}</th><th class="text-right">{{ __('pms.fixed.total') }}</th><th>{{ __('pms.fixed.currency') }}</th><th>{{ __('pms.fixed.frequency') }}</th>
                         <th>{{ __('pms.fixed.from') }}</th><th>{{ __('pms.fixed.to') }}</th><th>{{ __('pms.fixed.window') }}</th><th>{{ __('pms.fixed.last_posted') }}</th><th></th></tr></thead>
                     <tbody>
                     @forelse ($fixedCharges as $fc)
                         <tr><td class="font-semibold">{{ $fc->code }} {{ $fc->code_name }}</td><td>{{ $fc->description }}</td>
                             <td class="text-right">{{ rtrim(rtrim(number_format((float) $fc->quantity, 2, ',', '.'), '0'), ',') }}</td><td class="text-right">{{ $money($fc->amount) }}</td>
-                            <td class="text-right font-semibold">{{ $money($fc->amount * $fc->quantity) }}</td><td>{{ __('pms.fixed.frequencies.'.$fc->frequency) }}</td>
+                            <td class="text-right font-semibold">{{ $money($fc->amount * $fc->quantity) }}</td><td>{{ $fc->currency_code ?? $baseCurrency }}</td><td>{{ __('pms.fixed.frequencies.'.$fc->frequency) }}</td>
                             <td>{{ $date($fc->date_from) }}</td><td>{{ $date($fc->date_to) }}</td><td>{{ $fc->folio_window }}</td><td>{{ $date($fc->last_posted_date) }}</td>
                             <td>@unless ($locked)<button form="fc-del-{{ $fc->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
                     @empty
-                        <tr><td colspan="11" class="text-center text-muted py-4">{{ __('pms.fixed.none') }}</td></tr>
+                        <tr><td colspan="12" class="text-center text-muted py-4">{{ __('pms.fixed.none') }}</td></tr>
                     @endforelse
                     </tbody>
                 </table>
@@ -518,6 +525,9 @@
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.description') }}</span><input name="description" form="fixed-charge-form" maxlength="255" class="input w-48"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.quantity') }}</span><input name="quantity" form="fixed-charge-form" value="1" inputmode="decimal" class="input w-16 text-right"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.amount') }} *</span><input name="amount" form="fixed-charge-form" inputmode="decimal" class="input w-28 text-right" required data-fixed-amount></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.currency') }}</span>
+                            <select name="currency_code" form="fixed-charge-form" class="input w-20"><option value="">{{ $baseCurrency }}</option>
+                                @foreach ($currencies->reject(fn ($c) => $c === $baseCurrency) as $c)<option value="{{ $c }}">{{ $c }}</option>@endforeach</select></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.frequency') }}</span>
                             <select name="frequency" form="fixed-charge-form" class="input">@foreach (\App\Domain\Reservations\Services\FixedChargeService::FREQUENCIES as $f)<option value="{{ $f }}" @selected($f === 'daily')>{{ __('pms.fixed.frequencies.'.$f) }}</option>@endforeach</select></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.from') }}</span><input name="date_from" form="fixed-charge-form" value="{{ $firstNight->format('d.m.Y') }}" class="input w-28"></label>

@@ -50,7 +50,8 @@ class DepositPolicyService
         $fixed = null;
         $out = [];
         foreach (DB::table('pms_deposit_policy_rules')->where('policy_id', $policyId)->orderBy('id')->get() as $rule) {
-            if ($noRate && in_array($rule->amount_type, ['percent', 'nights'], true)) {   // kur girilmemiş: tutar hesaplanamaz, bekleyen istek olduğu gibi kalır
+            $fixed ??= $rule->amount_type === 'percent' ? $this->fixedCharges($reservation) : null;
+            if (($noRate && in_array($rule->amount_type, ['percent', 'nights'], true)) || ($rule->amount_type === 'percent' && in_array(null, $fixed, true))) {   // kur girilmemiş: tutar hesaplanamaz, bekleyen istek olduğu gibi kalır
                 $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('deposit_rule_id', $rule->id)->where('status', 'pending')->first(['due_date', 'amount']);
                 if ($pending) {
                     $out[] = ['rule_id' => (int) $rule->id, 'due_date' => substr((string) $pending->due_date, 0, 10), 'amount' => (float) $pending->amount];
@@ -60,7 +61,7 @@ class DepositPolicyService
             }
             $due = $rule->due_type === 'days_before_arrival' ? $arrival->subDays((int) $rule->due_days) : $today;
             $amount = match ($rule->amount_type) {
-                'percent' => ($nights->sum() + ($fixed ??= $this->fixedCharges($reservation))) * (float) $rule->amount_value / 100,
+                'percent' => ($nights->sum() + array_sum($fixed)) * (float) $rule->amount_value / 100,
                 'nights' => $nights->take(max(0, (int) round((float) $rule->amount_value)))->sum(),
                 default => (float) $rule->amount_value,
             };
@@ -72,10 +73,11 @@ class DepositPolicyService
         return $out;
     }
 
-    private function fixedCharges(Reservation $reservation): float
+    /** @return array<string, ?float> gün => sabit ücretler (dövizli ücretin kuru yoksa null) */
+    private function fixedCharges(Reservation $reservation): array
     {
         return ReservationOptions::get((int) $reservation->property_id)['deposit_include_fixed_charges']
-            ? array_sum(app(FixedChargeService::class)->planned($reservation)) : 0.0;
+            ? app(FixedChargeService::class)->planned($reservation) : [];
     }
 
     /**

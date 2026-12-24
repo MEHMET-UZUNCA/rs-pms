@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Dövizli sabit ücret (Suite8 Fixed Charges → Currency):** kartta para birimi seçilir (boş = otel parası, eskisi gibi). Gece kapanışı,
+  proforma, ek ücret toplamı, depozito ve paylaşım kopyası rezervasyonun sözleşme kurunu kullanır; folyo ve faturada döviz tutarı görünür. Kur
+  yoksa gece kapanışı ücret yazmadan durur. Yeni sütun: `pms_fixed_charges.currency_code`. docs/20. Test: `FixedChargeCurrencyTest`. (M.U)
+- **Ask if new rate code has different currency:** açılırsa fiyat kodu başka dövizli koda geçerken sorulur (kart, blok fiyatıyla bağlama).
+  Hazır değer kapalı. Ayarlar → Rezervasyon seçenekleri → Kur. docs/07, 20. Test: `CurrencyChangeQuestionTest`. (M.U)
 - **Simphony aktarıcısı (kapalı gelir):** Ayarlar → Simphony'de üçüncü kaynak. Simphony → RS PMS → IFC8; baytlar ve Fidelio'nun cevabı
   değişmeden geçer, RS PMS kopyasını kaydeder (kabul / ret Fidelio'nun cevabından; paralel dönemde folyoya yazılmaz). Aktarıcı Laravel'siz
   ayrı süreçtir (`scripts/simphony-aktarici.php`): veritabanı, uygulama ya da disk durunca kasa beklemez; kopya dosyada birikir,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Reservations;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
@@ -36,8 +37,9 @@ class FixedChargeController extends Controller
             'frequency' => ['required', Rule::in(FixedChargeService::FREQUENCIES)],
             'date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after_or_equal:date_from'],
             'folio_window' => ['nullable', 'integer', 'between:1,8'],
+            'currency_code' => ['nullable', 'string', Rule::exists('pms_currencies', 'code')->where('is_active', true)],
         ], [], [
-            'transaction_code_id' => __('pms.fixed.code'), 'amount' => __('pms.fixed.amount'), 'date_from' => __('pms.fixed.from'), 'date_to' => __('pms.fixed.to'),
+            'transaction_code_id' => __('pms.fixed.code'), 'amount' => __('pms.fixed.amount'), 'currency_code' => __('pms.fixed.currency'), 'date_from' => __('pms.fixed.from'), 'date_to' => __('pms.fixed.to'),
         ]);
         try {
             $this->charges->add($reservation, $data + ['folio_window' => (int) ($data['folio_window'] ?? 1)]);
@@ -45,7 +47,10 @@ class FixedChargeController extends Controller
             return back()->with('error', $e->getMessage())->with('tab', 'fixed_charges');
         }
 
-        return back()->with('status', __('pms.fixed.added'))->with('tab', 'fixed_charges');
+        $currency = $data['currency_code'] ?? null;   // kur yoksa gece kapanışı durur; şimdiden uyarılır
+        $noRate = $currency && $currency !== $p->base_currency && ContractExchangeRate::chargeRate($reservation, $currency, $data['date_from']) === null;
+
+        return back()->with('status', __('pms.fixed.added'))->with('tab', 'fixed_charges')->with('warning', $noRate ? [__('pms.fixed.err_no_rate', ['currency' => $currency])] : null);
     }
 
     public function destroy(Reservation $reservation, int $charge): RedirectResponse

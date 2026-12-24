@@ -133,14 +133,16 @@ class ProformaService
         $start = CarbonImmutable::parse($r->arrival_date)->max($bd);
         foreach (DB::table('pms_fixed_charges as f')->join('pms_transaction_codes as t', 't.id', '=', 'f.transaction_code_id')
             ->where('f.reservation_id', $r->id)->orderBy('f.id')->get(['f.*', 't.code', 't.name']) as $f) {
-            $total = app(PostingService::class)->chargeTotal($folio, TransactionCode::query()->findOrFail($f->transaction_code_id), (float) $f->amount * (float) $f->quantity);
+            $code = TransactionCode::query()->findOrFail($f->transaction_code_id);
             for ($d = $start; $d->lt($departure); $d = $d->addDay()) {
                 if ($f->last_posted_date && $d->toDateString() <= substr((string) $f->last_posted_date, 0, 10)) {
                     continue;
                 }
                 if (FixedChargeService::isDue($f, $d)) {
-                    $rows[] = ['date' => $d->toDateString(), 'code' => $f->code, 'description' => $f->description ?: $f->name,
-                        'quantity' => (float) $f->quantity, 'amount' => $total];
+                    $sum = app(FixedChargeService::class)->amounts($r, $f, $d->toDateString());   // dövizli ücret: gece kapanışının yazacağı kurla
+                    $rows[] = ['date' => $d->toDateString(), 'code' => $f->code, 'description' => $f->description ?: $f->name, 'quantity' => (float) $f->quantity,
+                        'amount' => $sum['amount'] === null ? null : app(PostingService::class)->chargeTotal($folio, $code, $sum['amount']),
+                        'foreign' => $sum['currency'] ? ['currency' => $sum['currency'], 'amount' => $sum['foreign']] : null] + ($sum['amount'] === null ? ['no_rate' => $sum['currency']] : []);
                 }
             }
         }

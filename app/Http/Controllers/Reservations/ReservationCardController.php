@@ -13,6 +13,7 @@ use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\RateGuardrailService;
+use App\Domain\Reservations\Exceptions\CurrencyChangeException;
 use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -162,6 +163,7 @@ class ReservationCardController extends Controller
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key, $firmsBefore, $firms) {
                 $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
+                $service->assertCurrencyChange($reservation, (int) $data['rate_code_id'], $request->input('currency_change') === '1');
                 $oldNights = $this->expectedAmounts($reservation);
                 $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];
                 // Düşük (c): işaret aynı kayıtta kaldırılıyorsa oda değişikliğinden önce kaldırılır (kaldırıp odayı değiştirmek engellenmez)
@@ -188,9 +190,16 @@ class ReservationCardController extends Controller
                     app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable(), agreementOnly: ! $sale);
                 }
             });
+        } catch (CurrencyChangeException $e) {
+            // "Hayır": hiçbir şey kaydedilmez, form eski fiyat koduyla döner
+            return $request->input('currency_change') === '0'
+                ? back()->withInput(['rate_code_id' => $reservation->rate_code_id] + $request->except('currency_change'))->with('warning', [__('pms.card.currency_kept')])
+                : back()->withInput()->with('currency_question', $e->getMessage());
         } catch (ReservationException $e) {
             return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
-                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null);
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null)
+                // "Evet"ten sonra başka engel çıktıysa cevap kaybolmaz: soru işaretli olarak yeniden görünür
+                ->with('currency_question', $request->input('currency_change') === '1' ? $service->currencyQuestion($reservation->fresh(), (int) $data['rate_code_id']) : null);
         }
 
         $fixed = $service->lastFixedExtension;
@@ -496,9 +505,12 @@ class ReservationCardController extends Controller
         $data = $request->validate(['block_id' => ['required', 'integer'], 'use_block_rate' => ['nullable', 'boolean']], [], ['block_id' => __('pms.block.attach_to'), 'use_block_rate' => __('pms.block.use_rate')]);
         $rate = $request->boolean('use_block_rate');
         try {
-            $done = $blocks->attach($reservation, (int) $data['block_id'], $rate, $request->user()->id);
+            $done = $blocks->attach($reservation, (int) $data['block_id'], $rate, $request->user()->id, $request->input('currency_change') === '1');
+        } catch (CurrencyChangeException $e) {
+            return back()->with('error', $e->getMessage())->with('currency_retry', route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => 1, 'currency_change' => 1]));
         } catch (ReservationException $e) {
-            return $this->overbookRetry($e, route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => (int) $rate]));
+            return $this->overbookRetry($e, route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => (int) $rate]
+                + ($request->input('currency_change') === '1' ? ['currency_change' => 1] : [])));
         }
 
         return back()->with('status', $done['message'])->with('warning', $done['warnings']);
@@ -691,6 +703,7 @@ class ReservationCardController extends Controller
             'changes' => $reservation->exists ? DB::table('pms_audit_logs as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')->where('a.auditable_type', 'reservation')
                 ->where('a.auditable_id', $reservation->id)->where('a.action', '!=', 'created')->orderByDesc('a.id')->limit(50)->get(['a.*', 'u.username']) : collect(),
             'history' => $reservation->exists ? DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->orderBy('id')->get() : collect(),
+            'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->orderBy('code')->pluck('code'),
             'fixedCharges' => $reservation->exists ? DB::table('pms_fixed_charges as f')->join('pms_transaction_codes as t', 't.id', '=', 'f.transaction_code_id')
                 ->where('f.reservation_id', $reservation->id)->orderBy('f.date_from')->orderBy('f.id')->get(['f.*', 't.code', 't.name as code_name']) : collect(),
             'rebates' => $reservation->exists ? DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')

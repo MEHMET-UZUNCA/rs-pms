@@ -174,6 +174,23 @@ class ContractExchangeRate
     }
 
     /**
+     * Sabit ücretin kuru (Setup.txt 17278, Cashier.txt 6075): paket elemanıyla aynı kural. Aktarılmış rezervasyonda (sözleşme günü yok) ücretin
+     * dövizi gecenin dövizindeyse gecenin aktarılmış / komşu geceden gelen kuru: aynı konaklamada iki kur olmaz.
+     */
+    public static function chargeRate(Reservation $reservation, string $currency, string $date): ?float
+    {
+        if (self::date($reservation, null) === null && self::settings($reservation)['refresh_method'] !== 'no_contracted_rate') {
+            $own = (float) DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->whereDate('stay_date', $date)->where('currency_code', $currency)
+                ->where('status', '<>', 'cancelled')->value('exchange_rate') ?: self::inherited($reservation, $currency, (object) ['stay_date' => $date]);
+            if ($own) {
+                return $own;
+            }
+        }
+
+        return self::elementRate($reservation, $currency, $date);
+    }
+
+    /**
      * Aynı kuralın SQL ifadesi: $n gece tablosunun takma adı (currency_code, stay_date, status, exchange_rate, reservation_id). Rezervasyon
      * tablosunun birleştirilmiş olması gerekmez.
      */
@@ -236,13 +253,15 @@ class ContractExchangeRate
         $base = Property::query()->whereKey($propertyId)->value('base_currency');
         $reservations = Reservation::query()->where('property_id', $propertyId)->where('status', 'in_house')
             // Kılavuzun kapsamı "rates, packages and fixed charges": otel parasındaki fiyatın dövizli paketi de yenilenir
-            ->whereHas('nightRows', fn ($q) => $q->where('stay_date', $bd)->where('status', 'expected')->where(fn ($w) => $w
+            ->where(fn ($any) => $any->whereHas('nightRows', fn ($q) => $q->where('stay_date', $bd)->where('status', 'expected')->where(fn ($w) => $w
                 ->where(fn ($c) => $c->whereNotNull('currency_code')->where('currency_code', '<>', $base))
                 ->orWhereExists(fn ($e) => $e->selectRaw('1')->from('pms_package_elements as pe')->whereNotNull('pe.currency_code')->where('pe.currency_code', '<>', $base)
                     ->where(fn ($p) => $p->whereColumn('pe.package_id', 'pms_reservation_nights.package_id')
                         ->orWhereIn('pe.package_id', fn ($c) => $c->select('rc.package_id')->from('pms_rate_codes as rc')->whereColumn('rc.id', 'pms_reservation_nights.rate_code_id'))
                         ->orWhereIn('pe.package_id', fn ($a) => $a->select('rp.package_id')->from('pms_reservation_packages as rp')
-                            ->whereColumn('rp.reservation_id', 'pms_reservation_nights.reservation_id')->where('rp.date_from', '<=', $bd)->where('rp.date_to', '>=', $bd))))))->get();
+                            ->whereColumn('rp.reservation_id', 'pms_reservation_nights.reservation_id')->where('rp.date_from', '<=', $bd)->where('rp.date_to', '>=', $bd))))))
+                ->orWhereExists(fn ($e) => $e->selectRaw('1')->from('pms_fixed_charges as fc')->whereColumn('fc.reservation_id', 'pms_reservations.id')
+                    ->whereNotNull('fc.currency_code')->where('fc.date_from', '<=', $bd)->where('fc.date_to', '>=', $bd)))->get();
         foreach ($reservations as $reservation) {
             $settings = self::settings($reservation);
             $new = $settings['refresh_method'] === 'no_contracted_rate' ? null

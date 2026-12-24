@@ -45,8 +45,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Artık gerekmeyen bekleyen talep silinir.
 - **Yüzde ve sabit ücretler (Suite8 Add fixed charges to total amount for deposits; varsayılan açık, `deposit_include_fixed_charges`):**
   yüzde kuralı oda tutarı + konaklamanın sabit ücretleri üzerinden hesaplanır. Sabit ücret kaç gece yazılacaksa (bir kez / her gece /
-  haftalık, konaklama içinde) o kadar sayılır, adet × tutar, vergi hariç kodda vergi dahil; tutarı zaten otel para birimindedir, dövizli oda
-  geceleri fiyat kodu kuruyla çevrilir. Sabit ücret eklenince ve silinince talep yenilenir. "İlk N gece" ve "sabit tutar" kuralları
+  haftalık, konaklama içinde) o kadar sayılır, adet × tutar, vergi hariç kodda vergi dahil; dövizli ücret ve dövizli oda
+  geceleri sözleşme kuruyla çevrilir (kur yoksa bekleyen talep olduğu gibi kalır). Sabit ücret eklenince ve silinince talep yenilenir. "İlk N gece" ve "sabit tutar" kuralları
   değişmez. Sürüm yükseltmede ya da ayar değişince var olan bekleyen talepler toplu değişmez; rezervasyon işlem görünce (tarih, fiyat, sabit
   ücret) yenilenir.
 - Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.

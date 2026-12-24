@@ -487,9 +487,9 @@ class BlockService
      *
      * @return array{message: string, warnings: list<string>} gerçekte ne olduğunu söyleyen ileti (kotadan düşen gece sayısı) ve kota uyarısı
      */
-    public function attach(Reservation $reservation, int $blockId, bool $useRate, ?int $userId): array
+    public function attach(Reservation $reservation, int $blockId, bool $useRate, ?int $userId, bool $currencyConfirmed = false): array
     {
-        return DB::transaction(function () use ($reservation, $blockId, $useRate, $userId) {
+        return DB::transaction(function () use ($reservation, $blockId, $useRate, $userId, $currencyConfirmed) {
             // Rezervasyon → oda → oda tiplerinin hepsi (kota her tipin müsaitliğini yeniler) → blok
             $this->reservations->lockForWrite($reservation, [], $this->allTypes((int) $reservation->property_id));
             if ($reservation->block_id) {
@@ -517,6 +517,7 @@ class BlockService
                 app(BookingRules::class)->assertCapacity($reservation->fresh());   // kesinleşen opsiyon kotadan karşılanmıyor: otelden oda düşer
             }
             if ($useRate) {
+                $this->reservations->assertCurrencyChange($reservation, (int) ($block->rate_code_id ?: $reservation->rate_code_id), $currencyConfirmed);
                 $this->reservations->useBlockRate($reservation->fresh(), (int) ($block->rate_code_id ?: $reservation->rate_code_id), $userId);
             }
             Audit::record('reservation', (int) $reservation->id, 'block_attached', null, ['block' => $block->code] + ($short ? ['over_quota' => $short] : []),

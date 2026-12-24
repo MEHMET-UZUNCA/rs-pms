@@ -27,6 +27,7 @@ use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
+use App\Domain\Reservations\Exceptions\CurrencyChangeException;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
@@ -536,6 +537,30 @@ class ReservationService
 
             return $reservation->fresh(['nightRows']);
         });
+    }
+
+    /**
+     * Suite8 Reservation 2 → "Ask if new rate code has different currency" (Setup.txt 17334–17344): ayar açıkken fiyat kodu başka dövizli koda
+     * değişirse onay sorulur. "Hayır" yeni kodu uygulamaz ("Answer No aborts rate change operation" gibi): RS PMS'te rezervasyonun dövizi hep
+     * fiyat kodunun dövizidir.
+     */
+    public function assertCurrencyChange(Reservation $reservation, int $rateCodeId, bool $confirmed): void
+    {
+        if (! $confirmed && ($question = $this->currencyQuestion($reservation, $rateCodeId)) !== null) {
+            throw new CurrencyChangeException($question);
+        }
+    }
+
+    /** Sorulacak onay; ayar kapalıysa, kod değişmiyorsa ya da döviz aynıysa null. */
+    public function currencyQuestion(Reservation $reservation, int $rateCodeId): ?string
+    {
+        if ($rateCodeId === (int) $reservation->rate_code_id || ! ReservationOptions::get((int) $reservation->property_id)['ask_currency_change']) {
+            return null;
+        }
+        $to = RateCode::query()->whereKey($rateCodeId)->value('currency_code');
+
+        return $to && $reservation->currency_code && $to !== $reservation->currency_code
+            ? __('pms.card.currency_question', ['from' => $reservation->currency_code, 'to' => $to]) : null;
     }
 
     /**
@@ -1937,7 +1962,7 @@ class ReservationService
                     continue;
                 }
                 app(FixedChargeService::class)->add($new, ['date_from' => $start->toDateString(), 'date_to' => $end]
-                    + array_intersect_key((array) $row, array_flip(['transaction_code_id', 'description', 'quantity', 'amount', 'frequency', 'folio_window'])));
+                    + array_intersect_key((array) $row, array_flip(['transaction_code_id', 'description', 'quantity', 'amount', 'frequency', 'folio_window', 'currency_code'])));
             }
         }
         app(DepositPolicyService::class)->sync($new->fresh(), $userId);
