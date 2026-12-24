@@ -61,6 +61,51 @@ class ReservationService
         if ($over) {
             $this->warnings[] = __('pms.res.capacity_'.$over[0], ['type' => $type->code, 'allowed' => $over[1], 'given' => $over[2]]);
         }
+        $this->warnShareCapacity($reservation);
+    }
+
+    /**
+     * QA bo — otelin kararı: paylaşılan odada toplam kişi oda tipi kapasitesini aşarsa uyarır, kayıt sürer. Yalnız aynı odayı paylaşan açık
+     * (beklenen / içeride) kayıtların, iş gününden önce olmayan ortak geceleri sayılır. Paylaşım kurulurken grubun bütün geceleri, sonra yalnız
+     * değişen kaydın geceleri denetlenir. Paylaşım başına tek uyarı kalır (ara adımın uyarısı son durumla değişir).
+     */
+    private function warnShareCapacity(Reservation $reservation, bool $wholeGroup = false): void
+    {
+        if (SyncContext::syncing() || ! $reservation->share_group_id) {
+            return;
+        }
+        $key = 'share-capacity-'.$reservation->share_group_id;
+        unset($this->warnings[$key]);
+        $sharers = in_array($reservation->status, ['confirmed', 'tentative', 'in_house'], true) ? $this->roomSharers($reservation) : collect();
+        if ($sharers->isEmpty()) {
+            return;
+        }
+        $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+        $own = array_flip($this->nightDates($reservation));
+        $nights = [];
+        foreach ([$reservation, ...$sharers] as $m) {
+            foreach ($this->nightDates($m) as $date) {
+                if ($date >= $bd && ($wholeGroup || isset($own[$date]))) {
+                    $nights[$date][] = $m;
+                }
+            }
+        }
+        ksort($nights);
+        $type = DB::table('pms_room_types')->where('id', $reservation->room_type_id)->first(['code', 'max_adults', 'max_children', 'max_occupancy']);
+        $worst = null;
+        $dates = [];
+        foreach ($nights as $date => $members) {
+            $sum = fn (string $field) => array_sum(array_map(fn ($m) => (int) $m->{$field}, $members));
+            $over = $type && count($members) > 1 ? RoomType::exceeded($type, $sum('adults'), $sum('children')) : null;
+            if ($over) {
+                $dates[] = CarbonImmutable::parse($date)->format('d.m.Y');
+                $worst = $worst === null || $over[2] - $over[1] > $worst[2] - $worst[1] ? $over : $worst;
+            }
+        }
+        if ($worst) {
+            $this->warnings[$key] = __('pms.share.capacity_'.$worst[0], ['type' => $type->code, 'allowed' => $worst[1], 'given' => $worst[2],
+                'dates' => implode(', ', array_slice($dates, 0, 3)).(count($dates) > 3 ? ' … '.end($dates) : '')]);
+        }
     }
 
     /** @return list<string> */
@@ -620,6 +665,7 @@ class ReservationService
             $this->lockForWrite($reservation, [$room->id]);   // çakışma / arıza denetimi ile yazma arasına başka atama ya da OOO giremez
             $room->refresh();
             $group = SyncContext::syncing() ? collect() : $this->roomSharers($reservation);
+            $oldRoom = (int) $reservation->room_id;
             $sharers = $group->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
             // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşımada oda tipinin değişmesi sorulur; onaylanınca rezervasyonun ve bütün
             // paylaşımcıların oda tipi odanın tipi olur. Fiyat oda tipi (charge) ve fiyat aynı kalır (fiyatsız upgrade / downgrade).
@@ -642,6 +688,8 @@ class ReservationService
                     $this->keepRateChangeType($m->fresh(), (int) $room->room_type_id, $room->number, $userId);
                 }
                 $this->warnOverCapacity($result->fresh());
+            } elseif ($oldRoom !== (int) $room->id) {
+                $this->warnShareCapacity($result->fresh());
             }
 
             return $result->fresh();
@@ -1496,6 +1544,7 @@ class ReservationService
                 $this->refreshAvailability($m, $m->arrival_date->toImmutable(), $m->departure_date->toImmutable());
             }
             $this->setShareRate($reservation->fresh(), $price, $userId);
+            $this->warnShareCapacity($reservation->fresh(), true);
         });
     }
 
