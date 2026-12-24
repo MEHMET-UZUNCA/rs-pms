@@ -478,11 +478,11 @@ iki dilde bulur (sonuç "Rezervasyon seçenekleri › Blok" gibi o sekmeyi açar
 
 | Sekme | Alanlar (otelin değeri) |
 |---|---|
-| Genel | Check In / Check Out ve günübirlik saatleri, günübirlik odaya aynı gün geceleyen, Queue Rooms, Display acceptable reservations automatically **açık** |
+| Genel | Check In / Check Out ve günübirlik saatleri, günübirlik odaya aynı gün geceleyen, Queue Rooms, Display acceptable reservations automatically **açık**; Default Room Type / Rate Code, Assign room if room type has only one room, Ask for Credit Card at Check-In, Show billing after check-in, Mandatory room move reason (otelin değeri bilinmiyor, kapalı gelir) |
 | Oda durumu | Room Status after Check In **Dirty**, after Check Out **Dirty**, after N/A if occupied **Dirty**, after No Show **No Action**; kirli odaya giriş (Uyararak izin ver); Inspected kontrol listesi |
 | Öğün planı | Meal plan, Display guests on mealplan forecast screen **açık**, Blocks in meal plan forecast **açık** (Include by default **kapalı**), Meal Plan defaults (giriş / çıkış / günübirlik günü öğünleri) |
 | Kur | Kur yenileme (Dev1, `global.exchange`) |
-| Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı**, Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
+| Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı** (altında: Match children number, belge ve yaş uyarısı / giriş reddi), Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
 | Fiyat ve paket | Show original rate amount **açık**, Show sum of extra charges **açık**, Calculate Rate Promotions **açık** (posting: No posting), Calculate day type rates **kapalı** |
 | Blok | Block code format **CCCMMYY**, Groups Nationality Handling **açık** |
 | Politikalar | Depozito / iptal / no-show uygulaması (Dev1, `global.policies`), ceza departman kodu, Add fixed charges to total amount for deposits **açık**, depozito kesinti kodu |
@@ -493,6 +493,13 @@ Davranışlar:
 - **Oda durumu.** Giriş, gece kapanışı (dolu oda) ve çıkış odayı Dirty yapar; no-show dokunmaz. Kirli odaya giriş sorusu içeride misafiri
   olan odada (paylaşımın ikinci girişi) sorulmaz, "İzin verme" kipinde de engellemez: kirlilik içerideki misafirdendir. Canlıda kayıtlı ayar
   migration'la (`2027_01_01_100000`) bir kez bu değerlere getirilir, denetim kaydıyla.
+- **Giriş ve çıkış saati.** Yeni rezervasyonda ETA giriş saatiyle dolu gelir, boş bırakılan ETD çıkış saatiyle kaydedilir; günübirlikte Day use
+  saatleri. Çıkış günü resmî saat geçtiyse çıkışta (tekli, grup) uyarı ve "yine de" onayı çıkar. İş günü takvimden bir günden çok
+  gerideyse saat karşılaştırılmaz.
+- **Zorunlu oda değişim nedeni.** Açıkken içerideki misafirin odası nedensiz değişmez; oda planında sürükleyince neden sorulur.
+  Fidelio eşitlemesi etkilenmez.
+- **Tek odalı tip, kart, folyo.** Kartta açılan yeni rezervasyona tipin tek odası boşsa atanır. Bağlı kart yoksa girişte ileti çıkar.
+  Tekli girişten sonra folyo açılır (folyo yetkisi olan kullanıcıda). Hepsi varsayılan kapalı.
 - **Öğün sayıları.** Seçilen günün (tarih satırına tıklanır) öğün alan misafirleri: oda, ana misafir, kişi, pansiyon, öğünler. Ayar
   açıkken ek misafirlerin adları da yazılır. Sayılar ile liste aynı kuralı (Meal Plan defaults) kullanır.
 - **Ek misafir profilleri.** Kapalıyken kartta ek misafir eklenmez (sunucu da reddeder); eklenmiş olanlar kalır. Yaş sütunu kapalıyken
@@ -510,6 +517,8 @@ Davranışlar:
   tutarsızlık raporu; hepsi `RateCalculator`) uygulanmaz; Gün tipleri ekranında uyarı ve ayara bağlantı çıkar. Migration, fiyatı gerçekten
   etkileyen tanım varsa (silinmemiş fiyat kodunda gün tipli satır **ve** takvimde o tip) ayarı açık yazar; yalnız takvim ya da yalnız
   fiyat satırı varsa fiyat zaten değişmediğinden kapalı kalır.
+
+Alan alan karşılaştırma, yapılmayanlar ve otelden istenen ekranlar: docs/29.
 
 **Otelde kapalı, alınmadı.** Aşağıdakiler otelin Fidelio ayarlarında kapalı ve bizde karşılığı yok; ekranda işlevsiz kutu konmadı.
 Kapalı davranışları bizim davranışımızla aynıdır.

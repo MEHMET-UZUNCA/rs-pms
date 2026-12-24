@@ -8,7 +8,9 @@ use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -180,6 +182,7 @@ class BlockScreenTest extends DomainTestCase
         $this->assertSame(4, $released($d(3)));
         $this->actingAs($this->user)->get("/blocks/{$block->id}")->assertSee('−4');
 
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         // Toplu çıkış: bugün çıkacak, bakiyesi sıfır üye çıkar; bakiyeli olan bildirilir
         $members = Reservation::where('block_id', $block->id)->orderBy('id')->get();
         DB::table('pms_rooms')->whereIn('id', DB::table('pms_rooms')->where('room_type_id', $ymf)->whereNull('current_reservation_id')->limit(2)->pluck('id'))->update(['hk_status' => 'inspected']);
@@ -204,7 +207,7 @@ class BlockScreenTest extends DomainTestCase
         $ids = $members->pluck('id')->all();
         DB::table('pms_rooms')->whereIn('id', DB::table('pms_rooms')->where('room_type_id', $ymf)->whereNull('current_reservation_id')->limit(3)->pluck('id'))->update(['hk_status' => 'inspected']);
         $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'assign', 'ids' => $ids]);
-        $options = app(\App\Domain\Reservations\Services\ReservationOptionsService::class);
+        $options = app(ReservationOptionsService::class);
         $options->addAlert($members[0], 'check_in', 'VIP: müdür karşılayacak', null);
 
         $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => $ids])
@@ -216,6 +219,7 @@ class BlockScreenTest extends DomainTestCase
             ->assertSessionHas('status', '1 reservations checked in.')->assertSessionMissing('alerts');
         $this->assertSame(['in_house', 'in_house', 'in_house'], $members->map(fn ($m) => $m->fresh()->status)->all());
 
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         // Çıkış: 2. üyede elde tutulan depozito, 3. üyede onaylı provizyon
         DB::table('pms_reservations')->whereIn('id', $ids)->update(['departure_date' => $this->bd->toDateString()]);
         DB::table('pms_security_deposits')->insert(['property_id' => $this->property, 'reservation_id' => $members[1]->id, 'profile_id' => $members[1]->profile_id,

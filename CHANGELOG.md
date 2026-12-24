@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Rezervasyon genel ayarları Suite8 ile alan alan karşılaştırıldı (docs/29):** Default Check In / Out Time ve günübirlik saatleri
+  kaydediliyor ama kullanılmıyordu. Artık yeni rezervasyonda ETA dolu gelir, boş ETD çıkış saatiyle yazılır; resmî çıkış saati geçtiyse
+  çıkışta uyarı ve onay çıkar (tekli ve grup). "Late C/O" işareti günübirlikte Day use saatine bakar. Eklenen seçenekler, varsayılan
+  kapalı: varsayılan oda tipi ve fiyat kodu, tek odalı tipte oda atama, girişte kredi kartı iletisi, girişten sonra folyo, zorunlu oda
+  değişim nedeni (kart ve oda planı), bağlı misafirlerde çocuk sayısı, belge ve yaş denetimi. Billing karşılaştırması yalnız tablo.
+  docs/07, 29. Test: `ReservationGlobalSettingsTest`. (M.U)
 - **Girişi geri al odanın durumunu sorar (Suite8 Undo Check In → Select room status):** pencerede Clean / Inspected / Dirty / Pick Up
   seçilir (kapalı housekeeping kodu ve zorunlu kontrol listesi geçilmemiş Inspected çıkmaz). Hazır seçim girişten önceki durum; girişten
   sonra değiştirildiyse bugünkü. Seçilmeden çağrılırsa aynı değer uygulanır; önceden oda Dirty kalır, ikinci giriş kirli oda uyarısına

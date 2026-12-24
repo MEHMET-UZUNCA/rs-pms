@@ -14,6 +14,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /** HATA-116: günübirlik çıkışta oda ücreti yazılır (ön faturası geri alınmaz), oda geliri ve günübirlik oda istatistiğinde sayılır. */
@@ -193,6 +194,7 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->withoutVite();
         $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         $r = $this->dayUse('DUS1');
         $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
         $this->assertSame(0.0, (float) $folio->balance);
@@ -215,6 +217,7 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->withoutVite();
         $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         $r = $this->dayUse('DUS1');
         $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
         app(PostingService::class)->payment($folio, TransactionCode::find($this->code('910')), 6600);   // ön ödeme; ücret 1.500
