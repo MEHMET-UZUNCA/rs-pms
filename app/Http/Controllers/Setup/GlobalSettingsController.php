@@ -52,6 +52,7 @@ class GlobalSettingsController extends Controller
                 'code' => ['nullable', 'string', Rule::in(GlobalSettings::codeQuery($p->id, $field, (string) $arg)->pluck('code')->all())],
                 'country' => [$field === 'country_code' ? 'required' : 'nullable', 'string', 'size:2', Rule::exists('pms_countries', 'code')],
                 'lang' => ['required', Rule::in(array_keys(GlobalSettings::LANGUAGES))],
+                'locale' => ['required', Rule::in(array_keys(config('app.locales')))],
                 default => [],
             };
         }

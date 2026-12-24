@@ -141,8 +141,9 @@ class ProfileController extends Controller
 
             return $raw === '' ? null : (BusinessDateInput::parse($raw, $today)?->toDateString() ?? 'x');
         };
-        $request->merge(['birth_date' => $date('birth_date'), 'wedding_date' => $date('wedding_date'),
-            'commission_pct' => str_replace(',', '.', (string) $request->input('commission_pct')) ?: null]);
+        $request->merge(['birth_date' => $date('birth_date'),
+            'commission_pct' => str_replace(',', '.', (string) $request->input('commission_pct')) ?: null]
+            + ($request->has('wedding_date') ? ['wedding_date' => $date('wedding_date')] : []));   // ek alanlar kapalıysa formda yok: silinmez
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $individual = in_array($type, ProfileService::PERSON_TYPES, true);
         $data = $request->validate([
@@ -181,6 +182,12 @@ class ProfileController extends Controller
             'address.city' => __('pms.prof.city'), 'address.state' => __('pms.prof.state'), 'address.country_code' => __('pms.prof.country'),
         ]);
         foreach (['no_mailing', 'no_emailing'] as $flag) {   // store_private_data formda yok (SORU-27); sütun Fidelio aktarımı için kalır
+            // Suite8 "Show More Fields tab" kapalıysa alanlar formda yok: kayıtlı değer değişmez, yeni profile varsayılan geçer
+            if (! GlobalSettings::value($p->id, 'profile', 'show_more_fields') && ! $request->has($flag)) {
+                $data += $profile ? [] : [$flag => $flag === 'no_mailing' && GlobalSettings::value($p->id, 'profile', 'no_mailing_on_new_profile')];
+
+                continue;
+            }
             $data[$flag] = $request->boolean($flag);
         }
         if ($request->has('wants_turndown')) {   // Turndown: formda yalnız ayar açıkken; yeni rezervasyonlara geçer

@@ -22,7 +22,7 @@ docs/07'deki listeden (24.12.2026 ekranları); "otelin değeri?" yazan satırın
 | Message Printout / SMS Template (S 17007, 17012) | Mesaj şablonu | SMS gönderimi yok | kullanılmıyor (mesaj) |
 | Default Folio Style, Confirmation Letter Storage Format, Reservation edit screen size (S 17020–17032) | Basım biçimi, ekran boyu | Tek folyo biçimi; onay mektubu şablondan | yok (gerekmiyor) |
 | Meal plan functionality (S 17033) | Öğün sayıları | `meal_plan` | var |
-| Show meal plan tab by default (S 17039) | Kartta öğün sekmesi | Ayrı seçenek yok; `meal_plan` açıkken görünür | farklı (etkisiz) |
+| Show meal plan tab by default (S 17039) | Kartta öğün sekmesi | Ayrı seçenek yok; `meal_plan` açıkken görünür | farklı (önemsiz) |
 | Blocks in meal plan forecast, Include by default (S 17042, 17056) | Blok odaları öğün sayısında | `blocks_in_meal_plan`, `block_meal_plan_default` | var |
 | Include All / Exclude All (S 17059) | Var olan bütün blokları toplu işaretle | Blokta tek tek | yok (küçük, bir kez kullanılır) |
 | First day / Departure day / Day use meals (S 17064–17074) | Hangi öğün sayılır | `meals_*` | var |
@@ -136,13 +136,40 @@ docs/07'deki listeden (24.12.2026 ekranları); "otelin değeri?" yazan satırın
 | Financial account group for fees (S 18375) | Ceza rezervasyonun kendi folyosuna | farklı (docs/22) |
 | Luggage label: numara, basım, giriş / çıkışta pencere (S 18390) | Bagaj ekranı var; etiket ve giriş / çıkış sorusu yok | yok (küçük–orta); otelin değeri? |
 
-## 2. Ayar var, etkisi yok
+## 2. Etkisiz ayarlar (temizlendi)
 
-Genel ayarlar ekranında görünen, hiçbir kodun okumadığı alanlar. Değiştirmek davranışı değiştirmez; bu işte dokunulmadı:
-`max_open_windows`, `fiscal_year_start_month`, `fiscal_year_start_day`, `payment_receipts`, `foreign_currency_cards`,
-`telephone_details_on_invoice`, `store_unprinted_folios`, `new_invoice_number_after_reinstate` (Billing); `ar_account_mandatory`,
-`credit_card_account_type`, `folio_style`, `create_new_invoice`, `print_payment_receipt`, `separate_reminder_letters` (A/R);
-`check_imbalance`, `automatic_start` (gece kapanışı); `show_more_fields` (profil). Aşağıda **etkisiz** diye geçer.
+Genel ayarlar ekranında görünüp hiçbir kodun okumadığı alan kalmadı; `GlobalSettingsEffectTest` her alanın okunduğunu denetler.
+Ekrandan kaldırılan alanın `pms_settings`'teki kayıtlı değeri silinmez (`GlobalSettings::save` korur).
+
+**İşlevi yazılanlar**
+
+| Alan (varsayılan) | Kılavuz | İşlev |
+|---|---|---|
+| `payment_receipts` (açık) | S 11782 | Folyo ödemesinden ve depozitodan sonra ve satırda makbuz bağlantısı. Cari hesaba aktarım ve depozito mahsubunda yok. Kapalıyken bağlantı ve sayfa yok |
+| `foreign_currency_cards` (açık) | S 11794 | Kapalıyken kartla dövizli tahsilat reddedilir; dövizli iade yapılabilir |
+| `telephone_details_on_invoice` (açık) | S 11543, Cashier 2697 | Basılan folyo ve faturada aranan numara ve süre; kapalıyken yalnız "Tel". Basım sayfasında o basım için değiştirilir. Kayıt ve tutar değişmez. Aramanın saati metinde tutulmadığından basılmaz |
+| `print_payment_receipt` (açık) | S 11110, Cashier 8189 | Cari tahsilattan sonra "makbuz yazdırılsın mı"; tahsilat satırından yeniden basılır. Var olan tahsilatın dağıtımında sorulmaz |
+| `create_new_invoice` (açık) | S 11100 | Kapalıyken cari hesapta elle borç / alacak kaydı yok (form gizli, sunucu reddeder) |
+| `check_imbalance_accounts` (kapalı, yeni anahtar) | S 16194, Misc. 970 | Açıkken çıkışı yapılmış rezervasyonda ya da kapanmış hesapta bakiye varsa gece kapanışı durur; öteki kontroller gibi amir onayıyla geçilir. Eski `check_imbalance` açık kayıtlı olduğundan okunmaz: kapanış kendiliğinden durmasın |
+| `show_more_fields` (açık) | S 16401 | Kapalıyken profil ekranında More Fields bölümü yok; kayıtlı değerler korunur. Suite8'de kişi ve firma için ayrı, bizde tek |
+| `startup_language` (boş = uygulama dili) | S 13176 | Giriş ekranının dili; kullanıcının dili önceliklidir |
+| `first_day_of_week` (pazartesi) | S 13181 | Gün tipi takviminin ilk günü (tek haftalık takvim) |
+| `zip`, `mobile`, `fax`, `bank_*` | S 13150 | Belge şablonlarında `{hotel_zip}`, `{hotel_mobile}`, `{hotel_fax}`, `{bank_name}`, `{bank_account}`, `{bank_clearing}`, `{bank_iban}`, `{bank_bic}`; hazır şablonlara eklenmedi |
+
+**Ekrandan kaldırılanlar**
+
+| Alan | Neden |
+|---|---|
+| `max_open_windows` | Aynı anda açık kasa penceresi sayısı (S 11249); tarayıcıda karşılığı yok |
+| `fiscal_year_start_month`, `fiscal_year_start_day` | İstatistik yılı (S 11255). Yıl toplamları ve bütçe takvim yılıyla; değiştirmek geçmiş karşılaştırmaları etkiler |
+| `store_unprinted_folios` | Folyolar zaten saklanır ve her zaman açılır (S 11375, Cashier 5770) |
+| `new_invoice_number_after_reinstate` | Bugün hep yeni numara (açık hâli). Kapalı hâli kesilmiş numarayı yeniden kullanır: fatura numarası düzeni (S 11380) |
+| `ar_account_mandatory` | Cari hesapsız city ledger çıkışı bizde yok, yani hep zorunlu (S 11043). İsteğe bağlı olsa tutar cari defterde karşılıksız kalırdı |
+| `credit_card_account_type` | Kart tahsilatını cari hesapta toplama (S 11062); büyük, para düzeni |
+| `folio_style` | Cari fatura şablonu (S 11098); tek fatura biçimi var |
+| `separate_reminder_letters` | Seviye başına ayrı mektup (S 11132). Seviye bizde hesapta, faturada değil; açık kayıtlı değer mektupları kendiliğinden değiştirirdi |
+| `check_imbalance` | Yerine `check_imbalance_accounts` |
+| `automatic_start` | Otomatik gece kapanışı (S 16150): gün, saat, kullanıcı ve sorulara yanıt ister; büyük ve para etkili |
 
 ## 3. Billing ve kasa (yalnız tablo, düzeltme yapılmadı)
 
@@ -152,8 +179,8 @@ Kılavuzda ayrı bir "Cashiering" genel ayar sekmesi yok; kasa alanları Billing
 
 | Suite8 alanı | Bizde | Durum |
 |---|---|---|
-| Maximum Number of open Billing Windows (S 11249) | `max_open_windows` | etkisiz |
-| Fiscal Year Start Month / Day, used for statistics (S 11255) | `fiscal_year_*`; istatistik takvim yılı | etkisiz |
+| Maximum Number of open Billing Windows (S 11249) | — | kaldırıldı (§2) |
+| Fiscal Year Start Month / Day, used for statistics (S 11255) | İstatistik takvim yılı | kaldırıldı (§2) |
 | Imported Deposits Cashier / Department, Number Cycle for Automatic FAs (S 11263–11281) | FA numarası tek seri | kullanılmıyor |
 | Lost Posting Financial Account (S 11282) | Yazılamayan arayüz kaydı reddedilir / kuyrukta kalır | farklı (para) |
 | Report Template for Guest Checks, Invoice History Print Job (S 11293) | — | yok (gerekmiyor) |
@@ -162,8 +189,8 @@ Kılavuzda ayrı bir "Cashiering" genel ayar sekmesi yok; kasa alanları Billing
 | Enhanced Proforma Handling (TT 19348), Store Proforma like normal invoices (TT 24119) | Yok | yok |
 | Print Information folios only once, Don't use 'Invoice Copy', no. of copies on payment type (S 11355, 11395) | Kopya sayısı ayarı yok | yok |
 | Default start date of billing instructions to system date (S 11367) | Yönlendirme tarihi elle | yok (para) |
-| Store unprinted folios during N/A (S 11375) | `store_unprinted_folios`; folyolar silinmez, her zaman erişilir | etkisiz (sonuç aynı) |
-| New Invoice Number after Reinstate (S 11380) | `new_invoice_number_after_reinstate`; iade faturasından sonra yeni fatura her zaman yeni numara | etkisiz (açık hâli gibi) |
+| Store unprinted folios during N/A (S 11375) | Folyolar silinmez, her zaman erişilir | var (sabit açık) |
+| New Invoice Number after Reinstate (S 11380) | İade faturasından sonra yeni fatura her zaman yeni numara | var (sabit açık) |
 | Print Invoice when Balance is zero (S 11386) | Faturasız harcama varsa bakiye sıfırken de basılır | var (sabit açık) |
 | Arrangement codes on payments / paid outs (S 11389) | Yalnız departman kodu tanımında | farklı |
 | Fixed bill number per stay (S 11401) | Her fatura yeni numara | farklı (mali belge) |
@@ -184,7 +211,7 @@ Kılavuzda ayrı bir "Cashiering" genel ayar sekmesi yok; kasa alanları Billing
 | Show 0 postings (S 11507) | `show_zero_postings` | var |
 | Hints on postings, department code display order, custom colours, grid lines (S 11524, 11554, 11632–11659) | — | yok (görünüm) |
 | Switch way of entering exchange rates (S 11530) | 1 döviz = x otel parası (sabit) | var (kapalı hâli) |
-| Default to display telephone details on invoice (S 11543) | `telephone_details_on_invoice` | etkisiz |
+| Default to display telephone details on invoice (S 11543) | `telephone_details_on_invoice` | var |
 | Enable modify button on cashier closure (S 11551) | Kapanan vardiyanın sayımı değişmez | farklı (para; kapalı hâli) |
 | Print petty cash receipt by default (S 11560) | `petty_cash_receipt` | var |
 | Enable City Ledger Authorisation (S 11567) | Cari ödeme, cari hesap ve limit denetimiyle; rezervasyonda "Direct Billing" onayı yok | farklı (para) |
@@ -203,9 +230,9 @@ Kılavuzda ayrı bir "Cashiering" genel ayar sekmesi yok; kasa alanları Billing
 | Vacate departing guest automatically at check in, Never show message (S 11733, 11742) | Dolu odaya giriş reddedilir; önce çıkış | farklı |
 | Notify about Guest Messages before Check out (S 11758) | `notify_messages_before_checkout` | var |
 | Send Invoices as Email from Billing History / Folio (S 11771, TT 15877) | Yok (ekstre ve onay mektubu e-postayla gider) | yok |
-| Enable Payment Receipts, Store in Billing History (S 11782, TT 22380) | `payment_receipts`; yalnız paid-out, döviz ve depozito makbuzu | etkisiz |
+| Enable Payment Receipts, Store in Billing History (S 11782, TT 22380) | `payment_receipts`; makbuz saklanmaz, kayıttan yeniden basılır | var |
 | Enable Monthly Exchange Rates (S 11784) | Günlük kur | yok (para) |
-| Enable Foreign Currency Credit Cards (S 11794) | `foreign_currency_cards`; döviz her ödeme kodunda girilir | etkisiz (para) |
+| Enable Foreign Currency Credit Cards (S 11794) | `foreign_currency_cards`; döviz her ödeme kodunda girilir | var |
 | Enable Billing Instruction Limits (S 11799) | Yönlendirmede tutar sınırı yok | yok (para) |
 | Warning On Posting Amount Limit (S 11802) | `posting_warning_limit` | var |
 | Pre arrival / Post departure keys, FA groups (S 11814–11843) | — | kullanılmıyor (kapı kilidi) |

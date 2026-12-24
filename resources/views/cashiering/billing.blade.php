@@ -72,7 +72,8 @@
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
                             <td>{{ $p->description }} @isset($sources[$p->id])<span class="text-muted" title="{{ __('pms.billing.source_room') }}" data-posting-source>{{ $sources[$p->id] }}</span>@endisset @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif
-                                @if ($p->type === 'paid_out' && ! $p->reversal_of_id)<a href="{{ route('billing.receipt', $p->id) }}" class="text-[11px] text-brand-600 hover:underline" data-paid-out-link>{{ __('pms.paid_out.receipt') }}</a>@endif</td>
+                                @if ($p->type === 'paid_out' && ! $p->reversal_of_id)<a href="{{ route('billing.receipt', $p->id) }}" class="text-[11px] text-brand-600 hover:underline" data-paid-out-link>{{ __('pms.paid_out.receipt') }}</a>@endif
+                                @if (isset($receiptIds[$p->id]) && ! $p->reversal_of_id)<a href="{{ route('billing.receipt', $p->id) }}" class="text-[11px] text-brand-600 hover:underline" data-payment-receipt-link>{{ __('pms.payment_receipt.title') }}</a>@endif</td>
                             <td class="text-right tabular-nums">{{ rtrim(rtrim(number_format((float) $p->quantity, 2, ',', ''), '0'), ',') }}</td>
                             <td class="text-right tabular-nums">{{ $money($p->amount) }}</td>
                             <td class="text-right tabular-nums text-muted">{{ (float) $p->tax_amount ? $money($p->tax_amount) : '' }}</td>
@@ -92,6 +93,9 @@
 
             @if (session('paid_out_receipt'))
                 <div class="px-3 py-2 border-t border-line"><a href="{{ route('billing.receipt', session('paid_out_receipt')) }}" class="btn" data-paid-out-receipt>{{ __('pms.paid_out.print') }}</a></div>
+            @endif
+            @if (session('payment_receipt'))
+                <div class="px-3 py-2 border-t border-line"><a href="{{ route('billing.receipt', session('payment_receipt')) }}" class="btn" data-payment-receipt>{{ __('pms.payment_receipt.print') }}</a></div>
             @endif
             @if ($canPost)
                 <div class="grid gap-2 px-3 py-2 border-t border-line bg-surface lg:grid-cols-2">

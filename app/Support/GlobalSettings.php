@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Fidelio Global Settings karşılığı (Generic, Billing 1–4, Accounts Receivable, Night Audit, Profile). Varsayılanlar Rocks Hotel'in
  * Fidelio ekranlarından (01.12.2026). Her grup pms_settings'te "global.{grup}" anahtarında; otel adı / adres / vergi bilgileri pms_properties'te.
- * Otelin kullanmadığı ya da RS PMS'te karşılığı olmayan seçenekler alınmadı.
+ * Otelin kullanmadığı ya da RS PMS'te karşılığı olmayan seçenekler alınmadı;
+ * ekranda işlevsiz alan yoktur (GlobalSettingsEffectTest). Kaldırılan alanın kayıtlı değeri silinmez (save), nedenleri docs/29 §2.
  *
- * Alan türü: bool, int, money, text:N, select:a|b|c, code:tablo (o tablonun kodları), country, lang.
+ * Alan türü: bool, int, money, text:N, select:a|b|c, code:tablo (o tablonun kodları), country, lang, locale (arayüz dili).
  */
 class GlobalSettings
 {
@@ -26,17 +27,15 @@ class GlobalSettings
         'generic' => [
             'zip' => ['text:20', '9000'], 'mobile' => ['text:30', null], 'fax' => ['text:30', '+90 392 650 0404'],
             'bank_name' => ['text:100', null], 'bank_account' => ['text:50', null], 'bank_clearing' => ['text:30', null], 'bank_iban' => ['text:40', null], 'bank_bic' => ['text:20', null],
-            'startup_language' => ['lang', 'en'], 'first_day_of_week' => ['select:1|7', '1'],
+            'startup_language' => ['locale', null], 'first_day_of_week' => ['select:1|7', '1'],
             'login_lockout_attempts' => ['int', 5],   // art arda hatalı şifrede kilit (0 = kapalı), EKSIK-43
         ],
         'billing' => [
-            'max_open_windows' => ['int', 2], 'fiscal_year_start_month' => ['int', 1], 'fiscal_year_start_day' => ['int', 1],
             'posting_warning_limit' => ['money', 1000.00], 'checkout_without_closing_folio' => ['bool', true], 'auto_fa_on_checkout' => ['bool', true],
             'notify_messages_before_checkout' => ['bool', true], 'payment_receipts' => ['bool', true], 'foreign_currency_cards' => ['bool', true],
             'show_zero_postings' => ['bool', false], 'telephone_details_on_invoice' => ['bool', true], 'petty_cash_receipt' => ['bool', true],
             'fa_default_market' => ['code:pms_market_segments', 'COG'], 'fa_default_source' => ['code:pms_source_codes', null],
             'fa_market_mandatory' => ['bool', false], 'fa_source_mandatory' => ['bool', false], 'proforma_invoice' => ['bool', true],
-            'store_unprinted_folios' => ['bool', true], 'new_invoice_number_after_reinstate' => ['bool', true],
             'tax_exemption_handling' => ['bool', false],   // SORU-13
             'default_credit_limit' => ['money', 0.0],   // kredi limiti: folyo / rezervasyonda limit yoksa (0 = yok), CreditLimitService
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
@@ -48,15 +47,18 @@ class GlobalSettings
             'negative_post_requires_permission' => ['bool', true],   // SORU-33: Varsayılan (Suite8) açık — eksi harcama kaydı cashiering.post_negative ister
         ],
         'ar' => [
-            'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],
-            'default_account_type' => ['code:pms_ar_account_types', 'CMP'], 'credit_card_account_type' => ['code:pms_ar_account_types', 'CMP'],
+            'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true],
+            'default_account_type' => ['code:pms_ar_account_types', 'CMP'],
             'internal_payment_department' => ['code:pms_transaction_codes', '993'], 'check_credit_limit_on_checkout' => ['bool', false],
-            'folio_style' => ['select:detailed|summary', 'detailed'], 'create_new_invoice' => ['bool', true], 'print_payment_receipt' => ['bool', true],
-            'closed_transactions_days' => ['int', 90], 'separate_reminder_letters' => ['bool', true], 'print_zero_balance' => ['bool', false],
+            'create_new_invoice' => ['bool', true], 'print_payment_receipt' => ['bool', true],
+            'closed_transactions_days' => ['int', 90], 'print_zero_balance' => ['bool', false],
         ],
         'night_audit' => [
             'country_mandatory' => ['bool', true], 'nationality_mandatory' => ['bool', false], 'post_zero_room_charges' => ['bool', false],
-            'delete_logs_after_days' => ['int', 999], 'availability_forecast_days' => ['int', 365], 'check_imbalance' => ['bool', true], 'automatic_start' => ['bool', false],
+            'delete_logs_after_days' => ['int', 999], 'availability_forecast_days' => ['int', 365],
+            // Suite8 "Check Imbalance Accounts". Eski etkisiz alan (check_imbalance) otelde açık kayıtlı: kapanışı kendiliğinden durdurmasın diye
+            // yeni anahtar, kapalı gelir (docs/29 §2)
+            'check_imbalance_accounts' => ['bool', false],
             'stale_minutes' => ['int', 10],   // HATA-112: sinyali bu kadar dakika gelmeyen "running" kapanış takılı sayılır
             // Arayüzlere FIAS NS / NE (gece kapanışı başı / sonu). Varsayılan (Suite8): yalnız LR'de NS / NE bildiren arayüze (PbxService::nightAudit)
             'interface_signal' => ['select:declared|always|off', 'declared'],
@@ -226,12 +228,14 @@ class GlobalSettings
     {
         $old = self::get($propertyId, $group);
         $new = array_replace($old, array_intersect_key($values, $old));
+        $stored = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', 'global.'.$group)->value('value');
+        $stored = is_string($stored) ? (array) json_decode($stored, true) : [];   // ekrandan kaldırılmış alanların kayıtlı değeri korunur
         $changed = array_filter($new, fn ($v, $k) => ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
         if ($changed) {
             Audit::record('settings', $propertyId, 'updated', array_intersect_key($old, $changed), $changed, 'global.'.$group, $propertyId);
         }
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => 'global.'.$group],
-            ['value' => json_encode($new), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+            ['value' => json_encode($new + $stored), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
         if (self::$memo !== null) {
             unset(self::$memo[$propertyId.'.'.$group]);
         }

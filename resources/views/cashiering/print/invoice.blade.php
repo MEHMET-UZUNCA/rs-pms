@@ -10,6 +10,7 @@
 @section('title', $docTitle.' '.$invoice->invoice_number)
 @section('back', $back)
 @section('actions')
+    @if ($phone !== null)<a href="{{ request()->fullUrlWithQuery(['phone' => $phone ? 0 : 1]) }}" data-phone-details>{{ __($phone ? 'pms.invoice.phone_hide' : 'pms.invoice.phone_show') }}</a>@endif
     @if ($invoice->type === 'invoice' && $invoice->status === 'issued' && Gate::allows('permission', 'cashiering.credit_bill'))
         <form method="POST" action="{{ route('invoices.credit', $invoice->id) }}" style="display:inline" data-credit-bill onsubmit="return confirm(@js(__('pms.invoice.credit_confirm')))">@csrf
             <select name="reason_code_id" required aria-label="{{ __('pms.invoice.credit_reason') }}" data-credit-reason>

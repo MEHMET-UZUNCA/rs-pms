@@ -129,7 +129,12 @@ class NightAuditService
             'open_cashier_shifts' => DB::table('pms_cashier_shifts')->where('property_id', $propertyId)->where('status', 'open')->where('business_date', '<=', $bd),
         ] + (GlobalSettings::value($propertyId, 'night_audit', 'country_mandatory') || GlobalSettings::value($propertyId, 'night_audit', 'nationality_mandatory')
             // Fidelio "Country code mandatory for in house guests": uyruğu boş içerideki misafir kapanışı durdurur
-            ? ['missing_country' => $res()->where('status', 'in_house')->whereHas('profile', fn ($q) => $q->whereNull('nationality_code')->orWhere('nationality_code', ''))] : []);
+            ? ['missing_country' => $res()->where('status', 'in_house')->whereHas('profile', fn ($q) => $q->whereNull('nationality_code')->orWhere('nationality_code', ''))] : [])
+        + (GlobalSettings::value($propertyId, 'night_audit', 'check_imbalance_accounts')
+            // Suite8 "Check Imbalance Accounts": çıkışı yapılmış rezervasyonun ya da kapanmış hesabın (FA) sıfırdan farklı bakiyesi
+            ? ['imbalance_accounts' => Folio::query()->with('reservation.profile:id,display_name')->where('property_id', $propertyId)->where('balance', '!=', 0)
+                ->where(fn ($q) => $q->whereHas('reservation', fn ($r) => $r->where('status', 'checked_out'))
+                    ->orWhere(fn ($w) => $w->whereNull('reservation_id')->where('status', 'closed')))->orderBy('id')] : []);
     }
 
     /**

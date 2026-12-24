@@ -151,6 +151,11 @@ class BillingController extends Controller
         if ($code->payment_kind === 'voucher' && blank($data['voucher_number'] ?? null)) {   // hediye çeki: numara zorunlu
             return back()->withInput()->withErrors(['voucher_number' => __('pms.vch.err_number_required')]);
         }
+        // Suite8 "Enable Foreign Currency Credit Cards": kapalıysa kartla dövizli tahsilat yok (iade yapılabilir)
+        if ($code->payment_kind === 'card' && $currency !== $property->base_currency && (float) $data['amount'] > 0
+            && ! GlobalSettings::value($property->id, 'billing', 'foreign_currency_cards')) {
+            return back()->withInput()->withErrors(['currency_code' => __('pms.payment_receipt.err_foreign_card', ['currency' => $currency])]);
+        }
         $voucherAmount = (float) $data['amount'];
         $attributes = ['posted_by' => $request->user()->id];
         $amount = (float) $data['amount'];
@@ -195,6 +200,9 @@ class BillingController extends Controller
             if ($voucher) {
                 app(VoucherService::class)->markUsed($voucher, (int) $posting->id, $voucherAmount, $request->user()->id);
             }
+            if (self::hasPaymentReceipt($code)) {   // Suite8 "Enable Payment Receipts"
+                session()->flash('payment_receipt', $posting->id);
+            }
             if ($code->type === 'deposit' && $folio->reservation_id) {   // depozito isteği ödendi
                 app(DepositService::class)->matchPayment(Reservation::findOrFail($folio->reservation_id), $posting->id);
             }
@@ -209,16 +217,24 @@ class BillingController extends Controller
         });
     }
 
-    /** Paid-out makbuzu (Suite8 petty cash receipt): misafire verilen tutar, döviz ve kur, imza alanları. Yeniden basılabilir. */
+    /** Ödeme makbuzu basılır mı: ayar açık, para alınan / iade edilen ödeme ya da depozito (cari hesaba aktarım ve depozito mahsubu değil). */
+    private static function hasPaymentReceipt(object $code): bool
+    {
+        return in_array($code->type, ['payment', 'deposit'], true) && ! in_array($code->payment_kind, ['city_ledger', 'deposit_applied', 'withholding'], true)
+            && GlobalSettings::value(app(Property::class)->id, 'billing', 'payment_receipts');
+    }
+
+    /** Paid-out ve ödeme makbuzu (Suite8 petty cash receipt: misafire verilen tutar, döviz ve kur, imza alanları. Yeniden basılabilir. */
     public function paidOutReceipt(Posting $posting): View
     {
         $this->own($posting->property_id);
         $code = TransactionCode::query()->findOrFail($posting->transaction_code_id);
-        abort_unless($code->type === 'paid_out' && ! $posting->reversal_of_id, 404);
+        $payment = self::hasPaymentReceipt($code);
+        abort_unless(($code->type === 'paid_out' || $payment) && ! $posting->reversal_of_id, 404);
         $folio = Folio::query()->findOrFail($posting->folio_id);
         $reservation = $folio->reservation_id ? Reservation::with(['room', 'profile'])->find($folio->reservation_id) : null;
 
-        return view('cashiering.print.paid-out', ['p' => $posting, 'code' => $code, 'folio' => $folio, 'reservation' => $reservation,
+        return view($payment ? 'cashiering.print.payment' : 'cashiering.print.paid-out', ['p' => $posting, 'code' => $code, 'folio' => $folio, 'reservation' => $reservation,
             'property' => app(Property::class), 'user' => DB::table('pms_users')->where('id', $posting->posted_by)->value('username'),
             'back' => $reservation ? route('billing.reservation', [$reservation->id, 'window' => $folio->window]) : route('billing.account', $folio)]);
     }
@@ -582,7 +598,7 @@ class BillingController extends Controller
             ->when(! $showReversed, fn ($q) => $q->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id'))
             ->when(! GlobalSettings::value(app(Property::class)->id, 'billing', 'show_zero_postings'), fn ($q) => $q->where('p.amount', '!=', 0))   // Fidelio "Show 0 postings"
             ->orderBy('p.id')
-            ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
+            ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'tc.payment_kind', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
                 'p.reference', 'p.kind', 'p.invoice_id', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
         $p = app(Property::class)->id;
         $fee = $reservation && in_array($request->query('fee'), EarlyLateFeeService::TYPES, true) ? $request->query('fee') : null;
@@ -592,7 +608,7 @@ class BillingController extends Controller
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
             'sources' => PostingSource::labels($postings->pluck('id')),   // HATA-160: yönlendirilen kaydın odası ve misafiri
             'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
-            'showReversed' => $showReversed,
+            'showReversed' => $showReversed, 'receiptIds' => $postings->filter(fn ($x) => self::hasPaymentReceipt($x))->pluck('id')->flip(),
             'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),
             'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')
                 ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),   // Suite8 Adjust

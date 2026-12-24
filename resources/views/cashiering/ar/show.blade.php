@@ -7,6 +7,9 @@
         <span class="font-normal text-brand-100 text-[12px]">{{ $type?->code }} · {{ __('pms.ar.statuses.'.$a->status) }} · {{ __('pms.ar.terms') }}: {{ $a->payment_terms_days }}</span></div>
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3">
         @if ($errors->any())<div class="flash flash-error" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+        @if (session('ar_payment_receipt'))
+            <div class="flash flex items-center gap-3" data-ar-receipt>{{ __('pms.payment_receipt.ask') }} <a href="{{ route('ar.payment.receipt', [$a->id, session('ar_payment_receipt')]) }}" class="btn btn-primary !h-7">{{ __('pms.payment_receipt.print') }}</a></div>
+        @endif
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('ar.edit', $a->id) }}" class="btn">{{ __('pms.common.edit') }}</a>
             <form method="GET" action="{{ route('ar.statement', $a->id) }}" target="_blank" class="flex gap-1 items-center" data-statement-form>
@@ -92,6 +95,7 @@
                     <p class="col-span-2 text-[12px] text-muted">{{ __('pms.ar.allocation_hint') }} {{ __('pms.arwh.payment_hint') }}</p>
                     <button form="pay-form" class="btn btn-primary col-span-2 justify-center">{{ __('pms.ar.post_payment') }}</button>
                 </section>
+                @if ($manualCharge)
                 <form method="POST" action="{{ route('ar.charge', $a->id) }}" class="win !min-h-fit p-3 grid grid-cols-2 gap-2 content-start">
                     @csrf
                     <b class="col-span-2 text-[13px]">{{ __('pms.ar.manual_charge') }}</b>
@@ -100,6 +104,7 @@
                     <label class="col-span-2"><span class="field-label">{{ __('pms.ar.reference') }} *</span><input name="reference" maxlength="100" class="input" required placeholder="{{ __('pms.ar.charge_hint') }}"></label>
                     <button class="btn col-span-2 justify-center">{{ __('pms.ar.post_charge') }}</button>
                 </form>
+                @endif
             </div>
         </div>
 
@@ -140,7 +145,7 @@
                         <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($p->payment_date)->format('d.m.Y') }}</td><td>{{ $p->code }} {{ $p->code_name }}</td>
                         <td>{{ $p->reference }}</td><td class="text-right tabular-nums">{{ $m($p->amount) }}</td><td class="text-right tabular-nums">{{ (float) $p->unallocated_amount ? $m($p->unallocated_amount) : '' }}</td>
                         <td>{{ $p->username }}</td>
-                        <td class="whitespace-nowrap">@if (! $p->reversal_of_id && ! isset($reversed[$p->id]))
+                        <td class="whitespace-nowrap">@if ($receipts && ! $p->reversal_of_id)<a href="{{ route('ar.payment.receipt', [$a->id, $p->id]) }}" class="btn !h-7" data-ar-receipt-link>{{ __('pms.payment_receipt.short') }}</a>@endif @if (! $p->reversal_of_id && ! isset($reversed[$p->id]))
                             @if ((float) $p->unallocated_amount >= 0.005)<button form="pay-form" formaction="{{ route('ar.payment.allocate', [$a->id, $p->id]) }}" formnovalidate class="btn !h-7"
                                 title="{{ __('pms.ar.allocate_hint') }}">{{ __('pms.ar.allocate') }}</button>@endif
                             <form method="POST" action="{{ route('ar.payment.reverse', [$a->id, $p->id]) }}" data-confirm="{{ __('pms.ar.reverse_confirm') }}" class="inline">@csrf<button class="btn !h-7">{{ __('pms.ar.reverse') }}</button></form>@endif</td>

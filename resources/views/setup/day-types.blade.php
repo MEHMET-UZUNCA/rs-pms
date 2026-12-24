@@ -49,13 +49,14 @@
     <span class="flex flex-wrap gap-2 ml-3 text-[12px]">@foreach ($byId as $t)<span class="inline-flex items-center gap-1"><i class="inline-block w-3 h-3 rounded-sm" style="background: {{ $t->color ?: '#f59e0b' }}"></i>{{ $t->code }}</span>@endforeach</span>
 </div>
 <div class="grid gap-3 mt-2 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] max-w-6xl" data-day-calendar>
+    @php $start = (int) \App\Support\GlobalSettings::value($currentProperty->id, 'generic', 'first_day_of_week') === 7 ? 6 : 0; $cols = array_merge(array_slice($wd, $start), array_slice($wd, 0, $start)); @endphp   {{-- Suite8 First day of week --}}
     @foreach (range(1, 12) as $m)
         @php $first = \Carbon\CarbonImmutable::create($year, $m, 1); @endphp
         <table class="text-[12px] w-full border border-line">
             <caption class="text-left font-semibold py-0.5">{{ $first->locale(app()->getLocale())->translatedFormat('F') }}</caption>
-            <thead><tr>@foreach ($wd as $d)<th class="font-normal text-muted">{{ __('pms.rates.days.'.$d) }}</th>@endforeach</tr></thead>
+            <thead><tr>@foreach ($cols as $d)<th class="font-normal text-muted">{{ __('pms.rates.days.'.$d) }}</th>@endforeach</tr></thead>
             <tbody>
-            @foreach (array_chunk(array_merge(array_fill(0, $first->dayOfWeekIso - 1, null), range(1, $first->daysInMonth)), 7) as $week)
+            @foreach (array_chunk(array_merge(array_fill(0, ($first->dayOfWeekIso - 1 - $start + 7) % 7, null), range(1, $first->daysInMonth)), 7) as $week)
                 <tr>@foreach (array_pad($week, 7, null) as $day)
                     @if ($day)
                         @php $date = $first->setDay($day); $type = $byId[$calendar[$date->toDateString()] ?? 0] ?? null; @endphp

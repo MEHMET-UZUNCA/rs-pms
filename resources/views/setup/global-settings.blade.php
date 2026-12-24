@@ -52,6 +52,9 @@
                                 @case('lang')
                                     <select name="{{ $f }}" class="input">@foreach (\App\Support\GlobalSettings::LANGUAGES as $code => $label)<option value="{{ $code }}" @selected($val === $code)>{{ $label }}</option>@endforeach</select>
                                     @break
+                                @case('locale')
+                                    <select name="{{ $f }}" class="input">@foreach (config('app.locales') as $code => $label)<option value="{{ $code }}" @selected(($val ?? config('app.locale')) === $code)>{{ $label }}</option>@endforeach</select>
+                                    @break
                                 @case('money')
                                     <input name="{{ $f }}" value="{{ number_format((float) $val, 2, ',', '') }}" inputmode="decimal" class="input w-40 text-right">
                                     @break

@@ -525,6 +525,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/{id}/edit', [ArController::class, 'edit'])->whereNumber('id')->name('edit');
         Route::put('/{id}', [ArController::class, 'update'])->whereNumber('id')->name('update');
         Route::post('/{id}/payments', [ArController::class, 'payment'])->whereNumber('id')->name('payment');
+        Route::get('/{id}/payments/{payment}/receipt', [ArController::class, 'paymentReceipt'])->whereNumber(['id', 'payment'])->name('payment.receipt');
         Route::post('/{id}/payments/{payment}/cancel', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
         Route::post('/{id}/charges', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
         Route::post('/{id}/withholdings/{withholding}/certificate', [ArController::class, 'withholdingCertificate'])->whereNumber(['id', 'withholding'])->name('withholding.certificate');   // Geliştirici 1, parti 5: stopaj
@@ -629,7 +630,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/reservations/{reservation}/check-out', [BillingController::class, 'checkOut'])->middleware('permission:reservations.checkout')->name('check-out');
         Route::post('/reservations/{reservation}/early-late-fee/{type}', [BillingController::class, 'postEarlyLateFee'])->whereIn('type', ['early_arrival', 'late_departure'])->middleware('permission:cashiering.post')->name('early-late-fee.post');   // Suite8 C/O Options
         Route::get('/{folio}/print', [InvoiceController::class, 'folio'])->whereNumber('folio')->name('print');
-        Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // Geliştirici 1: paid-out makbuzu
+        Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // paid-out ve ödeme makbuzu
         Route::post('/{folio}/invoice', [InvoiceController::class, 'issue'])->whereNumber('folio')->middleware('permission:cashiering.post')->name('invoice');
     });
     Route::post('/invoices/{invoice}/credit', [InvoiceController::class, 'credit'])->whereNumber('invoice')->middleware('permission:cashiering.credit_bill')->name('invoices.credit');

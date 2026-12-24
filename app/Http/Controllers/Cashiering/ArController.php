@@ -112,7 +112,7 @@ class ArController extends Controller
         $reversed = DB::table('pms_ar_payments')->where('ar_account_id', $id)->whereNotNull('reversal_of_id')->pluck('reversal_of_id')->flip();
 
         return view('cashiering.ar.show', [
-            'a' => $a, 'invoices' => $invoices, 'payments' => $payments, 'reversed' => $reversed, 'all' => $all, 'days' => $days,
+            'a' => $a, 'manualCharge' => (bool) GlobalSettings::value($p->id, 'ar', 'create_new_invoice'), 'receipts' => (bool) GlobalSettings::value($p->id, 'ar', 'print_payment_receipt'), 'invoices' => $invoices, 'payments' => $payments, 'reversed' => $reversed, 'all' => $all, 'days' => $days,
             'aging' => $this->ar->aging($id, $bd), 'bd' => $bd,
             'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
             'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
@@ -161,11 +161,15 @@ class ArController extends Controller
         }
         try {
             $shift = $cashiers->shiftFor($p->id, $request->user())->id;
-            $this->ar->payment($a, (int) $data['transaction_code_id'], (float) $data['amount'], $date->toDateString(), $data['reference'] ?? null, $request->user()->id,
+            $paymentId = $this->ar->payment($a, (int) $data['transaction_code_id'], (float) $data['amount'], $date->toDateString(), $data['reference'] ?? null, $request->user()->id,
                 array_map('intval', $data['invoices'] ?? []), $shift,
                 ['amount' => (float) ($data['withholding_amount'] ?? 0), 'certificate_number' => $data['certificate_number'] ?? null, 'certificate_date' => $certDate?->toDateString()]);
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        if (GlobalSettings::value($p->id, 'ar', 'print_payment_receipt')) {   // Suite8 "Print A/R payment receipt": kayıttan sonra sorulur
+            session()->flash('ar_payment_receipt', $paymentId);
         }
 
         return back()->with('status', __('pms.ar.paid', ['amount' => number_format((float) $data['amount'], 2, ',', '.')]));
@@ -193,9 +197,28 @@ class ArController extends Controller
         return back()->with('status', __('pms.arwh.received'));
     }
 
+    /** Cari tahsilat makbuzu (Suite8 A/R payment receipt); yeniden basılabilir. */
+    public function paymentReceipt(int $id, int $payment): View
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        abort_unless(GlobalSettings::value($p->id, 'ar', 'print_payment_receipt'), 404);
+        $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->whereNull('reversal_of_id')->first();
+        abort_unless($row, 404);
+
+        return view('cashiering.print.payment', ['p' => $row, 'a' => $a, 'property' => $p, 'back' => route('ar.show', $id),
+            'code' => DB::table('pms_transaction_codes')->where('id', $row->transaction_code_id)->first(['code', 'name']),
+            'user' => DB::table('pms_users')->where('id', $row->posted_by)->value('username'),
+            'reversed' => DB::table('pms_ar_payments')->where('reversal_of_id', $payment)->exists()]);
+    }
+
+    /** Suite8 "Create new invoice for postings": kapalıysa cari hesapta elle borç / alacak kaydı yapılmaz. */
     public function charge(Request $request, int $id): RedirectResponse
     {
         $p = app(Property::class);
+        if (! GlobalSettings::value($p->id, 'ar', 'create_new_invoice')) {
+            return back()->with('error', __('pms.ar.err_manual_disabled'));
+        }
         $a = $this->account($id);
         $data = $request->validate(['amount' => ['required', 'numeric', new NonZeroAmount, 'min:-999999999', 'max:999999999'], 'document_date' => ['nullable', 'string'],
             'reference' => ['required', 'string', 'max:100']], [], ['amount' => __('pms.billing.amount'), 'reference' => __('pms.ar.reference')]);
