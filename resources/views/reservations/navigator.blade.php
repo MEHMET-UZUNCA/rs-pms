@@ -183,6 +183,8 @@
             @endcan
             <a class="btn btn-side" data-needs-selection="res-grid" data-action="letter" data-hotkey="alt+l"><span class="truncate" title="{{ __('pms.res.letter') }}">{{ __('pms.res.letter_short') }}</span> <span class="kbd ml-auto">Alt+L</span></a>
             @if ($canCancel)
+                {{-- Suite8 Options → Share with new reservation --}}
+                <a class="btn btn-side" data-needs-selection="res-grid" data-action="shareNew" data-hotkey="alt+s"><span class="truncate" title="{{ __('pms.share.new') }}">{{ __('pms.share.new_short') }}</span> <span class="kbd ml-auto">Alt+S</span></a>
                 {{-- HATA-123: bekleme listesinden kesinleştir (müsaitlik denetimi) --}}
                 <form method="POST" data-confirm="{{ __('pms.res.waitlist_confirm_q') }}">@csrf
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="confirmWaitlist" data-hotkey="alt+w"><span class="truncate" title="{{ __('pms.res.waitlist_confirm') }}">{{ __('pms.res.waitlist_confirm') }}</span> <span class="kbd ml-auto">Alt+W</span></button></form>
@@ -200,8 +202,6 @@
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undoCheckout" data-hotkey="alt+y"><span class="truncate" title="{{ __('pms.res.undo_check_out') }}">{{ __('pms.res.undo_check_out_short') }}</span> <span class="kbd ml-auto">Alt+Y</span></button></form>
             @endcan
             @if ($canCancel)
-                {{-- Suite8 Options → Share with new reservation --}}
-                <a class="btn btn-side" data-needs-selection="res-grid" data-action="shareNew" data-hotkey="alt+s"><span class="truncate" title="{{ __('pms.share.new') }}">{{ __('pms.share.new_short') }}</span> <span class="kbd ml-auto">Alt+S</span></a>
                 <button type="button" form="no-show-form" class="btn btn-side" data-needs-selection="res-grid" data-action="noShow" data-modal-open="no-show-dialog" data-hotkey="alt+h">{{ __('pms.nsh.button') }} <span class="kbd ml-auto">Alt+H</span></button>
                 <button type="button" form="cancel-form" class="btn btn-side" data-needs-selection="res-grid" data-action="cancel" data-modal-open="cancel-dialog" data-hotkey="alt+x">{{ __('pms.res.cancel') }} <span class="kbd ml-auto">Alt+X</span></button>
             @endif
