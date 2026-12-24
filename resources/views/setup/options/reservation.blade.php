@@ -82,7 +82,8 @@
                 @foreach ($globals as $group => $list)
                     @foreach ($list as $f)
                         @php [$type] = \App\Support\GlobalSettings::GROUPS[$group][$f]; [$kind, $arg] = array_pad(explode(':', $type, 2), 2, null); $val = old($f, $globalValues[$group][$f] ?? null); @endphp
-                        <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-global-option="{{ $group }}.{{ $f }}">
+                        <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-global-option="{{ $group }}.{{ $f }}"
+                            @if ($when = ReservationOptions::SHOW_WHEN[$f] ?? null) data-show-when="{{ $when[0] }}" data-show-values="{{ implode(' ', $when[1]) }}" @endif>
                             @if ($kind === 'bool')
                                 <label class="flex items-start gap-2 sm:col-span-2 text-[13.5px]"><input type="hidden" name="{{ $f }}" value="0"><input type="checkbox" name="{{ $f }}" value="1" class="mt-0.5" @checked($val)>
                                     <span class="font-medium">{{ __('pms.global.f.'.$f) }}</span></label>

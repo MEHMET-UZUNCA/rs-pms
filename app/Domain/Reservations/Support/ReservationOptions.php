@@ -69,6 +69,15 @@ class ReservationOptions
      * Ekran: sekme => alanlar. "global:grup" o Genel ayarlar grubunun bütün alanları, "global:grup.alan" tek alan (GlobalSettings; grup bu
      * dalda yoksa sekmede görünmez). Her sekme ayrı kaydedilir; kaydedilen sekmenin dışındaki değerler değişmez.
      */
+    /**
+     * Yalnız başka alanın belli değerinde anlamlı alanlar (ekranda gizlenir; doğrulama alanın sahibinde): kur yenileme (Dev1, global.exchange)
+     * değeri yalnız ayın günü / gelişten X gün sonra, gün yalnız haftanın günü yönteminde.
+     */
+    public const SHOW_WHEN = [
+        'refresh_value' => ['refresh_method', ['day_of_month', 'x_days_after_arrival']],
+        'refresh_day' => ['refresh_method', ['day_of_week']],
+    ];
+
     public const TABS = [
         'general' => ['check_out_time', 'check_in_time', 'day_use_check_out_time', 'day_use_check_in_time', 'day_use_same_day_arrival', 'queue_rooms'],
         'room_status' => ['status_after_check_in', 'status_after_check_out', 'status_after_audit_occupied', 'status_after_no_show', 'dirty_room_check_in', 'inspection_checklist'],

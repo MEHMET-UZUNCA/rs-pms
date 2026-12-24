@@ -22,6 +22,7 @@
   API iptalinde Ask, Automatic gibi uygulanır. Göç otelin değerlerini (Automatic / Ask "Cancellation Amount" / Do nothing "No Show
   amount") canlıda önceden kaydedilmiş ayara da yazar, değişen her ayar denetim kaydında; departman 105 ve elle no-show ücreti aynen.
   docs/22. Test: `CancellationPolicyTest`, `NightAuditReportsTest`. (M.U)
+- Rezervasyon seçenekleri → Kur: yenileme değeri yalnız "ayın günü" / "gelişten X gün sonra", gün yalnız "haftanın günü" yönteminde görünür (M.U)
 - **Fidelio Reservation 2 / 4 / Rates ayarları, otelin değerleriyle:** öğün sayıları ekranında seçilen günün misafirleri (ek misafirler
   dahil; Display guests on mealplan forecast screen), ek misafir profilleri aç / kapa, ek misafirde yaş sütunu (kapalı), yetişkin = bağlı
   misafir giriş denetimi (kapalı), kopyalanan rezervasyona ek misafirlerin kopyalanması, yeni blokta kodun biçimden dolması (CCCMMYY;
