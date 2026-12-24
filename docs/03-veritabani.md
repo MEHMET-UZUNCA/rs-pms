@@ -771,7 +771,11 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   arıza kaldırılır).
 - **Çıkışı geri alma:** `planned_departure_date` geri gelir, iptal edilen geceler odasıyla açılır. Oda başka rezervasyona verilmiş ya da
   arızalıysa geri alınamaz. Erken çıkışta toplam yalnız kalınan geceleri içerir.
-- **Girişi geri alma:** rezervasyon girişten önceki durumuna (kesin / opsiyon) döner.
+- **Girişi geri alma:** rezervasyon girişten önceki durumuna (kesin / opsiyon) döner. Oda, seçilen kat durumunu alır (`UndoRoomStatus`);
+  hazır değer `pms_room_status_logs`'taki son `check_in` satırının `from_value`'su. Satırın saati odanın `hk_status_changed_at`'i ve
+  rezervasyonun `checked_in_at`'iyle (paylaşımda, bu misafir içerideyken girişi geri alınan ilk paylaşanınkiyle) aynı değilse durum sonradan
+  değişmiştir, bugünkü durum kalır. Değişiklik `undo_check_in` kaynağıyla günlüğe, `undo_check_in_room_status` olarak değişiklik kaydına
+  yazılır. Odada içeride başka misafir varsa ve eşitlemede değişmez.
 - **Paylaşım:** farklı odalarda içerideki misafirler paylaşamaz. Paylaşımdan ayrılan bir oda daha tutar: müsaitlik denetlenir, yetkili "yine de"
   ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
 - **Paylaşım fiyatı (SORU-49) — Varsayılan (Suite8, Reservation Manual 8.9, Display Shares):** varsayılan her kaydın kendi fiyatıdır; paylaşma

@@ -456,6 +456,8 @@ Kayıt iş gününe bağlıdır (`pms_turndowns`), ertesi akşam liste yeniden b
 Gece kapanışı dolu odaları Dirty yapar (Suite8 "Room Status after N/A if occupied", Ayarlar → Rezervasyon seçenekleri → Oda durumu; otelin
 değeri Dirty, 24.12.2026; SORU-7'deki "değiştirmez" kararı kullanıcı talimatıyla kalktı). Girişten ve çıkıştan sonra da oda Dirty olur, no-show'da
 değişmez; oda değişiminde eski oda Dirty. İçeride misafiri olan odaya yeni giriş (paylaşım) kirli oda uyarısı vermez.
+**Girişi geri al** (Alt+U) penceresi oda durumunu sordurur (Suite8 Select room status): Clean, Inspected, Dirty, Pick Up; hazır seçim girişten
+önceki durum, girişten sonra değiştirildiyse bugünkü. Odada içeride başka misafir varsa sorulmaz, durum değişmez.
 
 ### Ayarlar menüsü
 

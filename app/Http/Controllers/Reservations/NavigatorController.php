@@ -16,6 +16,8 @@ use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Support\UndoRoomStatus;
 use App\Domain\Reservations\Services\AcceptableWaitlist;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Inventory\Models\Room;
@@ -289,7 +291,18 @@ class NavigatorController extends Controller
 
     public function undoCheckIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
-        return $this->act($reservation, fn () => $service->undoCheckIn($reservation, $request->user()->id), 'pms.res.check_in_undone');
+        $data = $request->validate(['room_status' => ['nullable', Rule::in(HousekeepingService::RETURN_HK_STATUSES)]], [], ['room_status' => __('pms.res.undo_room_status')]);
+
+        return $this->act($reservation, fn () => $service->undoCheckIn($reservation, $request->user()->id, $data['room_status'] ?? null), 'pms.res.check_in_undone');
+    }
+
+    /** Girişi geri al penceresinin içeriği (Suite8 Select room status). */
+    public function undoCheckInForm(Reservation $reservation, ReservationService $service): View
+    {
+        $this->authorizeProperty($reservation->property_id);
+        $blocker = $service->undoCheckInBlocker($reservation);
+
+        return view('reservations._undo-check-in-form', ['r' => $reservation, 'blocker' => $blocker, 'choices' => $blocker ? null : UndoRoomStatus::choices($reservation)]);
     }
 
     /** Reinstate Departed Guest: aynı iş günü, izin front_office.undo_checkout (EKSIK-38). */

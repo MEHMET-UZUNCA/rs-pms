@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Girişi geri al odanın durumunu sorar (Suite8 Undo Check In → Select room status):** pencerede Clean / Inspected / Dirty / Pick Up
+  seçilir (kapalı housekeeping kodu ve zorunlu kontrol listesi geçilmemiş Inspected çıkmaz). Hazır seçim girişten önceki durum; girişten
+  sonra değiştirildiyse bugünkü. Seçilmeden çağrılırsa aynı değer uygulanır; önceden oda Dirty kalır, ikinci giriş kirli oda uyarısına
+  takılırdı. Odada içeride başka misafir varsa sorulmaz, değişmez; son paylaşan da geri alınınca oda ilk girişten önceki durumuna döner.
+  Fidelio eşitlemesi durumu değiştirmez. Girişin değiştirdiği kat durumu artık oda durumu günlüğünde (`check_in`, geri alma
+  `undo_check_in`). docs/03, 07, 25, 27. Test: `UndoCheckInRoomStatusTest`. (M.U)
+- **Karttaki ek ücretler sözleşme kuruyla:** proforma ve gece kapanışıyla aynı tutar. Test: `ContractExchangeRateTest`. (M.U)
 - **Fidelio Reservation 1 seçenekleri:** otelde açık olup RS PMS'te karşılığı olmayanlar eklendi (Ayarlar → Rezervasyon seçenekleri).
   Yüzdeyle istenen depozito sabit ücretleri de içerir (sıklığına göre; var olan talepler toplu değişmez). İptalden sonra kabul edilebilen
   bekleme listesi kayıtları: tarihler aynıysa liste, değilse ileti. Blokta *Öğün planına ekle* (varsayılan hayır): alınmamış odalar öğün

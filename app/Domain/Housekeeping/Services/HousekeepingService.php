@@ -23,8 +23,9 @@ class HousekeepingService
      *
      * @param  array<int>  $roomIds
      * @param  bool  $checklistDone  B5: kontrol listesinden geçerek (InspectionService)
+     * @param  string  $source  oda durumu günlüğündeki kaynak
      */
-    public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId, bool $checklistDone = false): int
+    public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId, bool $checklistDone = false, string $source = 'manual'): int
     {
         $status = DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', $code)->where('is_active', true)->first()
             ?? throw new HousekeepingException(__('pms.err.hk_code', ['code' => $code]));
@@ -32,7 +33,7 @@ class HousekeepingService
             return DB::transaction(fn () => collect($roomIds)->filter(fn ($id) => $this->serviceFlags->set($propertyId, (int) $id, 'dnd', true, ['user_id' => $userId]))->count());
         }
 
-        return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId, $checklistDone) {
+        return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId, $checklistDone, $source) {
             $count = 0;
             $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
             if ($status->kind !== 'flag' && $status->maps_to === 'inspected' && ! $checklistDone) {
@@ -52,7 +53,7 @@ class HousekeepingService
                     continue;
                 }
                 DB::table('pms_rooms')->where('id', $room->id)->update([$field => $value, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
-                $this->log($propertyId, $room->id, $field, $room->{$field}, $value, $userId);
+                $this->log($propertyId, $room->id, $field, $room->{$field}, $value, $userId, $source);
                 $count++;
             }
 

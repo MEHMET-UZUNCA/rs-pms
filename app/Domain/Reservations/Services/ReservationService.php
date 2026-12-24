@@ -12,6 +12,8 @@ use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Support\UndoRoomStatus;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Inventory\Support\RoomLock;
@@ -642,25 +644,37 @@ class ReservationService
         });
     }
 
+    /** Giriş geri alınamıyorsa nedeni (pencere ve işlem aynı denetimi kullanır). */
+    public function undoCheckInBlocker(Reservation $reservation): ?string
+    {
+        $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+        if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
+            return __('pms.res.err_undo_day');
+        }
+        // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
+        $folioIds = $reservation->folios()->pluck('id');
+        $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
+
+        return DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', '!=', 'deposit')->where('kind', '!=', 'deposit_transfer')
+            ->where(fn ($q) => $q->whereNull('reversal_of_id')->orWhereNotIn('reversal_of_id', $transfers))->exists() ? __('pms.res.err_undo_postings') : null;
+    }
+
     /**
      * Undo Check-in (Fidelio): yanlış girişi geri alır — yalnız giriş günü içinde ve folyolarda kayıt yoksa. Rezervasyon girişten önceki
-     * durumuna (kesin / opsiyon) döner, oda boşalır (kat durumu değişmez).
+     * durumuna (kesin / opsiyon) döner, oda boşalır. Odanın kat durumu $roomStatus olur (Suite8 "Select room status"); verilmezse girişten önceki
+     * durum, girişten sonra değiştirildiyse bugünkü (UndoRoomStatus). Odada başka içeride misafir varsa ve eski PMS eşitlemesinde değişmez.
      */
-    public function undoCheckIn(Reservation $reservation, ?int $userId = null): Reservation
+    public function undoCheckIn(Reservation $reservation, ?int $userId = null, ?string $roomStatus = null): Reservation
     {
-        return DB::transaction(function () use ($reservation, $userId) {
+        return DB::transaction(function () use ($reservation, $userId, $roomStatus) {
             $this->lockForWrite($reservation);
-            $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
-            if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
-                throw new ReservationException(__('pms.res.err_undo_day'));
+            if ($blocker = $this->undoCheckInBlocker($reservation)) {
+                throw new ReservationException($blocker);
             }
             NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
-            // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
-            $folioIds = $reservation->folios()->pluck('id');
-            $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
-            if (DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', '!=', 'deposit')->where('kind', '!=', 'deposit_transfer')
-                ->where(fn ($q) => $q->whereNull('reversal_of_id')->orWhereNotIn('reversal_of_id', $transfers))->exists()) {
-                throw new ReservationException(__('pms.res.err_undo_postings'));
+            $roomChoice = SyncContext::syncing() ? null : UndoRoomStatus::choices($reservation);
+            if ($roomChoice && $roomStatus !== null && ! isset($roomChoice['options'][$roomStatus])) {
+                throw new ReservationException(__('pms.res.err_undo_room_status'));
             }
             app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
             // Girişten önceki durum geçmişten okunur (eski giriş kayıtlarında from_status hep "confirmed" yazılmıştı; to_status doğru)
@@ -672,6 +686,12 @@ class ReservationService
                 $other = $this->otherInRoom($reservation);
                 Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)
                     ->update($other ? ['current_reservation_id' => $other->id] : ['fo_status' => 'vacant', 'current_reservation_id' => null]);
+            }
+            $target = $roomChoice ? $roomStatus ?? $roomChoice['default'] : null;
+            if ($target !== null && $target !== $roomChoice['current']) {
+                app(HousekeepingService::class)->setStatus((int) $reservation->property_id, [(int) $reservation->room_id], $roomChoice['options'][$target], $userId, true, UndoRoomStatus::SOURCE_UNDO);
+                Audit::record('reservation', $reservation->id, 'undo_check_in_room_status', ['hk_status' => $roomChoice['current']],
+                    ['room' => $roomChoice['room'], 'hk_status' => $target], null, $reservation->property_id);
             }
             $this->log($reservation, 'in_house', $previous, $userId);
             if ($previous !== 'confirmed') {   // opsiyon kesin satıştan düşer
@@ -937,14 +957,19 @@ class ReservationService
                     null, $reservation->property_id);
             }
 
-            $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,
+            $now = now();
+            $reservation->update(['status' => 'in_house', 'checked_in_at' => $now, 'checked_in_by' => $userId, 'queued_at' => null,
                 'check_in_business_date' => $sync ? $reservation->arrival_date->toDateString() : $today->toDateString()]);
             ReservationGuestService::stamp($reservation->id, 'check_in');
             if (! $sync) {   // Suite8 "Refresh at check in": sözleşme kuru giriş günü (Fidelio eşitlemesinde aktarılan kur kalır)
                 app(ContractExchangeRate::class)->onCheckIn($reservation, $userId);
             }
+            $hkBefore = $room->hk_status;
             $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $keepCurrent ? $room->current_reservation_id : $reservation->id]
-                + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
+                + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) && $status !== $hkBefore ? ['hk_status' => $status, 'hk_status_changed_at' => $now] : []));
+            if ($status) {   // giriş geri alınırsa önceki kat durumu buradan bulunur
+                UndoRoomStatus::logCheckIn((int) $reservation->property_id, (int) $room->id, $hkBefore, $status, $userId, $now);
+            }
             if (! $reservation->folios()->where('window', 1)->exists()) {
                 Folio::create([
                     'property_id' => $reservation->property_id, 'folio_number' => $this->numbers->next($reservation->property_id, 'folio'),
@@ -955,7 +980,7 @@ class ReservationService
             }
             // SORU-6: depozito defteri bakiyesi misafir folyosuna (misafir defterine) aktarılır
             app(DepositService::class)->transferToGuestLedger($reservation, $userId);
-            $this->log($reservation, $before, 'in_house', $userId);
+            $this->log($reservation, $before, 'in_house', $userId, at: $now);
             if ($before !== 'confirmed') {   // opsiyon girişle kesin satış olur
                 $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
             }
@@ -2116,12 +2141,12 @@ class ReservationService
             ->orderBy('is_day_use')->orderBy('id')->first();
     }
 
-    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null, ?string $source = null): void
+    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null, ?string $source = null, ?\DateTimeInterface $at = null): void
     {
         DB::table('pms_reservation_status_logs')->insert([
             'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId, 'note' => $note,
             'business_date' => Property::query()->find($reservation->property_id)->current_business_date->toDateString(),
-            'user_id' => $userId, 'source' => $source ?? SyncContext::source(), 'created_at' => now(),
+            'user_id' => $userId, 'source' => $source ?? SyncContext::source(), 'created_at' => $at ?? now(),
         ]);
     }
 }

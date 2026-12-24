@@ -192,6 +192,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/preferences', [NavigatorController::class, 'preferences'])->name('preferences');
         Route::post('/{reservation}/reinstate', [NavigatorController::class, 'reinstate'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reinstate');
         Route::post('/{reservation}/confirm-waitlist', [NavigatorController::class, 'confirmWaitlist'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('confirm-waitlist');   // HATA-123
+        Route::get('/{reservation}/undo-check-in', [NavigatorController::class, 'undoCheckInForm'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('undo-check-in-form');
         Route::post('/{reservation}/undo-check-in', [NavigatorController::class, 'undoCheckIn'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('undo-check-in');
         Route::post('/{reservation}/undo-check-out', [NavigatorController::class, 'undoCheckOut'])->whereNumber('reservation')->middleware('permission:front_office.undo_checkout')->name('undo-check-out');
         Route::post('/{reservation}/cancel', [NavigatorController::class, 'cancel'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('cancel');

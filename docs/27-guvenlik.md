@@ -275,6 +275,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/reservations/{reservation}/share-price` | reservations.share-price | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/share-role` | reservations.share-role | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/summary` | reservations.summary | reservations.view |
+| GET | `/reservations/{reservation}/undo-check-in` | reservations.undo-check-in-form | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/undo-check-in` | reservations.undo-check-in | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/undo-check-out` | reservations.undo-check-out | reservations.view + front_office.undo_checkout |
 | GET | `/room-discrepancies` | rooms.discrepancies | — housekeeping.view ya da reservations.view (denetçide) |

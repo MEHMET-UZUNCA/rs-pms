@@ -111,7 +111,7 @@
                                 @if ($r->status === 'in_house' && $r->departure_date?->lte($businessDate) && Gate::allows('permission', 'cashiering.billing')) data-url-checkout="{{ route('billing.reservation', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['cancelled', 'no_show'], true)) data-url-reinstate="{{ route('reservations.reinstate', $r) }}" @endif
                                 @if ($canCancel && $r->status === 'waitlist' && ! $r->arrival_date?->lt($businessDate)) data-url-confirm-waitlist="{{ route('reservations.confirm-waitlist', $r) }}" @endif
-                                @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
+                                @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" data-url-undo-form="{{ route('reservations.undo-check-in-form', $r) }}" @endif
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['tentative', 'confirmed'], true)) data-url-no-show="{{ route('reservations.no-show', $r) }}" data-url-no-show-form="{{ route('reservations.no-show-form', $r) }}" @endif
@@ -194,8 +194,7 @@
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="reinstate" data-hotkey="alt+i"><span class="truncate" title="{{ __('pms.res.reinstate') }}">{{ __('pms.res.reinstate_short') }}</span> <span class="kbd ml-auto">Alt+I</span></button></form>
             @endif
             @can('permission', 'reservations.checkin')
-                <form method="POST" data-confirm="{{ __('pms.res.undo_confirm') }}">@csrf
-                    <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undo" data-hotkey="alt+u"><span class="truncate" title="{{ __('pms.res.undo_check_in') }}">{{ __('pms.res.undo_check_in_short') }}</span> <span class="kbd ml-auto">Alt+U</span></button></form>
+                <button type="button" form="undo-check-in-form" class="btn btn-side" data-needs-selection="res-grid" data-action="undo" data-modal-open="undo-check-in-dialog" data-hotkey="alt+u"><span class="truncate" title="{{ __('pms.res.undo_check_in') }}">{{ __('pms.res.undo_check_in_short') }}</span> <span class="kbd ml-auto">Alt+U</span></button>
             @endcan
             @can('permission', 'front_office.undo_checkout')
                 <form method="POST" data-confirm="{{ __('pms.res.undo_checkout_confirm') }}">@csrf
@@ -252,6 +251,18 @@
 @endcan
 @if ($canCancel)
 @include('reservations._no-show-dialog')
+{{-- Suite8 Undo Check In: "Select room status" penceresi --}}
+<div id="undo-check-in-dialog" data-modal hidden class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
+    <form method="POST" id="undo-check-in-form" class="win w-[28rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="undo-check-in-title">
+        @csrf
+        <div class="win-title"><span id="undo-check-in-title">{{ __('pms.res.undo_check_in') }}</span></div>
+        <div class="p-3" data-remote="undoForm" data-remote-grid="res-grid" aria-live="polite"></div>
+        <div class="flex gap-2 px-3 py-2 border-t border-line">
+            <button class="btn btn-primary ml-auto" data-modal-submit>{{ __('pms.common.ok') }}</button>
+            <button type="button" class="btn" data-modal-close data-hotkey="escape">{{ __('pms.common.close') }}</button>
+        </div>
+    </form>
+</div>
 {{-- Rezervasyon iptali: neden zorunlu --}}
 <div id="cancel-dialog" data-modal hidden class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
     <form method="POST" id="cancel-form" class="win w-[32rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
