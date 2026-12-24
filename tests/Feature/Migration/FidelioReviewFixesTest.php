@@ -41,6 +41,15 @@ class FidelioReviewFixesTest extends DomainTestCase
 
     private string $bd;
 
+    /** Ayrı süreç komutları burada aynı süreçte çalışır: kurdukları kesin süre sınırı (SIGALRM) kalırsa test koşusunu sonradan sonlandırır. */
+    protected function tearDown(): void
+    {
+        if (function_exists('pcntl_alarm')) {
+            pcntl_alarm(0);
+        }
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

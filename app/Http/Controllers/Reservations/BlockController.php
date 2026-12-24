@@ -137,7 +137,7 @@ class BlockController extends Controller
     public function attachGroup(Request $request, Block $block): RedirectResponse
     {
         $this->own($block);
-        $data = $request->validate(['fidelio_group' => ['required', 'string', 'max:200'], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']]);
+        $data = $request->validate(['fidelio_group' => ['required', 'string', 'max:200'], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']], [], ['fidelio_group' => __('pms.block.fidelio_group.title')]);
         $allowed = FidelioGroupMembers::unlinked($block)->where('group_name', $data['fidelio_group'])->pluck('id')->flip();
         [$done, $errors, $warnings] = [0, [], []];
         foreach (array_unique(array_map('intval', $data['ids'])) as $id) {
