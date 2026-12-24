@@ -12,7 +12,7 @@ use Tests\TestCase;
 class RoutePermissionMatrixTest extends TestCase
 {
     /** Oturum gerektirmeyen rotalar (giriş ekranı, dil, CSP bildirimi). */
-    private const GUEST = ['login', 'POST /login', 'login.background', 'login.logo', 'locale', 'csp-report'];
+    private const GUEST = ['login', 'POST /login', 'login.background', 'login.logo', 'locale', 'csp-report', 'session.state'];
 
     /** Yalnız *.view izniyle korunan veri değiştiren rotalar: bilerek (kullanılabilirlik yeniden hesap, kendi rezervasyon tercihi). */
     private const VIEW_ONLY_WRITES = ['availability.rebuild', 'reservations.preferences'];

@@ -238,6 +238,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/reservations/{reservation}/cancel` | reservations.cancel | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/cancel-penalty` | reservations.cancel-penalty | reservations.edit |
 | POST | `/reservations/{reservation}/check-in` | reservations.check-in | reservations.view + reservations.checkin |
+| GET | `/reservations/{reservation}/check-in-rooms` | reservations.check-in-rooms | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/confirm-waitlist` | reservations.confirm-waitlist | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/confirmation-letter` | reservations.letter | reservations.view |
 | POST | `/reservations/{reservation}/confirmation-letter` | reservations.letter-send | reservations.view + reservations.edit |
@@ -269,6 +270,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | DELETE | `/reservations/{reservation}/routing/{rule}` | reservations.routing.destroy | reservations.view + reservations.edit |
 | DELETE | `/reservations/{reservation}/share` | reservations.unshare | reservations.view + reservations.edit |
 | POST | `/reservations/{reservation}/share` | reservations.share | reservations.view + reservations.edit |
+| POST | `/reservations/{reservation}/share-price` | reservations.share-price | reservations.view + reservations.edit |
 | GET | `/reservations/{reservation}/summary` | reservations.summary | reservations.view |
 | POST | `/reservations/{reservation}/undo-check-in` | reservations.undo-check-in | reservations.view + reservations.checkin |
 | POST | `/reservations/{reservation}/undo-check-out` | reservations.undo-check-out | reservations.view + front_office.undo_checkout |
@@ -280,6 +282,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/room-moves/{move}/reason` | room-moves.reason | reservations.edit |
 | GET | `/room-rack` | front-office.room-rack | reservations.view |
 | POST | `/room-rack/{reservation}/move` | front-office.room-rack.move | reservations.edit |
+| GET | `/session` | session.state | — Oturum bekçisi: yalnız kendi kullanıcı no ve form belirteci (oturumsuz da; dakikada 60) |
 | GET | `/settings/api-clients` | setup.api-clients.index | setup.api_clients |
 | POST | `/settings/api-clients` | setup.api-clients.store | setup.api_clients |
 | PUT | `/settings/api-clients/{id}` | setup.api-clients.update | setup.api_clients |
@@ -350,6 +353,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/settings/migration-center` | setup.migration | setup.migration |
 | GET | `/settings/migration-center/changes` | setup.migration.changes | setup.migration |
 | POST | `/settings/migration-center/check` | setup.migration.check | setup.migration |
+| POST | `/settings/migration-center/missing-codes/backfill` | setup.migration.missing.backfill | setup.migration |
 | POST | `/settings/migration-center/missing-codes/open-all` | setup.migration.missing.open-all | setup.migration |
 | POST | `/settings/migration-center/missing-codes/{id}` | setup.migration.missing.open | setup.migration |
 | POST | `/settings/migration-center/mode` | setup.migration.mode | setup.migration |
