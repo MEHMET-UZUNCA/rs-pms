@@ -644,6 +644,7 @@ block_id             FK            null      — Allotman / grup bloğu
 uses_block_rate      BOOLEAN def true        — Üye blok gece fiyatında mı; "Blok fiyatını uygula" işaretlenmeden bağlananda false
 share_group_id       BIGINT        null      — Aynı odayı paylaşan rezervasyonlar ‹F: SHARENUMBER›
 share_rate_mode      VARCHAR(10)   null      — Paylaşım fiyatı seçimi: boş = kendi fiyatı, split = bölüşülür, full = tam fiyat burada, zero = 0 (SORU-49)
+share_rate_together  BOOLEAN def false        — Paylaşım fiyatı odadaki toplam kişiye göre hesaplandı (SORU-50; seçim yapıldığı andaki ayar)
 booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 -- Tarih
 arrival_date         DATE
@@ -784,6 +785,18 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   - Yazılmış, iş gününden önceki ve elle fiyatlı geceye dokunulmaz. Değişen tutarlar `share_price_changed` denetim kaydındadır.
   - Fidelio'dan aktarılan paylaşımda (`pms_legacy_share_numbers`) seçim yapılamaz; gece tutarları Fidelio'daki gibi kalır. RS PMS'te yapılan
     seçim elle fiyat değişikliği sayılır, paralel dönemde eşitleme ezmez.
+  - **Toplam kişiye göre fiyat (SORU-50) — Varsayılan (Suite8, *Calculate Share Price Together*, Reservation Manual s. 110–112): kapalı.** Ayarlar →
+    Rezervasyon seçenekleri (`calculate_share_price_together`). Açıkken odanın fiyatı odadaki toplam kişinin (yetişkin + çocuk + ek yatak)
+    fiyatıdır: *split* bunu kişi başına böler, kayıt kendi kişi sayısı kadarını öder (3 kişi 200 → 2 kişilik kayıt 133,33, 1 kişilik 66,67);
+    *full*'de ödeyen kayıt tamamını öder. Ücretsiz çocuk kategorisi pay ödemez. Her kayıt kendi fiyat kodu, oda tipi ve döviziyle hesaplanır.
+    Dahil pansiyon yine kaydın kendi kişileriyledir (paket iki kez sayılmaz). Kişi sayısı değişince diğer paylaşanların payı da yenilenir;
+    ayar kapalıyken pay kaydın kendi fiyatından olduğu için diğerleri değişmez. Ayar seçim yapılırken okunur ve grupta kalır
+    (`share_rate_together`): sonradan değiştirmek var olan paylaşımı yeniden hesaplamaz, kartta *Fiyatı uygula* ile yenilenir. "Her kayıt
+    kendi fiyatı" seçimi ayardan etkilenmez.
+  - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),
+    sıfır fiyatlı kayıtta paket satırı ve oranlama kaydı yazılmaz (paket, tam ödeyenin kendi kişi sayısıyladır). Elle fiyatın alt sınırı paketin
+    gerçek değeridir, kırpılmış pay değil. Pay gecenin dövizinde kuruşu kuruşuna bölünür; otel parasına her folyo kendi tutarıyla çevrilir
+    (kesirli kurda folyoların toplamı tek odanın karşılığından en çok paylaşan başına yarım kuruş ayrılabilir).
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
   depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
   yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.

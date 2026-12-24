@@ -15,7 +15,7 @@ final class ManualChanges
     public const FIELDS = [
         'dates' => ['arrival_date', 'departure_date'],
         'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
-        'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code', 'share_rate_mode'],   // SORU-49: paylaşım fiyatı seçimi
+        'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code', 'share_rate_mode', 'share_rate_together'],   // SORU-49: paylaşım fiyatı seçimi
         'comments' => ['guest_comments'],   // personelin yazdığı misafir notu Fidelio'nunkiyle ezilmez
         'share' => ['share_group_id'],       // elle kurulan / çözülen paylaşım (ReservationService::share / unshare) ezilmez
     ];

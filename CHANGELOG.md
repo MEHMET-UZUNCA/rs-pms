@@ -19,6 +19,17 @@
   tahmin 0'a kadar sayıyordu: 20 bin profilde "kalan 100.360 · %0,2 · 27,9 saatte biter". En düşük no Fidelio'dan okunmaz (view'da `MIN`
   tam tarama olur); alt sınır yoksa kart "en çok … (tahmini)", yüzde "≥", bitiş "en geç" der ve *Toplamı say*'ı önerir. Alt sınır
   biliniyorsa (*Yenileri al*) tahmin değişmez. İmleç, sayaç ve Fidelio sorguları değişmedi. docs/06. Test: `FidelioSyncTest`. (M.U)
+- **Calculate Share Price Together (SORU-50) — Varsayılan (Suite8): kapalı.** Yeni rezervasyon seçeneği; açıkken paylaşım fiyatı odadaki toplam
+  kişiye göre hesaplanır, bölüşmede kişi başına pay ödenir. Kişi sayısı değişince diğer paylaşanın payı da yenilenir; var olan paylaşımlar ayar
+  değişince yeniden hesaplanmaz. Tam fiyatta pansiyonun kime yazıldığı kartta yazıyor. Migration `2026_12_31_130000_share_rate_together`
+  (varsayılanlı tek sütun, yeniden çalıştırılabilir). docs/03, docs/07. Test: `SharePriceTogetherTest`. (M.U)
+- **İletilerde numaranın ne olduğu yazıyor (QA bj):** kayıt aktarma ("folyo no 000023" / "hesap no …"), kredi limiti, No Post, passer-by, cari
+  hesap ve açık bakiye iletileri. Test: `BillingScreenTest`. (M.U)
+- **Gece fiyatları tablosu (QA bm):** döviz sütunu geldi; Paket sütunu yazılmamış gecede de gecenin dövizinde ve yazılacak tutarla aynı; gece
+  fiyatına oranlanan pansiyonun yazılan payı geceye de yazılır. *Net* başlığı "vergi hariç" der, ipucu açıklar. docs/07. (M.U)
+- **Paylaşım fiyatı ile kendi para birimindeki dahil paket (SORU-49 × HATA-159):** sıfır fiyatlı paylaşanda her gece yazılan gereksiz "pansiyon
+  oranlandı" kaydı kalktı; elle fiyatın alt sınırı bölünen paya kırpılmış pansiyon değil paketin gerçek değeri (gecedeki pansiyon payı da
+  düzelir); pansiyon değişince payı gece fiyatını aşmaz. docs/03. Test: `SharePackageCurrencyTest`. (M.U)
 - Yeni numarasız raporlar: oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar), bekleme listesi (Waitlist ekranıyla aynı sıra, öncelik, neden, boş oda) ve vadesi gelen depozitolar (istenen / ödenen / kalan, para birimine göre ara toplam) (M.U)
 - P4556 Faturası basılmamış departman kodu toplamları (günlük), vergi grubuyla: günün gelir kayıtları kodun vergi grubuna göre gruplu, ara toplamlı; seçim "faturası basılmamış" (varsayılan) / "tüm kayıtlar" (M.U)
 - Raporlarda seçim kipi: P4333 geliş / çıkış tarihi, P4324 konaklama aralığı / içeridekiler (bugün) / oluşturma tarihi, P4329 konaklama aralığı / içeridekiler / geliş / çıkış; P4039 tarih aralığı (geçmiş geceler konaklayanlar, iş günü içeridekiler, sonraki geceler beklenen); P4375'e cut-off tarihi. Varsayılan kip ve gece kapanışı paketi eskisi gibi; kip basılı raporda ve favoride (M.U)

@@ -722,7 +722,8 @@ class NightAuditService
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
         // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
         ['included' => $lines, 'extra' => $extra, 'room' => $roomAmount, 'clamped' => $clamped] = $charges = PackagePosting::nightCharges($night, $reservation, $package);
-        if ($clamped) {   // HATA-93: gece fiyatı pansiyon payının altında. Uyarı ve denetim kaydı.
+        // HATA-93: gece fiyatı pansiyon payının altında. Uyarı ve denetim kaydı. SORU-49: paylaşımda tam fiyatı öteki kayıt ödüyorsa (gece 0) kayıt yok
+        if ($clamped && ! ($reservation->share_rate_mode && $clamped['night_amount'] <= 0)) {
             Log::warning('Gece kapanışı: gece fiyatı pansiyon payından düşük, pansiyon oranlandı', ['reservation' => $reservation->id, 'night' => $night->id,
                 'amount' => $clamped['night_amount'], 'package' => $clamped['package_amount'], 'ratio' => $clamped['ratio']]);
             Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => round($clamped['night_amount'] - $clamped['package_amount'], 2),
@@ -733,10 +734,8 @@ class NightAuditService
         $fx = $this->nightRate($property, $night, $bd);
         // HATA-159: kendi para birimindeki eleman otel parasındaki kesin tutarıyla, oda kalanla yazılır; gecenin toplamı aynı (PackagePosting::baseAmounts)
         $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $fx[1] ?? 1.0);
-        // Gecenin pansiyon payı da yazılan tutar olur (kur günü / para birimi rezervasyondan sonra değişmiş olabilir); Fidelio gecesinin tutarı kalır
-        $share = $package && ! $night->legacy_id && $package->elements->whereNotNull('currency_code')->isNotEmpty()
-            ? ['package_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, [...array_values($lines), ...array_values($extra)])), 2),
-                'package_included_amount' => round(array_sum(array_map(fn ($l) => str_starts_with($l[2], 'pkg:') ? $l[1] : 0, array_values($lines))), 2)] : [];
+        // Gecenin pansiyon payı da yazılan tutar olur (kur günü / para birimi rezervasyondan sonra değişmiş, pay gece fiyatına oranlanmış olabilir); Fidelio gecesinin tutarı kalır
+        $share = $package && ! $night->legacy_id ? PackagePosting::boardAmounts($charges) : [];
         $foreign = fn (float $amount) => $fx ? ['foreign_currency' => $fx[0], 'foreign_amount' => $amount, 'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]] : [];
         $rows = [];
         foreach (['included' => $lines, 'extra' => $extra] as $side => $list) {

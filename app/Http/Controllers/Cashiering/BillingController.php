@@ -289,7 +289,7 @@ class BillingController extends Controller
         }
         $sameReservation = $target->reservation_id && (int) $target->reservation_id === (int) $source->reservation_id;
         $label = $sameReservation ? __('pms.billing.window', ['n' => $target->window])
-            : trim($target->folio_number.' '.($target->name ?: $target->reservation?->profile?->display_name));
+            : trim(__($target->reservation_id ? 'pms.billing.folio_ref' : 'pms.billing.account_ref', ['no' => $target->folio_number]).' '.($target->name ?: $target->reservation?->profile?->display_name));
         $back = back()->with('status', $sameReservation && $count === 1 ? __('pms.billing.transferred', ['n' => $target->window])
             : __('pms.billing.transferred_many', ['count' => $count, 'target' => $label, 'amount' => self::money($amount)]));
         // Aktarım engellenmez; hedef hesap kredi limitini (yeniden / daha çok) aşıyorsa uyarı gösterilir

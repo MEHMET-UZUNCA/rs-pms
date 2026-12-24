@@ -263,7 +263,7 @@
                                 <input name="partner" form="share-form" class="input w-28 !h-7" placeholder="{{ __('pms.res.conf_no') }}" aria-label="{{ __('pms.share.partner') }}">
                                 {{-- SORU-49 (Suite8 Shares: Spread Price / Full Price); varsayılan her kaydın kendi fiyatı --}}
                                 @if (! $shareImported && Gate::allows('permission', 'reservations.rate_override'))
-                                    <select name="share_price" form="share-form" class="input !h-7 !w-auto max-w-full" aria-label="{{ __('pms.share.price') }}" title="{{ __('pms.share.price_hint') }}" data-share-price>
+                                    <select name="share_price" form="share-form" class="input !h-7 !w-auto max-w-full" aria-label="{{ __('pms.share.price') }}" title="{{ __('pms.share.price_hint') }} {{ __('pms.share.full_hint') }}" data-share-price>
                                         @if ($r->share_rate_mode === 'zero')<option value="keep" selected>{{ __('pms.share.prices.zero') }}</option>@endif
                                         @foreach (\App\Domain\Reservations\Support\ShareRate::CHOICES as $choice)<option value="{{ $choice }}" @selected(($r->share_rate_mode ?? 'own') === $choice)>{{ __('pms.share.prices.'.$choice) }}</option>@endforeach</select>
                                 @endif
@@ -275,6 +275,8 @@
                             @endif
                         @endcan
                         @if ($r->share_rate_mode && ! Gate::allows('permission', 'reservations.rate_override'))<span class="text-muted">{{ __('pms.share.prices.'.$r->share_rate_mode) }}</span>@endif
+                        @if (in_array($r->share_rate_mode, ['full', 'zero'], true))<div class="w-full text-[12px] text-muted" data-share-full-hint>{{ __('pms.share.full_hint') }}</div>@endif
+                        @if ($r->share_rate_together)<div class="w-full text-[12px] text-muted" data-share-together>{{ __('pms.share.together_hint') }}</div>@endif
                         @if ($shareImported)<div class="w-full text-[12px] text-muted" data-share-imported>{{ __('pms.share.imported_hint') }}</div>
                         @elseif ($shareDoubled['nights'])<div class="w-full text-[12px] text-amber-700" data-share-doubled>{{ __('pms.share.doubled', ['n' => $shareDoubled['nights'], 'total' => $money($shareDoubled['total']).' '.$r->currency_code]) }}</div>@endif
                     </div>
@@ -410,18 +412,19 @@
                 <p class="text-muted">{{ __('pms.card.prices_after_save') }}</p>
             @else
                 <table class="grid-table">
-                    <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right">{{ __('pms.card.net') }}</th><th class="text-right">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th>{{ __('pms.card.currency') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right" title="{{ __('pms.card.net_hint') }}">{{ __('pms.card.net') }}</th><th class="text-right" title="{{ __('pms.card.package_hint') }}">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
                     @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
                     {{-- HATA-102: kısaltmada kalan ön faturalı (iptal) geceler etkin rezervasyonda gösterilmez --}}
                     @foreach ($r->nightRows->sortBy('stay_date')->filter(fn ($n) => $n->status !== 'cancelled' || in_array($r->status, ['cancelled', 'no_show'], true)) as $n)
-                        <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td>
+                        <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td><td>{{ $n->currency_code }}</td>
                             <td class="text-right tabular-nums">@if ($canNightPrice && $n->status === 'expected')<input form="night-price-form" name="prices[{{ $n->stay_date->toDateString() }}]" value="{{ old('prices.'.$n->stay_date->toDateString(), number_format((float) $n->amount, 2, ',', '.')) }}" inputmode="decimal" class="input !h-7 w-28 text-right" aria-label="{{ __('pms.card.amount') }} {{ $n->stay_date->format('d.m.Y') }}" data-night-price>@else{{ $money($n->amount) }}@endif</td>
                             <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
-                            <td class="text-right tabular-nums">{{ $money($n->package_amount) }}</td>
+                            @php $boardAmount = \App\Domain\Rates\Services\PackagePosting::shownBoardAmount($n, $r); @endphp
+                            <td class="text-right tabular-nums" data-night-package>{{ $boardAmount === null ? '—' : $money($boardAmount) }}</td>
                             <td title="{{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->name : '' }}">{{ $n->is_overridden ? '✓' : '' }} {{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->code : '' }}</td></tr>
                     @endforeach
-                    <tr class="font-semibold"><td colspan="3">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="3"></td></tr>
+                    <tr class="font-semibold"><td colspan="4">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="3"></td></tr>
                     </tbody>
                 </table>
                 @if ($canNightPrice && $r->nightRows->contains('status', 'expected'))

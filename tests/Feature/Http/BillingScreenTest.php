@@ -130,6 +130,15 @@ class BillingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?window=2")->assertSee('Cafe Rocks (örnek)')->assertSee('850,00');
 
         $moved = DB::table('pms_postings')->where('transfer_from_id', $cafe->id)->value('id');
+        // bj: iletide numaranın ne olduğu yazar
+        $this->post("/folios/postings/{$moved}/transfer", ['target_type' => 'account', 'target' => 'FA-DEMO-1'])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('transferred to account no. FA-DEMO-1', session('status'));
+        $back = DB::table('pms_postings')->where('transfer_from_id', $moved)->value('id');
+        $this->post("/folios/postings/{$back}/transfer", ['target_type' => 'confirmation', 'target' => $this->res->confirmation_number])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('transferred to folio no. '.DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 1)->value('folio_number'), session('status'));
+        $last = DB::table('pms_postings')->where('transfer_from_id', $back)->value('id');
+        $this->post("/folios/postings/{$last}/transfer", ['window' => 2]);
+        $moved = DB::table('pms_postings')->where('transfer_from_id', $last)->value('id');
         $this->actingAs($this->user)->post("/folios/postings/{$moved}/correct", ['note' => 'Yanlış oda'])->assertSessionHas('status');
         $this->assertSame(0.0, $this->balance(2));
         $this->actingAs($this->user)->post("/folios/postings/{$moved}/correct")->assertSessionHas('error');   // ikinci kez olmaz

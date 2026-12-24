@@ -149,7 +149,10 @@ class PackageCurrencyTest extends DomainTestCase
         $this->assertNull(DB::table('pms_package_elements')->where('id', $element)->value('currency_code'));   // seçilmeden kaydedilirse değişmez
         $this->put("/settings/packages/{$package}/elements/{$element}", $form + ['currency_code' => 'TRY'])->assertSessionHasNoErrors();
         $this->get('/settings/packages?package='.$package)->assertDontSee('data-package-currency-affected', false)->assertDontSee('data-rate-over', false);
-        $this->get(route('reservations.edit', $r->id))->assertOk()->assertDontSee('data-package-warning', false);
+        $card = $this->get(route('reservations.edit', $r->id))->assertOk()->assertDontSee('data-package-warning', false)->assertSee(__('pms.card.net_hint'));
+        // bm: Paket sütunu gecenin dövizinde — yazılmış gece kayıtlı tutar, yazılmamış gece kapanışın yazacağı tutar (eski pay 500 değil)
+        preg_match_all('/data-night-package>([^<]*)</', $card->getContent(), $shown);
+        $this->assertSame(['100,00', '13,51'], $shown[1]);
 
         // Eski pay (500) elle fiyatı engellemez; pay güncel kurla
         app(NightPriceService::class)->change($r->fresh(), ['2026-12-02' => 90.0], $this->rateReason(), null);

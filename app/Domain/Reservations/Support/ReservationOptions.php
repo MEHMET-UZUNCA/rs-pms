@@ -39,6 +39,7 @@ class ReservationOptions
         'web_reservation_type' => null, 'web_market' => null, 'web_source' => null, 'web_status' => 'confirmed',
         'market_code_mandatory' => true,
         'deposit_applied_code' => '905',             // HATA-55: güvence depozitosu kesintisinde folyoya yazılan "depozitodan mahsup" ödeme kodu
+        'calculate_share_price_together' => false,   // SORU-50, Varsayılan (Suite8): Reservation 3 → Calculate Share Price Together (ShareRate)
         'queue_rooms' => true,                       // Queue Rooms Handling
         'meal_plan' => true,                         // Meal plan functionality
         // Meal Plan defaults: ilk gün / çıkış günü / günübirlik rezervasyonda hangi öğünler sayılır
