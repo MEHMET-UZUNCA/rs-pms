@@ -30,7 +30,7 @@ class UpdateScriptTest extends TestCase
             // HUP_AT_COMPOSER: SSH koptu (betiğe SIGHUP); betik sürmeli
             $this->bin($tool, "echo \"{$tool} \$*\" >> {$log}\n".($tool === 'composer' ? "[ -n \"\${HUP_AT_COMPOSER:-}\" ] && kill -HUP \$PPID\n" : '')."exit 0\n");
         }
-        $this->bin('npm', "echo \"npm \$*\" >> {$log}\ncase \"\$*\" in *build*) [ -n \"\${FAIL_BUILD:-}\" ] && { echo 'vite: Resource temporarily unavailable' >&2; exit 1; } ;; esac\nexit 0\n");
+        $this->bin('npm', "echo \"npm \$*\" >> {$log}\ncase \"\$*\" in *build*) echo \"threads \${TOKIO_WORKER_THREADS:-} \${RAYON_NUM_THREADS:-}\" >> {$log}; [ -n \"\${FAIL_ONCE:-}\" ] && [ ! -e \"\$FAIL_ONCE\" ] && { touch \"\$FAIL_ONCE\"; exit 134; }; [ -n \"\${FAIL_BUILD:-}\" ] && { echo 'vite: Resource temporarily unavailable' >&2; exit 1; } ;; esac\nexit 0\n");
         // Sahte sürücü betiği (gerçeği FidelioBridgeTest'te): çağrıyı günlüğe yazar, FAIL_BRIDGE ile düşer
         file_put_contents("{$this->base}/proj/scripts/fidelio-surucu.sh", "echo \"fidelio-surucu \$*\" >> {$log}\n[ -n \"\${FAIL_BRIDGE:-}\" ] && exit 1\nexit 0\n");
     }
@@ -52,7 +52,7 @@ class UpdateScriptTest extends TestCase
     {
         @unlink("{$this->base}/log");
         $vars = '';
-        foreach ($env as $k => $v) {
+        foreach ($env + ['GUNCELLE_BEKLE' => '0'] as $k => $v) {
             $vars .= $k.'='.escapeshellarg($v).' ';
         }
         exec('cd '.escapeshellarg("{$this->base}/proj").' && '.$vars.'PATH='.escapeshellarg("{$this->base}/bin:".getenv('PATH'))
@@ -212,5 +212,23 @@ class UpdateScriptTest extends TestCase
         $this->assertSame(0, $code, $out);
         $this->assertGreaterThan(array_search('composer install --no-dev --optimize-autoloader --no-interaction', $log), array_search('php artisan up', $log));
         $this->assertStringContainsString('== Tamam', file_get_contents($this->logs()[0]));
+    }
+
+    /** Canlı 24.12.2026: iş parçacığı sınırında derleme 134 ile düştü, ikinci çalıştırmada geçti. Az iş parçacığı, önce işçiler durur, yeniden denenir. */
+    public function test_build_runs_with_few_threads_after_stopping_workers_and_is_retried(): void
+    {
+        [$code, $out, $log] = $this->script([], ['FAIL_ONCE' => "{$this->base}/once"]);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('1. deneme', $out);
+        $this->assertCount(2, array_keys($log, 'npm run build', true));
+        $this->assertContains('threads 1 1', $log);
+        $worker = array_values(array_filter(array_keys($log), fn ($i) => str_starts_with($log[$i], 'pkill') && str_contains($log[$i], 'queue:work')))[0];
+        $this->assertLessThan(array_search('npm run build', $log, true), $worker);
+        $this->assertContains('php artisan up', $log);
+
+        [$code, $out, $log] = $this->script([], ['FAIL_BUILD' => '1']);
+        $this->assertNotSame(0, $code);
+        $this->assertCount(3, array_keys($log, 'npm run build', true));
+        $this->assertStringContainsString('İşlem sınırı', $out);
     }
 }

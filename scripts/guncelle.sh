@@ -111,11 +111,26 @@ main() {
     step "Tanımlar" "php artisan db:seed --class=RocksHotelReferenceSeeder --force"
     php artisan db:seed --class=RocksHotelReferenceSeeder --force
 
-    step "Ekranlar" "npm ci --no-audit --no-fund && RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=1 npm run build"
-    npm ci --no-audit --no-fund
-    # CWP hesaplarında işlem / iş parçacığı sınırı var; Vite (rolldown) varsayılan olarak çekirdek sayısı kadar iş parçacığı açar
-    # ve "Resource temporarily unavailable" ile düşer. Az iş parçacığıyla derlenir, olmazsa tek iş parçacığıyla yeniden denenir.
-    RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 npm run build || RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=1 npm run build
+    # Eski işçiler durur: hesabın işlem / iş parçacığı sınırında derlemeye yer açılır (bakım modunda işleri yok; cron yeniden başlatır)
+    stop_workers
+    # CWP hesaplarında işlem / iş parçacığı sınırı var; Vite'ın derleyicisi (rolldown: rayon + tokio) ve Node varsayılan olarak çekirdek
+    # sayısı kadar iş parçacığı açar ve "Resource temporarily unavailable" ile düşer (çıkış 134; canlıda 24.12.2026). Hepsi bire indirilir,
+    # yine olmazsa sınırdaki geçici işlemler (cron) bitsin diye beklenip yeniden denenir. Süre farkı bir saniyenin altındadır.
+    local BUILD_ENV="RAYON_NUM_THREADS=1 TOKIO_WORKER_THREADS=1 ROLLDOWN_WORKER_THREADS=1 ROLLDOWN_MAX_BLOCKING_THREADS=1 UV_THREADPOOL_SIZE=1 NODE_OPTIONS=--v8-pool-size=1"
+    step "Ekranlar" "npm ci --no-audit --no-fund && $BUILD_ENV npm run build"
+    local try
+    for try in 1 2 3; do
+        # shellcheck disable=SC2086
+        if env UV_THREADPOOL_SIZE=1 npm ci --no-audit --no-fund && env $BUILD_ENV npm run build; then
+            break
+        fi
+        if [ "$try" -eq 3 ]; then
+            echo "HATA: ekranlar derlenemedi. İşlem sınırı: $(ulimit -u), hesabın çalışan iş parçacığı: $(ps -L -u "$(id -u)" --no-headers 2>/dev/null | wc -l)" >&2
+            exit 1
+        fi
+        echo "UYARI: ekranlar derlenemedi ($try. deneme); 20 sn sonra yeniden denenecek." >&2
+        sleep "${GUNCELLE_BEKLE:-20}"
+    done
 
     step "Fidelio köprüsü (sürücü kuruluysa ve köprü kaynağı değiştiyse yeniden derlenir; indirme yok)" ""
     # Başarısızlık güncellemeyi durdurmaz: Fidelio aktarımı / bağlantı denemesi "köprü eski" der, Geçiş Merkezi komutu gösterir (docs/06 §6.6)
@@ -127,9 +142,7 @@ main() {
     php artisan optimize
 
     step "Arka plan işleri (cron bir dakika içinde yeni kodla başlatır)" ""
-    pkill -u "$(id -u)" -f "pms:simphony-listen" || true
-    pkill -u "$(id -u)" -f "pms:interface-listen" || true
-    pkill -u "$(id -u)" -f "queue:work" || true
+    stop_workers
 
     # Denetim 9: saat dilimi kesimi. Eski (UTC) yazanlar artık durdu, site henüz açılmadı, zamanlayıcı bakım modunda çalışmaz: kesim şimdi.
     # Önbellek yoktuysa ve kod bu betikten önce çekildiyse yeni kod o andan beri yerel yazıyordur: kesim kodun çekildiği an (git reflog).
@@ -151,6 +164,13 @@ main() {
     PHASE="done"
     echo "== Tamam: $(git log --oneline -1) — günlük: $GUNCELLE_LOG"
     debug_check
+}
+
+# Sürekli çalışan arka plan işleri (dinleyiciler, kuyruk işçisi)
+stop_workers() {
+    pkill -u "$(id -u)" -f "pms:simphony-listen" || true
+    pkill -u "$(id -u)" -f "pms:interface-listen" || true
+    pkill -u "$(id -u)" -f "queue:work" || true
 }
 
 # Adımın adı ve yarıda kalırsa elle çalıştırılacak komutu
