@@ -172,7 +172,7 @@ class GlobalSettingsEffectTest extends DomainTestCase
         $p = DB::table('pms_profiles')->find($id);
         $this->assertSame(['Müdür', true, '2010-05-05'], [$p->position, (bool) $p->no_mailing, substr($p->wedding_date, 0, 10)]);
         $this->set('profile', ['no_mailing_on_new_profile' => true]);
-        $this->post('/profiles/individual', ['last_name' => 'Yepyeni', 'active' => 1, 'duplicates_confirmed' => 1])->assertSessionHasNoErrors();
+        $this->post('/profiles/new/individual', ['last_name' => 'Yepyeni', 'active' => 1, 'duplicates_confirmed' => 1])->assertSessionHasNoErrors();
         $this->assertTrue((bool) DB::table('pms_profiles')->where('last_name', 'Yepyeni')->value('no_mailing'));
     }
 

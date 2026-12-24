@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Genel ayarlarda etkisiz alan kalmadı (docs/29 §2):** işlevi yazılanlar: ödeme makbuzu (folyo ve cari), dövizli kredi kartı, basılan
+  folyo / faturada telefon ayrıntısı, cari hesapta elle kayıt, profilde ek alanlar, giriş ekranının dili, haftanın ilk günü, belge
+  şablonlarında otel ve banka bilgileri. Bakiyeli kapanmış hesap denetimi yeni bir ayar ve kapalı gelir; gece kapanışını kendiliğinden
+  durdurmaz. Karşılığı olmayan ya da para / numara düzenini değiştirecek 10 alan ekrandan kaldırıldı, kayıtlı değerleri duruyor.
+  Test: `GlobalSettingsEffectTest`. (M.U)
 - **Simphony aktarıcısı (kapalı gelir):** Ayarlar → Simphony'de üçüncü kaynak. Simphony → RS PMS → IFC8; baytlar ve Fidelio'nun cevabı
   değişmeden geçer, RS PMS kopyasını kaydeder (kabul / ret Fidelio'nun cevabından; paralel dönemde folyoya yazılmaz). Aktarıcı Laravel'siz
   ayrı süreçtir (`scripts/simphony-aktarici.php`): veritabanı, uygulama ya da disk durunca kasa beklemez; kopya dosyada birikir,
