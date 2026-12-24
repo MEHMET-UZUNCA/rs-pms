@@ -99,7 +99,7 @@ class InspectionChecklistTest extends DomainTestCase
 
         // Varsayılan (Suite8): isteğe bağlı — toplu INS çalışır
         $this->assertSame('optional', ReservationOptions::get($this->property)['inspection_checklist']);
-        $this->actingAs($this->admin)->get('/settings/reservation-options')->assertOk()->assertSee('name="inspection_checklist"', false)->assertSee('Optional — Default (Suite8)');
+        $this->actingAs($this->admin)->get('/settings/reservation-options?tab=room_status')->assertOk()->assertSee('name="inspection_checklist"', false)->assertSee('Optional — Default (Suite8)');
         $this->actingAs($this->hk)->post('/housekeeping/status', ['rooms' => [$room->id], 'code' => 'INS'])->assertSessionHas('status');
         $this->assertSame('inspected', DB::table('pms_rooms')->where('id', $room->id)->value('hk_status'));
 

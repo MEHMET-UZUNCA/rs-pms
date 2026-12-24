@@ -4,12 +4,13 @@ namespace App\Domain\Rates\Services;
 
 use App\Domain\Rates\Models\RateAmount;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Fiyat hesaplama (Fidelio fiyat kodu mantığı):
- *  - Tarihi kapsayan, haftanın gününe uyan satırlar arasından: gün tipine özel olan önce, sonra en dar aralık, eşitse en son eklenen.
+ *  - Tarihi kapsayan, haftanın gününe uyan satırlar arasından: gün tipine özel olan önce (gün tipi fiyatı ayarı açıkken), sonra en dar aralık, eşitse en son eklenen.
  *  - Kişi sayısına göre fiyat (1–4 yetişkin), 4'ü aşan her yetişkin için ek yetişkin; çocuk bantları; ek yatak.
  *  - Fiyat tablosu boşsa türetilmiş fiyat (üst kod ± yüzde / tutar) ve yuvarlama.
  *  - Paket tutarı, fiyat kodunun paket elemanlarından (kişi / yetişkin / çocuk / oda başı).
@@ -67,6 +68,11 @@ class RateCalculator
         $day = $date->toDateString();
         $bit = 1 << ($date->dayOfWeekIso - 1);
         $dayTypeId = DB::table('pms_day_type_calendar')->where('property_id', $rateCode->property_id)->where('date', $day)->value('day_type_id');
+        // Suite8 Rates → Calculate day type rates: ayar kapalıyken takvim fiyata uygulanmaz (gün tipli satırlar seçilmez). Fiyat sorgusu, kart,
+        // Web API, yeniden hesaplama ve fiyat raporları hep buradan geçer. Ayar yalnız takvimde gün tipi olan günde okunur.
+        if ($dayTypeId && ! ReservationOptions::get((int) $rateCode->property_id)['day_type_rates']) {
+            $dayTypeId = null;
+        }
 
         return RateAmount::query()
             ->where('rate_code_id', $rateCode->id)

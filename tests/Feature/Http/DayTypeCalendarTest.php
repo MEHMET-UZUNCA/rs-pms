@@ -4,13 +4,14 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateCalculator;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
-/** SORU-19/3a: gün tipleri, gün tipi takvimi; gün tipine bağlı fiyat satırı yalnız takvimdeki günlerde ve öncelikli geçerlidir. */
+/** SORU-19/3a: gün tipleri, gün tipi takvimi; gün tipine bağlı fiyat satırı yalnız takvimdeki günlerde, Calculate day type rates açıkken ve öncelikli geçerlidir. */
 class DayTypeCalendarTest extends DomainTestCase
 {
     private function user(string $name, string $role): User
@@ -49,6 +50,11 @@ class DayTypeCalendarTest extends DomainTestCase
 
         $calc = app(RateCalculator::class);
         $price = fn (string $d) => $calc->quote($bar->fresh(), $type, CarbonImmutable::parse($d), 2)->amount;
+        // Suite8 Calculate day type rates kapalı (varsayılan): takvim düzenlenir ama fiyata uygulanmaz; ekranda uyarı ve ayara bağlantı
+        $this->assertNotEquals(9999.0, $price('2026-12-05'));
+        $this->actingAs($admin)->get('/settings/day-types?year=2026')->assertSee('data-day-types-off', false)->assertSee('reservation-options?tab=rates#day_type_rates', false);
+        ReservationOptions::save($this->property, ['day_type_rates' => true], null);
+        $this->actingAs($admin)->get('/settings/day-types?year=2026')->assertDontSee('data-day-types-off', false);
         $this->assertEquals(9999.0, $price('2026-12-05'));
         $this->assertNotEquals(9999.0, $price('2026-12-06'));
 

@@ -13,6 +13,21 @@
 - **Paylaşımlı odada toplam kişi uyarısı (QA bo, otelin kararı: uyarır, kaydeder):** paylaşım kurulurken ve paylaşanın kişi sayısı, odası ya da oda
   tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. Tarih değişince (yalnız yeni kesişen geceler),
   bekleme listesinden kesinleşince ve iptal / no-show geri alınınca da uyarır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
+- **Fidelio Reservation 2 / 4 / Rates ayarları, otelin değerleriyle:** öğün sayıları ekranında seçilen günün misafirleri (ek misafirler
+  dahil; Display guests on mealplan forecast screen), ek misafir profilleri aç / kapa, ek misafirde yaş sütunu (kapalı), yetişkin = bağlı
+  misafir giriş denetimi (kapalı), kopyalanan rezervasyona ek misafirlerin kopyalanması, yeni blokta kodun biçimden dolması (CCCMMYY;
+  çakışmada sıra numarası), promosyon hesabı aç / kapa (No posting: indirim gece fiyatından düşülür). Otelde kapalı olup bizde olmayanlar
+  docs/07'de "otelde kapalı, alınmadı" tablosunda (M.U)
+- **Gün tipi fiyatları ayara bağlı (Calculate day type rates, varsayılan kapalı):** kapalıyken gün tipi takvimi bütün fiyat yollarında
+  (fiyat sorgusu, kart, web API, yeniden hesaplama, tutarsızlık raporu) uygulanmaz; Gün tipleri ekranında uyarı ve ayara bağlantı. Migration
+  yalnız fiyatı gerçekten etkileyen tanım varsa (gün tipli fiyat satırı ve takvimde o tip) ayarı açar, denetim kaydıyla (M.U)
+- **Oda durumu otelin Fidelio değerleriyle:** girişten sonra Dirty, gece kapanışında dolu oda Dirty, çıkıştan sonra Dirty, no-show'da
+  değişmez (önceki "yalnız çıkışta" teyidi kullanıcı talimatıyla kalktı). Kayıtlı ayar migration'la bir kez bu değerlere getirilir, denetim
+  kaydıyla. İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda uyarısı / engeli çıkmaz. docs/eksikler, docs/07, docs/25 (M.U)
+- **Rezervasyon seçenekleri sekmeli (Fidelio Global Settings → Reservation):** Genel, Oda durumu, Öğün planı, Kur, Misafir ve paylaşım,
+  Fiyat ve paket, Blok, Politikalar, Web. Her alanın altında kısa açıklama, EN'de Fidelio adı. Her sekme ayrı kaydedilir, öteki sekmelerin
+  değeri değişmez. Ayar araması sekmeleri ve alanları iki dilde bulur; mobilde sekme şeridi kayar. Kur ve politika sekmeleri genel ayar
+  gruplarını (`global.exchange` / `global.policies`) kendiliğinden gösterir. docs/07 "Rezervasyon seçenekleri" (M.U)
 - `guncelle.sh`: ekran derlemesi iş parçacığı sınırında düşmez (canlıda çıkış 134): önce işçiler durur, bütün derleyici havuzları tek iş
   parçacığı, üç deneme; yine olmazsa sınır ve kullanım yazılır. docs/15. Test: `UpdateScriptTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)

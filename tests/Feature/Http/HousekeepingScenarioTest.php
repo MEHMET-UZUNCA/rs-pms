@@ -6,6 +6,7 @@ use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reports\ReportBuilder;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
@@ -94,16 +95,18 @@ class HousekeepingScenarioTest extends DomainTestCase
     }
 
     /**
-     * SORU-7 (kullanıcı kararı): gece kapanışı dolu odaları Dirty yapmaz, MUR / DND'ye de dokunmaz; oda yalnız check-out'ta Dirty olur.
-     * Suite8'deki parametre ("Room Status after N/A if occupied", Ayarlar → Rezervasyon seçenekleri) varsayılan No Action.
+     * Suite8 "Room Status after N/A if occupied" (Ayarlar → Rezervasyon seçenekleri → Oda durumu): otelin değeri Dirty (24.12.2026; SORU-7'deki
+     * "değiştirmez" kararı kullanıcı talimatıyla kalktı). "No Action" seçilirse gece kapanışı dolu odaların kat durumuna ve MUR / DND'ye dokunmaz.
      */
-    public function test_night_audit_leaves_occupied_room_status_alone(): void
+    public function test_night_audit_leaves_occupied_room_status_alone_when_no_action(): void
     {
+        $this->assertSame('dirty', ReservationOptions::roomStatus($this->property, 'status_after_audit_occupied'));
+        ReservationOptions::save($this->property, ['status_after_audit_occupied' => 'none'], null);
         $occupied = DB::table('pms_rooms')->where('property_id', $this->property)->where('fo_status', 'occupied')->orderBy('number')->get(['id', 'number']);
         $this->assertGreaterThan(0, $occupied->count());
         DB::table('pms_rooms')->whereIn('id', $occupied->pluck('id'))->update(['hk_status' => 'inspected']);
         app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->set($this->property, (int) $occupied->first()->id, 'mur', true, ['user_id' => $this->user->id]);
-        $this->assertNull(\App\Domain\Reservations\Support\ReservationOptions::roomStatus($this->property, 'status_after_audit_occupied'));
+        $this->assertNull(ReservationOptions::roomStatus($this->property, 'status_after_audit_occupied'));
 
         $this->audit();
 

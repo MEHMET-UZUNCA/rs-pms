@@ -26,7 +26,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 | T2 | KKTC Merkez Bankası kur adresi geliştirme ortamından açılmıyor | Varsayılan kaynak KKTC Merkez Bankası (otel kararı) | Otel sunucusunda `php artisan pms:fetch-exchange-rates` denemesi |
 | T3 | Simphony satış kalemi → departman kodu eşlemesi kalem adlarından kuruldu (3 alkollü → BVRG, 4 diğer → outlet Other, 5 → 470, 6 → 513, 7 → 510, 8 → 640). Fidelio IFC8 ayarı (SPH.XML / IFC8 Configuration → Sales) ile karşılaştırılmalı | docs/simphony-protokol.md §6 | IFC8 ekranı ya da ilk gün Fidelio ile yan yana kayıt |
 
-Çözülenler: fatura yeri — anlık (bireysel) müşteriler PMS'ten, cari hesaplar (şirket / acenta / City Ledger) Logo'dan (otel teyidi); 1308 = YMT (otel teyidi), oda durumu kuralları (yalnız check-out ve oda değişimi Dirty).
+Çözülenler: fatura yeri — anlık (bireysel) müşteriler PMS'ten, cari hesaplar (şirket / acenta / City Ledger) Logo'dan (otel teyidi); 1308 = YMT (otel teyidi), oda durumu kuralları (Ayarlar → Rezervasyon seçenekleri → Oda durumu; otelin Fidelio değerleri, aşağıda).
 
 ## Alınanlar
 
@@ -68,7 +68,10 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 ## Kat hizmetleri
 
 - OOO / OOS sebepleri: Kod tabloları → Room Status Reasons ekranı var (B7), başlangıçta yalnız "OOO" ve "OOS" kodlu; otel kendi listesini ekrandan ekler.
-- Oda durumu (otel teyidi): oda yalnız **check-out'ta** ve **oda değişiminde (eski oda)** Dirty olur. Girişte, gece kapanışında ve no-show'da kat durumu değişmez; onu housekeeping / resepsiyon değiştirir. Varsayılanlar buna göre; Ayarlar → Rezervasyon seçeneklerinden değiştirilebilir.
+- Oda durumu (otelin Fidelio Global Settings → Reservation 1 değerleri, kullanıcı talimatı 24.12.2026; önceki "yalnız check-out'ta" teyidi
+  kalktı): girişten sonra **Dirty**, gece kapanışında dolu oda **Dirty**, çıkıştan sonra **Dirty**, no-show'da değişmez; oda değişiminde eski
+  oda Dirty. İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda sorulmaz. Ayarlar → Rezervasyon seçenekleri → Oda durumu'ndan
+  değişir; canlıda kayıtlı ayar migration'la bir kez bu değerlere getirildi (denetim kaydıyla).
 - Oda servis işaretleri MUR / DND (Parti 7): kat durumundan bağımsız, geçmişli; Clean / Inspected MUR'u, check-out ve oda değişimi
   ikisini de kaldırır. Oda otomasyonu / KNX için API hazır (docs/11 §11.6); otelin KNX adres planı ve ağ geçidi (Node-RED / KNX IP)
   gelince eşleme yapılacak. PMS'ten panele anlık bildirim (webhook) "Bekliyor"da.

@@ -19,7 +19,7 @@
             </thead>
             <tbody>
             @foreach ($rows as $date => $day)
-                <tr data-date="{{ $date }}"><td class="font-semibold whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('d.m.Y D') }}</td>
+                <tr data-date="{{ $date }}" @class(['bg-brand-50' => $date === $guestDay->toDateString()])><td class="font-semibold whitespace-nowrap"><a class="underline-offset-2 hover:underline" href="{{ route('meal-plan.forecast', ['from' => $from->format('d.m.Y'), 'days' => $days, 'day' => \Illuminate\Support\Carbon::parse($date)->format('d.m.Y')]) }}">{{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('d.m.Y D') }}</a></td>
                     @foreach (['breakfast', 'lunch', 'dinner'] as $m)
                         <td class="text-right tabular-nums border-l border-line">{{ $day[$m]['adults'] }}</td><td class="text-right tabular-nums">{{ $day[$m]['children'] }}</td>
                         <td class="text-right tabular-nums font-semibold" data-meal="{{ $m }}">{{ $day[$m]['adults'] + $day[$m]['children'] }}</td>
@@ -29,6 +29,20 @@
             <tr class="font-semibold"><td>{{ __('pms.meal.total') }}</td>@foreach (['breakfast', 'lunch', 'dinner'] as $m)<td colspan="3" class="text-right tabular-nums border-l border-line">{{ $total($m) }}</td>@endforeach</tr>
             </tbody>
         </table>
+        <section class="win !min-h-fit p-3 self-start xl:col-span-2 xl:row-start-2" data-meal-guests="{{ $guestDay->toDateString() }}">
+            <b>{{ __('pms.meal.guests_title', ['date' => $guestDay->format('d.m.Y')]) }}</b>
+            <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.card.room') }}</th><th>{{ __('pms.meal.guest') }}</th><th class="text-right">{{ __('pms.meal.adults') }}</th><th class="text-right">{{ __('pms.meal.children') }}</th><th>{{ __('pms.rates.board') }}</th><th>{{ __('pms.meal.meals') }}</th></tr></thead>
+                <tbody>
+                @forelse ($guests as $g)
+                    <tr data-meal-guest="{{ $g['reservation_id'] }}"><td>{{ $g['room'] }}</td>
+                        <td><a href="{{ route('reservations.edit', $g['reservation_id']) }}" class="hover:underline">{{ $g['guest'] }}</a>@if ($g['companions'])<span class="block text-[12px] text-muted" data-meal-companions>{{ implode(', ', $g['companions']) }}</span>@endif</td>
+                        <td class="text-right tabular-nums">{{ $g['adults'] }}</td><td class="text-right tabular-nums">{{ $g['children'] }}</td><td>{{ $g['board'] ?? __('pms.rates.no_board') }}</td>
+                        <td>{{ implode(', ', array_map(fn ($m) => __('pms.options.meals.'.$m), $g['meals'])) }}</td></tr>
+                @empty
+                    <tr><td colspan="6" class="text-muted">{{ __('pms.meal.no_guests') }}</td></tr>
+                @endforelse
+                </tbody></table>
+        </section>
         <section class="win !min-h-fit p-3 self-start">
             <b>{{ __('pms.meal.by_board') }}</b>
             <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.rates.board') }}</th><th class="text-right">{{ __('pms.meal.room_nights') }}</th><th class="text-right">{{ __('pms.meal.adults') }}</th><th class="text-right">{{ __('pms.meal.children') }}</th></tr></thead>

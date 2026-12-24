@@ -3,12 +3,15 @@
 namespace App\Domain\Reservations\Support;
 
 use App\Support\Audit\Audit;
+use App\Support\GlobalSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Fidelio Global Settings → Reservation (5 Rates → Reservation 1) karşılığı. Varsayılanlar Rocks Hotel'in Fidelio ayarlarından
  * (26.11.2026). pms_settings "reservation.options" anahtarında saklanır; Ayarlar → Rezervasyon seçenekleri ekranından değişir.
- * Otelin kullanmadığı seçenekler (turnaway, party, room owner …) alınmadı.
+ * Ekran sekmeli (TABS); otelde kapalı olup RS PMS'te karşılığı olmayan seçenekler (turnaway, party, room owner, hourly rates …) alınmadı,
+ * listesi docs/07-arayuz.md "Rezervasyon seçenekleri".
  */
 class ReservationOptions
 {
@@ -23,15 +26,18 @@ class ReservationOptions
     /** B5: kontrol listesi isteğe bağlı (Varsayılan (Suite8)) / zorunlu. */
     public const INSPECTION_CHECKLIST = ['optional', 'required'];
 
+    /** Blok kodu biçimi harfleri (Suite8 Reservation 3 → Block code format): D gün, M ay, Y yıl, C firma, N blok adı, B rezervasyonu yapan. */
+    public const BLOCK_CODE_LETTERS = 'DMYCNB';
+
     public const DEFAULTS = [
         'check_in_time' => '14:00', 'check_out_time' => '12:00',
         'day_use_check_in_time' => '14:00', 'day_use_check_out_time' => '18:00',
         'day_use_same_day_arrival' => true,          // HATA-117, Varsayılan (Suite8): günübirliğin günü aynı odaya geceleyecek misafir gelebilir (uyarıyla)
-        // Rocks (otel teyidi): oda yalnız check-out'ta (ve oda değişiminde eski oda) Dirty olur; girişte ve gece kapanışında
-        // kat durumu değişmez, onu housekeeping / resepsiyon değiştirir.
-        'status_after_check_in' => 'none',           // Room Status after Check In
+        // Rocks (otelin Fidelio Global Settings → Reservation 1 ekranı, kullanıcı talimatı 24.12.2026): girişte, gece kapanışında dolu odada ve
+        // çıkışta oda Dirty olur; no-show'da değişmez. Paylaşımdaki ikinci girişte ve içeride misafiri olan odada kirli oda sorulmaz.
+        'status_after_check_in' => 'dirty',          // Room Status after Check In
         'status_after_check_out' => 'dirty',         // Room Status after Check Out
-        'status_after_audit_occupied' => 'none',     // Room Status after N/A if occupied
+        'status_after_audit_occupied' => 'dirty',    // Room Status after N/A if occupied
         'status_after_no_show' => 'none',            // Room Status after No Show
         'dirty_room_check_in' => 'warn',             // kirli odaya giriş (Elektraweb parametresi): allow / warn / block
         'inspection_checklist' => 'optional',        // B5: Inspected için kontrol listesi: optional (Varsayılan (Suite8)) / required
@@ -46,7 +52,105 @@ class ReservationOptions
         'meals_first_day' => ['breakfast' => false, 'lunch' => false, 'dinner' => true],
         'meals_departure_day' => ['breakfast' => true, 'lunch' => true, 'dinner' => false],
         'meals_day_use' => ['breakfast' => false, 'lunch' => true, 'dinner' => false],
+        // Reservation 2 (otelin değerleri, 24.12.2026)
+        'multiple_guest_profile' => true,            // Multiple guest profile functionality: kartta ek misafirler
+        'adults_match_linked_guests' => false,       // Number of adults must match linked guests: açıkken kişi sayısı tutmayan tek odalı kayıt girişte reddedilir
+        'show_guest_age' => false,                   // Show age column for accompanying guests
+        'meal_forecast_guests' => true,              // Display guests on mealplan forecast screen: öğün sayılarında günün misafir listesi, ek misafirlerle
+        'copy_guests_to_add_on' => true,             // "Do not copy multi guests to add on reservation" kapalı: kopyalanan rezervasyona ek misafirler de geçer
+        // Reservation 3 / 4
+        'block_code_format' => 'CCCMMYY',            // Block code format: yeni blokta kod bu biçimle dolar (değiştirilebilir)
+        // Rates 5
+        'calculate_rate_promotions' => true,         // Calculate Rate Promotions (posting: No posting — indirim gece fiyatından düşülür)
+        'day_type_rates' => false,                   // Calculate day type rates: kapalıyken gün tipi takvimi fiyata uygulanmaz
     ];
+
+    /**
+     * Ekran: sekme => alanlar. "global:grup" o Genel ayarlar grubunun bütün alanları, "global:grup.alan" tek alan (GlobalSettings; grup bu
+     * dalda yoksa sekmede görünmez). Her sekme ayrı kaydedilir; kaydedilen sekmenin dışındaki değerler değişmez.
+     */
+    public const TABS = [
+        'general' => ['check_out_time', 'check_in_time', 'day_use_check_out_time', 'day_use_check_in_time', 'day_use_same_day_arrival', 'queue_rooms'],
+        'room_status' => ['status_after_check_in', 'status_after_check_out', 'status_after_audit_occupied', 'status_after_no_show', 'dirty_room_check_in', 'inspection_checklist'],
+        'meal_plan' => ['meal_plan', 'meal_forecast_guests', 'meals'],
+        'exchange' => ['global:exchange'],
+        'guests' => ['multiple_guest_profile', 'adults_match_linked_guests', 'show_guest_age', 'copy_guests_to_add_on', 'calculate_share_price_together'],
+        'rates' => ['calculate_rate_promotions', 'day_type_rates'],
+        'block' => ['block_code_format'],
+        'policies' => ['global:policies', 'global:billing.penalty_transaction_code', 'deposit_applied_code'],
+        'web' => ['web_reservation_type', 'web_market', 'web_source', 'web_status'],
+    ];
+
+    /** Alan türü: time, bool, status, select:a|b, code:tablo, text:N, meals (üç öğün grubu), payment_code. */
+    public const TYPES = [
+        'check_in_time' => 'time', 'check_out_time' => 'time', 'day_use_check_in_time' => 'time', 'day_use_check_out_time' => 'time',
+        'status_after_check_in' => 'status', 'status_after_check_out' => 'status', 'status_after_audit_occupied' => 'status', 'status_after_no_show' => 'status',
+        'dirty_room_check_in' => 'select:allow|warn|block', 'inspection_checklist' => 'select:optional|required',
+        'web_reservation_type' => 'code:pms_reservation_types', 'web_market' => 'code:pms_market_segments', 'web_source' => 'code:pms_source_codes',
+        'web_status' => 'select:confirmed|tentative', 'deposit_applied_code' => 'payment_code', 'block_code_format' => 'block_format', 'meals' => 'meals',
+    ];
+
+    /** @return list<string> sekmenin bu ayardaki (reservation.options) alanları; "meals" üç öğün grubudur */
+    public static function tabOptions(string $tab): array
+    {
+        $out = [];
+        foreach (self::TABS[$tab] ?? [] as $f) {
+            if ($f === 'meals') {
+                array_push($out, 'meals_first_day', 'meals_departure_day', 'meals_day_use');
+            } elseif (! str_starts_with($f, 'global:')) {
+                $out[] = $f;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, list<string>> sekmenin Genel ayarlar alanları: grup => alanlar (grup bu dalda tanımlı değilse yok) */
+    public static function tabGlobals(string $tab): array
+    {
+        $out = [];
+        foreach (self::TABS[$tab] ?? [] as $f) {
+            if (! str_starts_with($f, 'global:')) {
+                continue;
+            }
+            [$group, $field] = array_pad(explode('.', substr($f, 7), 2), 2, null);
+            $fields = GlobalSettings::GROUPS[$group] ?? null;
+            if ($fields === null || ($field !== null && ! isset($fields[$field]))) {
+                continue;
+            }
+            $out[$group] = array_values(array_unique(array_merge($out[$group] ?? [], $field ? [$field] : array_keys($fields))));
+        }
+
+        return $out;
+    }
+
+    public static function type(string $field): string
+    {
+        return self::TYPES[$field] ?? match (true) {
+            is_bool(self::DEFAULTS[$field] ?? null) => 'bool', is_array(self::DEFAULTS[$field] ?? null) => 'meals', default => 'text:20'
+        };
+    }
+
+    /**
+     * Blok kodu önerisi (Suite8 Block code format, ör. CCCDDMMYY → BBC170709): harf sayısı kadar parça; C firma, N blok adı, B rezervasyonu
+     * yapan (harf / rakam, büyük harf), D / M / Y başlangıç günü / ayı / yılı (YY iki, YYYY dört hane). Biçim dışı karakter olduğu gibi kalır.
+     */
+    public static function blockCode(string $format, ?string $company, ?string $name, ?string $booker, ?\DateTimeInterface $start): string
+    {
+        $text = fn (?string $v) => preg_replace('/[^A-Z0-9]/', '', mb_strtoupper(Str::ascii((string) $v)));
+        $out = '';
+        foreach (preg_split('/(?<=(.))(?!\1)/', mb_strtoupper($format), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $run) {
+            $n = strlen($run);
+            $out .= match ($run[0]) {
+                'C' => substr($text($company), 0, $n), 'N' => substr($text($name), 0, $n), 'B' => substr($text($booker), 0, $n),
+                'D' => $start ? substr($start->format('d'), -$n) : '', 'M' => $start ? substr($start->format('m'), -$n) : '',
+                'Y' => $start ? ($n >= 4 ? $start->format('Y') : substr($start->format('y'), -$n)) : '',
+                default => preg_replace('/[^A-Z0-9._\-]/', '', $run),
+            };
+        }
+
+        return substr($out, 0, 20);
+    }
 
     /** @return array<string, mixed> */
     public static function get(int $propertyId): array
