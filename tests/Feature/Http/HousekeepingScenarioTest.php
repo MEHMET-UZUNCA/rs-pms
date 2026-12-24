@@ -108,10 +108,12 @@ class HousekeepingScenarioTest extends DomainTestCase
         app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->set($this->property, (int) $occupied->first()->id, 'mur', true, ['user_id' => $this->user->id]);
         $this->assertNull(ReservationOptions::roomStatus($this->property, 'status_after_audit_occupied'));
 
+        $lastLog = (int) DB::table('pms_room_status_logs')->max('id');   // demo girişlerinin (check_in) satırları sayılmaz
+
         $this->audit();
 
         $this->assertSame(['inspected'], DB::table('pms_rooms')->whereIn('id', $occupied->pluck('id'))->pluck('hk_status')->unique()->values()->all());
         $this->assertSame('mur', DB::table('pms_rooms')->where('id', $occupied->first()->id)->value('service_flag'));
-        $this->assertFalse(DB::table('pms_room_status_logs')->whereIn('room_id', $occupied->pluck('id'))->where('field', 'hk_status')->exists());
+        $this->assertFalse(DB::table('pms_room_status_logs')->where('id', '>', $lastLog)->whereIn('room_id', $occupied->pluck('id'))->where('field', 'hk_status')->exists());
     }
 }

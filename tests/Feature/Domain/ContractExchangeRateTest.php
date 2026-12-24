@@ -14,6 +14,7 @@ use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Services\DepositPolicyService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Services\StayAmounts;
 use App\Models\User;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
@@ -108,6 +109,19 @@ class ContractExchangeRateTest extends DomainTestCase
         $this->rate('2026-12-01', 45);
         $this->assertSame(45.0, ContractExchangeRate::rate($this->res->fresh(), 'EUR', '2026-12-02'));
         $this->assertIsArray(app(HouseStatusService::class)->compute($this->property));
+    }
+
+    /** Kartın ek ücretleri (StayAmounts) ve gece kapanışı aynı kurla: sözleşme 40, günün kuru 44. */
+    public function test_extra_charges_on_the_card_use_the_contract_rate_like_the_night_audit(): void
+    {
+        $package = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'FXEX', 'name' => 'Ek', 'type' => 'addon', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $package, 'transaction_code_id' => $this->code('100'), 'amount_adult' => 10, 'calc' => 'per_room']);
+        DB::table('pms_reservation_packages')->insert(['reservation_id' => $this->res->id, 'package_id' => $package, 'quantity' => 1, 'date_from' => '2026-12-01', 'date_to' => '2026-12-01']);
+
+        $card = app(StayAmounts::class)->for($this->res->fresh())['extras']['2026-12-01'];
+        $this->assertSame(400.0, $card);   // 10 EUR × 40; günün kuruyla 440 olurdu
+        $this->postNight();
+        $this->assertSame($card, round((float) DB::table('pms_postings')->where('package_id', $package)->sum('amount'), 2));
     }
 
     public function test_imported_fidelio_night_keeps_its_own_rate_until_a_contract_is_made_in_rs_pms(): void

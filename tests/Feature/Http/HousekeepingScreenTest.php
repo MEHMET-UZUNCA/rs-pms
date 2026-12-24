@@ -94,8 +94,8 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->room('1102')->id], 'code' => 'CLEAR']);
         $this->assertSame([null, null], [$this->room('1102')->hk_flag, $this->room('1102')->service_flag]);
 
-        $this->assertSame(['dirty', 'clean'], [DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->orderBy('id')->value('from_value'),
-            DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->orderBy('id')->value('to_value')]);
+        $this->assertSame(['dirty', 'clean'], [DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->where('source', 'manual')->orderBy('id')->value('from_value'),
+            DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->where('source', 'manual')->orderBy('id')->value('to_value')]);
         $this->actingAs($this->user)->post('/housekeeping/status', ['code' => 'CL'])->assertSessionHasErrors('rooms');
     }
 

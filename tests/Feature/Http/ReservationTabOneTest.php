@@ -10,6 +10,7 @@ use App\Domain\Reservations\Services\MealPlanService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -97,6 +98,23 @@ class ReservationTabOneTest extends DomainTestCase
         $this->assertSame([2175.0, 1000.0], $this->requests($r));
         app(DepositPolicyService::class)->sync($r->fresh());
         $this->assertSame([2000.0, 1000.0], $this->requests($r));
+    }
+
+    /** Suite8 Policies 6: depozito Do nothing (ya da yalnız yeni rezervasyon) iken sabit ücret eklemek / silmek talebi değiştirmez. */
+    public function test_fixed_charge_does_not_touch_deposits_when_the_policy_action_is_do_nothing(): void
+    {
+        $this->percentPolicy($this->rate);
+        $r = $this->book();
+        foreach ([['deposit_action' => 'none'], ['deposit_action' => 'automatic', 'deposit_disable_existing' => true]] as $policies) {
+            GlobalSettings::save($this->property, 'policies', $policies, null);
+            $id = $this->charge($r, 'daily', 100);
+            $this->assertSame([2000.0, 1000.0], $this->requests($r));
+            app(FixedChargeService::class)->delete($r, $id);
+            $this->assertSame([2000.0, 1000.0], $this->requests($r));
+        }
+        GlobalSettings::save($this->property, 'policies', ['deposit_disable_existing' => false], null);
+        $this->charge($r, 'daily', 100);
+        $this->assertSame([2200.0, 1000.0], $this->requests($r));
     }
 
     /** Dövizli konaklama fiyat kodu kuruyla otel parasına çevrilir; sabit ücret zaten otel parasındadır, vergi hariç kodda vergi eklenir. */
