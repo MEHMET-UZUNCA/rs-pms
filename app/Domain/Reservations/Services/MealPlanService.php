@@ -101,7 +101,7 @@ class MealPlanService
     }
 
     /**
-     * Gün gün öğün sayıları: [tarih => [meal => [adults, children]]], ayrıca pansiyon bazında gece sayısı.
+     * Gün gün öğün sayıları (rezervasyonlar + öğün planına eklenen bloklar): [tarih => [meal => [adults, children]]], ayrıca pansiyon bazında gece sayısı.
      *
      * @return array<string, array<string, array{adults: int, children: int}>>
      */
@@ -160,6 +160,66 @@ class MealPlanService
             }
         }
 
+        if ($options['blocks_in_meal_plan']) {
+            foreach ($this->blocks($propertyId, $from, $to) as $block) {
+                foreach ($block['meals'] as $date => $meals) {
+                    foreach ($meals as $meal => $adults) {
+                        $days[$date][$meal]['adults'] += $adults;
+                    }
+                }
+            }
+        }
+
         return $days;
+    }
+
+    /**
+     * Öğün planına eklenen bloklar (Suite8 Blocks in meal plan forecast; blokta "Add to mealplan"): yalnız alınmamış ve bırakılmamış odalar
+     * (kota − alınan − bırakılan). Alınan oda kendi rezervasyonuyla sayılır, burada sayılmaz; geçmiş gecenin boş odası gelmemiştir, sayılmaz.
+     * Oda başına kişi blokta tutulmaz: "bloktan al" ekranının varsayılanı (2 yetişkin). Pansiyon bloğun fiyat kodunun pansiyonudur. Gece başı oda
+     * sayısı bir öncekinden azsa fark çıkış günü, çoksa fark giriş günü öğünleriyle sayılır.
+     *
+     * @return list<array{id: int, code: string, name: string, board: ?string, room_nights: int, adults: int, meals: array<string, array<string, int>>}>
+     */
+    public function blocks(int $propertyId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $options = ReservationOptions::get($propertyId);
+        if (! $options['blocks_in_meal_plan']) {
+            return [];
+        }
+        $bd = substr((string) DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date'), 0, 10);
+        $blocks = DB::table('pms_blocks as b')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'b.rate_code_id')
+            ->leftJoin('pms_packages as pk', fn ($j) => $j->on('pk.id', '=', 'rc.package_id')->where('pk.type', 'board'))
+            ->where('b.property_id', $propertyId)->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')->where('b.include_in_meal_plan', true)
+            ->where('b.start_date', '<=', $to->toDateString())->where('b.end_date', '>=', $from->toDateString())->orderBy('b.start_date')->orderBy('b.code')
+            ->get(['b.id', 'b.code', 'b.name', 'pk.code as board', 'pk.includes_breakfast as breakfast', 'pk.includes_lunch as lunch', 'pk.includes_dinner as dinner']);
+        $rooms = DB::table('pms_block_inventory')->whereIn('block_id', $blocks->pluck('id'))->where('date', '>=', max($bd, $from->subDay()->toDateString()))
+            ->where('date', '<=', $to->toDateString())->whereRaw('allotted > picked_up + released')
+            ->get(['block_id', 'room_type_id', 'date', DB::raw('allotted - picked_up - released AS rooms')])->groupBy('block_id');
+        $out = [];
+        foreach ($blocks as $b) {
+            $row = ['id' => (int) $b->id, 'code' => $b->code, 'name' => $b->name, 'board' => $b->board, 'room_nights' => 0, 'adults' => 0, 'meals' => []];
+            foreach (($rooms[$b->id] ?? collect())->groupBy('room_type_id') as $nights) {
+                $left = $nights->mapWithKeys(fn ($n) => [substr((string) $n->date, 0, 10) => (int) $n->rooms]);
+                for ($d = $from; $d->lte($to); $d = $d->addDay()) {
+                    $key = $d->toDateString();
+                    [$last, $tonight] = [$left[$d->subDay()->toDateString()] ?? 0, $left[$key] ?? 0];
+                    $row['room_nights'] += $tonight;
+                    $stay = min($last, $tonight);
+                    foreach (self::MEALS as $meal) {
+                        $count = $b->{$meal} ? $stay + ($options['meals_first_day'][$meal] ? $tonight - $stay : 0) + ($options['meals_departure_day'][$meal] ? $last - $stay : 0) : 0;
+                        if ($count > 0) {
+                            $row['meals'][$key][$meal] = ($row['meals'][$key][$meal] ?? 0) + $count * BlockService::DEFAULT_ADULTS;
+                        }
+                    }
+                }
+            }
+            $row['adults'] = $row['room_nights'] * BlockService::DEFAULT_ADULTS;
+            if ($row['room_nights'] > 0 || $row['meals']) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
     }
 }

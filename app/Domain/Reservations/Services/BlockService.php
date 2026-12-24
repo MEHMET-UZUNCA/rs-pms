@@ -33,6 +33,9 @@ use Illuminate\Support\Facades\Gate;
  */
 class BlockService
 {
+    /** Bloktan alınan odada kişi verilmediyse; öğün tahmininde alınmamış oda da böyle sayılır. */
+    public const DEFAULT_ADULTS = 2;
+
     public const TYPES = ['group', 'allotment'];
 
     public const STATUSES = ['tentative', 'definite', 'cancelled'];
@@ -382,7 +385,7 @@ class BlockService
                 $profileId = $this->guestProfile($block, $names[$i] ?? null, $userId);
                 $open = fn () => $this->reservations->create([
                     'property_id' => $block->property_id, 'profile_id' => $profileId, 'room_type_id' => $roomTypeId, 'rate_code_id' => $block->rate_code_id,
-                    'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString(), 'adults' => (int) ($extra['adults'] ?? 2),
+                    'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString(), 'adults' => (int) ($extra['adults'] ?? self::DEFAULT_ADULTS),
                     'reservation_type_id' => $extra['reservation_type_id'], 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id,
                     'block_id' => $block->id, 'group_profile_id' => $block->group_profile_id,
                     'agent_profile_id' => $this->profileType($block->profile_id) === 'travel_agent' ? $block->profile_id : null,

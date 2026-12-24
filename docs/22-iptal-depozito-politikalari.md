@@ -43,6 +43,12 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Gereken tutar ödenenin altına iner ya da kural kalkarsa kısmi ödenmiş talep silinmez, ödenen kadarıyla "ödendi" kapanır.
   - Elle açılan talebe (kuralı boş) dokunulmaz.
   - Artık gerekmeyen bekleyen talep silinir.
+- **Yüzde ve sabit ücretler (Suite8 Add fixed charges to total amount for deposits; varsayılan açık, `deposit_include_fixed_charges`):**
+  yüzde kuralı oda tutarı + konaklamanın sabit ücretleri üzerinden hesaplanır. Sabit ücret kaç gece yazılacaksa (bir kez / her gece /
+  haftalık, konaklama içinde) o kadar sayılır, adet × tutar, vergi hariç kodda vergi dahil; tutarı zaten otel para birimindedir, dövizli oda
+  geceleri fiyat kodu kuruyla çevrilir. Sabit ücret eklenince ve silinince talep yenilenir. "İlk N gece" ve "sabit tutar" kuralları
+  değişmez. Sürüm yükseltmede ya da ayar değişince var olan bekleyen talepler toplu değişmez; rezervasyon işlem görünce (tarih, fiyat, sabit
+  ücret) yenilenir.
 - Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
 - Rezervasyon kapanınca (iptal, no-show, çıkış) bekleyen bütün talepler, elle açılmış olanlar da, `cancelled` olur; kısmi ödenmiş olan ödenen
   kadarıyla "ödendi" kapanır.

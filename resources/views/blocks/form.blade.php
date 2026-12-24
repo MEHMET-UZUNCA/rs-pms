@@ -41,6 +41,14 @@
                 <select id="market_segment_id" name="market_segment_id" class="input" required><option value=""></option>@foreach ($segments as $x)<option value="{{ $x->id }}" @selected($sel('market_segment_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select></div>
             <div><label class="field-label" for="source_code_id">{{ __('pms.card.source') }} *</label>
                 <select id="source_code_id" name="source_code_id" class="input" required><option value=""></option>@foreach ($sources as $x)<option value="{{ $x->id }}" @selected($sel('source_code_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select></div>
+            {{-- Suite8 Reservation 1: Groups Nationality Handling, Blocks in meal plan forecast (Add to mealplan). Seçenek kapalıysa alan gönderilmez, kayıtlı değer kalır --}}
+            @if ($options['group_nationality'])
+                <div class="col-span-2"><label class="field-label" for="nationality_code" title="{{ __('pms.block.nationality_hint') }}">{{ __('pms.block.nationality') }}</label>
+                    <select id="nationality_code" name="nationality_code" class="input @error('nationality_code') input-error @enderror"><option value=""></option>@foreach ($countries as $c)<option value="{{ $c->code }}" @selected($v('nationality_code') === $c->code)>{{ $c->code }} {{ app()->getLocale() === 'tr' ? $c->name_tr : $c->name_en }}</option>@endforeach</select></div>
+            @endif
+            @if ($options['blocks_in_meal_plan'])
+                <label class="col-span-2 flex items-center gap-2 self-end h-8" title="{{ __('pms.block.meal_plan_hint') }}"><input type="hidden" name="include_in_meal_plan" value="0"><input type="checkbox" name="include_in_meal_plan" value="1" @checked($v('include_in_meal_plan'))> {{ __('pms.block.meal_plan') }}</label>
+            @endif
             <div class="col-span-2 md:col-span-4"><label class="field-label" for="notes">{{ __('pms.block.notes') }}</label><textarea id="notes" name="notes" rows="3" class="input !h-auto py-1">{{ $v('notes') }}</textarea></div>
         </section>
         <section class="win !min-h-fit p-3 content-start">

@@ -21,6 +21,7 @@ use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Services\StayAmounts;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Domain\Reservations\Support\ShareRate;
@@ -691,6 +692,7 @@ class ReservationCardController extends Controller
             'packageChoices' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'addon')->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'rateReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'rate_override')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
+            'amounts' => $reservation->exists ? app(StayAmounts::class)->for($reservation) : null, 'baseCurrency' => app(Property::class)->base_currency,   // Suite8 Show original rate amount / sum of extra charges
             'checkOutTime' => ReservationOptions::get($p)['check_out_time'],
             'exemptions' => self::exemptionEditable() || $reservation->tax_exemption_id
                 ? TaxExemptionService::options($p, $reservation->tax_exemption_id) : collect(),

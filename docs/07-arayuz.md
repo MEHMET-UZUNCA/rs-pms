@@ -323,6 +323,28 @@ Kontrol anındaki kalan geliş / çıkış raporu (pending_movements) uzatmadan 
 satırda ya da rezervasyon kartında girilir, değişiklik kaydına girer. *Kesinleştir* navigatördeki `Alt+W` ile aynı işlemdir. Hızlı Rezervasyon'da
 dolu oda tipinin yanında *Bekleme Listesi* düğmesi kartı işaretli açar.
 
+**İptalden sonra bekleme listesi (Suite8 Display acceptable reservations automatically):** navigatörden ya da karttan iptal edilen
+rezervasyonun gecelerine rastlayan, kalış boyunca oda tipinde boş oda bulunan (*Boş oda* ≥ 1) bekleme listesi kayıtları iptal iletisinin
+altında gösterilir. Geliş ve çıkışı iptal edilenle birebir aynı olanlar öncelik, sonra kayıt sırasıyla listelenir (*Kesinleştir* düğmesiyle);
+yalnız başka tarihliler varsa sayısı ve bekleme listesi bağlantısı. Oda tutmayan kaydın (bekleme listesi, inquiry) iptalinde ileti çıkmaz.
+Kendiliğinden kesinleştirme yoktur. Ayar: `show_acceptable_waitlist`.
+
+**Rezervasyon seçenekleri, Fidelio Reservation 1 karşılıkları** (Ayarlar → Rezervasyon seçenekleri; varsayılanlar otelin Fidelio ekranından):
+
+| Suite8 | Anahtar | Varsayılan | RS PMS'te |
+|---|---|---|---|
+| Add fixed charges to total amount for deposits | `deposit_include_fixed_charges` | açık | yüzdeyle istenen depozito, docs/22 |
+| Display acceptable reservations automatically | `show_acceptable_waitlist` | açık | yukarıda |
+| Blocks in meal plan forecast | `blocks_in_meal_plan` | açık | öğün sayılarına *Öğün planına ekle* işaretli blokun alınmamış ve bırakılmamış odaları girer |
+| Include by default | `block_meal_plan_default` | kapalı | yeni blok formunda işaretin ilk hâli; var olan bloklar değişmez |
+| Show original rate amount | `show_original_rate` | açık | kartta elle fiyatlı gece varsa kodun asıl fiyatı (toplam ve fiyat sekmesinde gece gece) |
+| Show sum of extra charges | `show_extra_charges` | açık | kartta fiyata dahil olmayan paketler + sabit ücretler + ücretli envanter kalemleri (toplam ve gece gece), otel para biriminde |
+| Groups Nationality Handling | `group_nationality` | açık | blok formunda *Grubun uyruğu*; üyenin profiline yazılmaz (kılavuzda böyle bir kural yok) |
+
+Öğün tahmininde blokun kişi sayısı tutulmadığından oda başına 2 yetişkin (bloktan alma ekranının varsayılanı), pansiyon olarak bloğun fiyat
+kodunun pansiyonu alınır; giriş / çıkış günü öğünleri rezervasyonlardaki kuralla sayılır. Alınan oda kendi rezervasyonuyla sayılır, geçmiş
+gecenin alınmamış odası sayılmaz. Öğün sayıları ekranı hangi bloğun kaç oda-geceyle girdiğini ayrıca listeler.
+
 **Bekleme listesinin süresi (HATA-123):** no-show adımı önce gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi (`waitlist`) rezervasyonlarını
 iptal eder: iptal sebebi `WLX` "Waitlist expired" (iptal sebeplerinde yoksa kapanış oluşturur), iptal numarası verilir, ceza yazılmaz, durum
 geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitlist_cancelled`) ve ekranda no-show adımının altında listelenir; günün

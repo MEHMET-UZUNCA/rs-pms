@@ -23,6 +23,8 @@
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.rooming_due') }}</div><div @class(['text-danger font-semibold' => $block->rooming_list_due && $block->rooming_list_due->lte($bd)])>{{ $d($block->rooming_list_due) }}</div></div>
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.deposit_due') }}</div><div>{{ $d($block->deposit_due_date) }}</div></div>
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.attrition') }}</div><div>{{ $block->attrition_pct !== null ? rtrim(rtrim((string) $block->attrition_pct, '0'), '.').' %' : '—' }}</div></div>
+                @if ($block->nationality_code)<div><div class="text-muted text-[12px]">{{ __('pms.block.nationality') }}</div><div data-block-nationality>{{ $block->nationality_code }}</div></div>@endif
+                @if ($block->include_in_meal_plan)<div><div class="text-muted text-[12px]">{{ __('pms.block.meal_plan') }}</div><div>{{ __('pms.common.yes') }}</div></div>@endif
                 <div class="col-span-2"><div class="text-muted text-[12px]">{{ __('pms.block.master') }}</div>
                     <div>@if ($master)<x-route-link class="text-brand-600 hover:underline font-semibold" :href="route('billing.account', $master)">{{ $master->folio_number }} {{ $master->name }}</x-route-link> · {{ number_format((float) $master->balance, 2, ',', '.') }}@else<span class="text-muted">{{ __('pms.block.no_master') }}</span>@endif</div></div>
                 @if ($block->status === 'tentative' && $members->whereIn('status', ['in_house', 'checked_out'])->isNotEmpty())

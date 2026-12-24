@@ -202,7 +202,8 @@ return [
         'reservation_type' => 'Rezervasyon tipi', 'market' => 'Pazar segmenti', 'source' => 'Kaynak', 'company' => 'Şirket',
         'eta' => 'Geliş saati (ETA)', 'etd' => 'Çıkış saati (ETD)', 'late_co' => 'Geç çıkış', 'etd_hint' => ':time sonrası geç çıkıştır',
         'agent' => 'Acente', 'guarantee' => 'Garanti', 'room_type_mismatch' => ':room odası :type tipinde; oda tipini değiştirin ya da başka oda seçin.', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Misafir rezervasyonsuz geldi (House Status ekranında walk-in olarak sayılır).', 'credit_limit' => 'Kredi limiti', 'room_charges' => 'Oda hesabına izin ver (Simphony)',
-        'total' => 'Toplam', 'nights_total' => 'Oda geliri', 'status_history' => 'Durum geçmişi',
+        'total' => 'Toplam', 'original_rate' => 'Kodun asıl fiyatı', 'original_rate_hint' => 'Fiyat kodunun fiyatı; elle fiyat girilmiş gece varsa görünür. Toplamda elle fiyatı olmayan geceler kendi tutarıyla sayılır.',
+        'extra_charges' => 'Ek ücretler', 'extra_charges_hint' => 'Konaklama boyunca fiyata dahil olmayan paketler, sabit ücretler ve ücretli envanter kalemleri; otel para biriminde, vergi dahil.', 'nights_total' => 'Oda geliri', 'status_history' => 'Durum geçmişi',
         'guest_comments' => 'Açıklama (misafir)', 'internal_notes' => 'İç notlar',
         'stay_date' => 'Tarih', 'amount' => 'Fiyat', 'net' => 'Net (vergi hariç)', 'net_hint' => 'Gece fiyatının vergisi düşülmüş tutarı (fiyat kodunun oda ücreti vergi oranıyla); dahil paket ayrılmaz.', 'package_hint' => 'Bir gecelik pansiyon tutarı, gecenin dövizinde. Fiyata dahilse Fiyat sütununun içindedir. Yazılmamış gecede güncel kurla hesaplanır.', 'currency' => 'Döviz', 'package' => 'Paket', 'overridden' => 'Elle',
         'not_yet' => 'Bu sekme sırası gelince açılacak.', 'save' => 'Kaydet', 'new_reservation' => 'Yeni rezervasyon',
@@ -442,6 +443,9 @@ return [
         'inspection_checklist' => 'Inspected öncesi kontrol listesi',   // B5
         'checklist' => ['optional' => 'İsteğe bağlı — Varsayılan (Suite8)', 'required' => 'Zorunlu'],   // B5
         'day_use_same_day_arrival' => 'Günübirlik odaya aynı gün geceleyecek misafir gelebilir (uyarıyla)',
+        'deposit_include_fixed_charges' => 'Yüzdeyle istenen depozitoya sabit ücretleri de kat', 'show_acceptable_waitlist' => 'İptalden sonra kabul edilebilen bekleme listesi kayıtlarını göster',
+        'show_original_rate' => 'Rezervasyonda fiyat kodunun asıl fiyatını göster', 'show_extra_charges' => 'Rezervasyonda ek ücretlerin toplamını göster',
+        'group_nationality' => 'Grup ve bloklarda uyruk alanı', 'blocks_in_meal_plan' => 'Öğün sayılarında bloklar', 'block_meal_plan_default' => 'Yeni blok öğün planına ekli gelsin',
         'calculate_share_price_together' => 'Paylaşım fiyatını birlikte hesapla (Calculate Share Price Together)',
         'calculate_share_price_together_hint' => 'Açıkken paylaşım fiyatı seçilen odada fiyat, odadaki toplam kişiye göre hesaplanır: bölüşmede her kayıt kendi kişi sayısı kadarını, tam fiyatta ödeyen kayıt tamamını öder. Var olan paylaşımlar kendiliğinden yeniden hesaplanmaz; kartta "Fiyatı uygula" ile yenilenir.',
     ],
@@ -555,6 +559,7 @@ return [
 
     'meal' => [
         'title' => 'Öğün sayıları (Meal Plan)', 'subtitle' => 'Multiboard: mutfak için gün gün öğün sayıları', 'days' => 'Gün', 'adults' => 'Yetişkin', 'children' => 'Çocuk', 'total' => 'Toplam',
+        'blocks' => 'Bloklar (alınmamış odalar)', 'block' => 'Blok', 'blocks_hint' => '"Öğün planına ekle" işaretli bloklar öğün sayılarının içindedir: alınmamış ve bırakılmamış odalar, oda başına :adults yetişkin, bloğun fiyat kodunun pansiyonu. Alınan oda kendi rezervasyonuyla sayılır.',
         'by_board' => 'Pansiyona göre oda-gece', 'room_nights' => 'Oda-gece', 'meals' => 'Öğünler', 'change' => 'Gecelerin pansiyonunu değiştir', 'apply' => 'Uygula',
         'save_first' => 'Önce rezervasyonu kaydedin.', 'changed' => ':count gecenin pansiyonu değiştirildi.',
         'adjust_rate' => 'Pansiyon farkını fiyata yansıt', 'rate_adjusted' => 'Fiyat farkı: :amount :currency.', 'price_hint' => 'Seçili gecelerin pansiyonu değişir (öğün sayıları buna göre). “Fiyata yansıt” işaretliyse eski ve yeni pansiyon değeri arasındaki fark (paket elemanları × kişi) kaydı atılmamış her gecenin fiyatına eklenir; gece elle fiyat olur.',
@@ -655,6 +660,8 @@ Kaya, Ayşe
         'routed' => ':count rezervasyonun oda ve pansiyon ücreti ana hesaba yazılacak, ana folyo no :folio.', 'unrouted' => ':count rezervasyonun yönlendirmesi kaldırıldı.',
         'select_members' => 'En az bir rezervasyon seçin.',
         'dirty_skipped' => 'Kirli odalı üyeler girilmedi (yetki yok): :list',
+        'nationality' => 'Grubun uyruğu', 'nationality_hint' => 'Grubun bilgisidir; üyelerin profiline yazılmaz.',
+        'meal_plan' => 'Öğün planına ekle', 'meal_plan_hint' => 'Bloğun henüz alınmamış odaları öğün sayılarına girer.',
         'rooming_due' => 'İsim listesi son tarihi',
         'deposit_due' => 'Depozito son tarihi',
         'attrition' => 'Attrition (%)',
@@ -887,6 +894,9 @@ Kaya, Ayşe
             'reversal_of_id' => 'Ters kaydı olduğu hareket', 'attachable_type' => 'Eklendiği kayıt türü', 'attachable_id' => 'Eklendiği kayıt no',
             'file_name' => 'Dosya adı', 'mime' => 'Dosya türü', 'size' => 'Dosya boyutu', 'uploaded_by' => 'Yükleyen', 'deleted_by' => 'Silen',
             'purged_at' => 'Dosyanın kaldırılma zamanı', 'end_date' => 'Bitiş tarihi', 'rooming_list_due' => 'İsim listesi son tarihi',
+            'include_in_meal_plan' => 'Öğün planına ekle', 'deposit_include_fixed_charges' => 'Depozitoda sabit ücretler', 'show_acceptable_waitlist' => 'Kabul edilebilen bekleme listesini göster',
+            'show_original_rate' => 'Asıl fiyatı göster', 'show_extra_charges' => 'Ek ücretleri göster', 'group_nationality' => 'Grup uyruk alanı', 'blocks_in_meal_plan' => 'Öğün sayılarında bloklar',
+            'block_meal_plan_default' => 'Yeni blok öğün planına ekli',
             'master_reservation_id' => 'Ana rezervasyon', 'master_folio_id' => 'Ana hesap', 'attrition_pct' => 'Cezasız düşme oranı (%)',
             'deposit_due_date' => 'Depozito son tarihi', 'deposit_required' => 'İstenen depozito', 'booker_name' => 'Rezervasyonu yapan',
             'channel_code_id' => 'Kanal', 'external_reference' => 'Dış referans', 'web_reference' => 'Web referansı', 'metric' => 'Ölçü',
@@ -2313,7 +2323,9 @@ Kaya, Ayşe
         'revoke' => 'İptal et', 'revoked' => 'Anahtar iptal edildi: :name', 'revoke_confirm' => '":name" anahtarı iptal edilsin mi? Onu kullanan sistemin erişimi hemen kesilir, anahtar yeniden açılamaz.',
         'hint' => 'Anahtarın yalnız özeti saklanır. Yenilemek için yeni anahtar oluşturun, kullanan sunucuya yazın, sonra eskisini iptal edin. Kapsam ve süre sonradan değişmez. Boş sınırda varsayılan geçerlidir.'],
     'waitlist' => ['subtitle' => 'Bekleme listesindeki rezervasyonlar, gelişe ve önceliğe göre', 'priority' => 'Öncelik', 'reason' => 'Bekleme nedeni', 'from' => 'Geliş (ilk)', 'to' => 'Geliş (son)',
-        'free' => 'Boş oda', 'free_hint' => 'Oda tipinin kalış boyunca en düşük boş oda sayısı', 'confirm' => 'Kesinleştir', 'none' => 'Bekleme listesinde rezervasyon yok.',
+        'free' => 'Boş oda', 'acceptable_title' => 'Aynı tarihler için bekleme listesinde artık kabul edilebilen rezervasyonlar:', 'acceptable_msg' => 'Bekleme listesinde kabul edilebilen :count rezervasyon var.',
+        'acceptable_more' => 'Bekleme listesinde başka tarihli, kabul edilebilen :count rezervasyon daha var.', 'acceptable_open' => 'Bekleme listesini aç',
+        'free_hint' => 'Oda tipinin kalış boyunca en düşük boş oda sayısı', 'confirm' => 'Kesinleştir', 'none' => 'Bekleme listesinde rezervasyon yok.',
         'past' => 'geliş tarihi geçti', 'hint' => 'Öncelik 1 en öndedir. Bekleme listesi envanter düşmez; kesinleştirirken müsaitlik denetlenir.',
         'err_status' => 'Rezervasyon artık bekleme listesinde değil.'],
     // Ayarlar menüsü araması: ekran başına eş sözcükler (SetupMenu::searchText; anahtar = ekran etiketinin dil anahtarı, nokta yerine _)

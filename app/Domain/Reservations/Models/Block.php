@@ -26,6 +26,7 @@ class Block extends Model
             'rooming_list_due' => DateOnly::class,
             'deposit_due_date' => DateOnly::class,
             'deducts_inventory' => 'boolean',
+            'include_in_meal_plan' => 'boolean',
         ];
     }
 }

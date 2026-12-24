@@ -202,7 +202,8 @@ return [
         'reservation_type' => 'Reservation Type', 'market' => 'Market Segment', 'source' => 'Source', 'company' => 'Company',
         'eta' => 'Arrival time (ETA)', 'etd' => 'Departure time (ETD)', 'late_co' => 'Late C/O', 'etd_hint' => 'Later than :time is a late check-out',
         'agent' => 'Travel Agent', 'guarantee' => 'Guarantee', 'room_type_mismatch' => 'Room :room is a :type room; change the room type or choose another room.', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Guest arrived without a reservation (counted as walk-in in House Status).', 'credit_limit' => 'Credit Limit', 'room_charges' => 'Allow room charges (Simphony)',
-        'total' => 'Total', 'nights_total' => 'Room revenue', 'status_history' => 'Status history',
+        'total' => 'Total', 'original_rate' => 'Original rate', 'original_rate_hint' => 'Price of the rate code; shown when nights have a manual price. The total takes nights without a manual price at their own amount.',
+        'extra_charges' => 'Extra charges', 'extra_charges_hint' => 'Packages not included in the rate, fixed charges and priced inventory items over the stay, in hotel currency, tax included.', 'nights_total' => 'Room revenue', 'status_history' => 'Status history',
         'guest_comments' => 'Comments (guest)', 'internal_notes' => 'Internal notes',
         'stay_date' => 'Date', 'amount' => 'Rate', 'net' => 'Net (excl. tax)', 'net_hint' => 'The night rate without tax (at the room charge tax rate of the rate code); an included package is not separated.', 'package_hint' => 'Board amount for one night, in the currency of the night. If it is included in the rate, it is part of the Rate column. For nights not yet posted it uses the current exchange rate.', 'currency' => 'Currency', 'package' => 'Package', 'overridden' => 'Manual',
         'not_yet' => 'This tab is not available yet.', 'save' => 'Save', 'new_reservation' => 'New Reservation',
@@ -442,6 +443,9 @@ return [
         'inspection_checklist' => 'Checklist before Inspected',   // B5
         'checklist' => ['optional' => 'Optional — Default (Suite8)', 'required' => 'Required'],   // B5
         'day_use_same_day_arrival' => 'Overnight arrival allowed in a day-use room on the same day (with a warning)',
+        'deposit_include_fixed_charges' => 'Add fixed charges to the total amount for deposits (percent rules)', 'show_acceptable_waitlist' => 'Show acceptable waitlist reservations after a cancellation',
+        'show_original_rate' => 'Show the original rate amount on the reservation', 'show_extra_charges' => 'Show the sum of extra charges on the reservation',
+        'group_nationality' => 'Nationality field on groups and blocks', 'blocks_in_meal_plan' => 'Blocks in the meal plan forecast', 'block_meal_plan_default' => 'New blocks are added to the meal plan by default',
         'calculate_share_price_together' => 'Calculate share price together',
         'calculate_share_price_together_hint' => 'When on, a shared room with a share price is priced for the total number of persons: when split, each reservation pays for its own persons; with full price, the paying reservation pays all of it. Existing shares are not recalculated; use "Apply price" on the card.',
     ],
@@ -555,6 +559,7 @@ return [
 
     'meal' => [
         'title' => 'Meal Plan Forecast', 'subtitle' => 'Multiboard: meals per day for the kitchen', 'days' => 'Days', 'adults' => 'Adults', 'children' => 'Children', 'total' => 'Total',
+        'blocks' => 'Blocks (rooms not picked up)', 'block' => 'Block', 'blocks_hint' => 'Blocks marked "Add to meal plan" are in the meal counts: rooms neither picked up nor released, :adults adults per room, board of the block rate code. Picked-up rooms are counted with their own reservation.',
         'by_board' => 'Room nights by board', 'room_nights' => 'Room nights', 'meals' => 'Meals', 'change' => 'Change board for nights', 'apply' => 'Apply',
         'save_first' => 'Save the reservation first.', 'changed' => 'Board changed for :count nights.',
         'adjust_rate' => 'Adjust rate by board difference', 'rate_adjusted' => 'Rate difference: :amount :currency.', 'price_hint' => 'The board of the selected nights changes (meal counts follow). With “Adjust rate” the difference between the old and new board value (package elements × persons) is added to each night not yet posted; the night becomes a manual rate.',
@@ -655,6 +660,8 @@ Müller, Anna
         'routed' => 'Room and board charges of :count reservations go to the master account, master folio no. :folio.', 'unrouted' => 'Routing removed from :count reservations.',
         'select_members' => 'Select at least one reservation.',
         'dirty_skipped' => 'Members with dirty rooms were not checked in (no permission): :list',
+        'nationality' => 'Group nationality', 'nationality_hint' => 'Information on the group; it is not written to the profiles of the members.',
+        'meal_plan' => 'Add to meal plan', 'meal_plan_hint' => 'Rooms of the block not yet picked up are counted in the meal plan forecast.',
         'rooming_due' => 'Rooming list due',
         'deposit_due' => 'Deposit due',
         'attrition' => 'Attrition (%)',
@@ -886,6 +893,9 @@ Müller, Anna
             'reversal_of_id' => 'Reversal of posting', 'attachable_type' => 'Attached to (type)', 'attachable_id' => 'Attached to (record no.)',
             'file_name' => 'File name', 'mime' => 'File type', 'size' => 'File size', 'uploaded_by' => 'Uploaded by', 'deleted_by' => 'Deleted by',
             'purged_at' => 'File removed at', 'end_date' => 'End date', 'rooming_list_due' => 'Rooming list due',
+            'include_in_meal_plan' => 'Add to meal plan', 'deposit_include_fixed_charges' => 'Fixed charges in deposits', 'show_acceptable_waitlist' => 'Show acceptable waitlist reservations',
+            'show_original_rate' => 'Show original rate', 'show_extra_charges' => 'Show extra charges', 'group_nationality' => 'Group nationality field', 'blocks_in_meal_plan' => 'Blocks in meal plan forecast',
+            'block_meal_plan_default' => 'New blocks in the meal plan by default',
             'master_reservation_id' => 'Master reservation', 'master_folio_id' => 'Master account', 'attrition_pct' => 'Attrition %',
             'deposit_due_date' => 'Deposit due date', 'deposit_required' => 'Required deposit', 'booker_name' => 'Booker',
             'channel_code_id' => 'Channel', 'external_reference' => 'External reference', 'web_reference' => 'Web reference', 'metric' => 'Figure',
@@ -2310,7 +2320,9 @@ Müller, Anna
         'revoke' => 'Revoke', 'revoked' => 'Key revoked: :name', 'revoke_confirm' => 'Revoke the key ":name"? The system using it loses access immediately and the key cannot be reactivated.',
         'hint' => 'Only a hash of the key is stored. To renew a key, create a new one, enter it on the server that uses it, then revoke the old one. Scope and expiry cannot be changed afterwards. Empty limits use the defaults.'],
     'waitlist' => ['subtitle' => 'Waitlisted reservations by arrival and priority', 'priority' => 'Priority', 'reason' => 'Waitlist reason', 'from' => 'Arrival from', 'to' => 'Arrival to',
-        'free' => 'Free rooms', 'free_hint' => 'Lowest number of free rooms of the room type over the stay', 'confirm' => 'Confirm', 'none' => 'No waitlisted reservations.',
+        'free' => 'Free rooms', 'acceptable_title' => 'Waitlisted reservations for the same dates can now be accepted:', 'acceptable_msg' => 'The waitlist has :count reservation(s) that can be accepted.',
+        'acceptable_more' => 'The waitlist also has :count reservation(s) with other dates that can be accepted.', 'acceptable_open' => 'Open the waitlist',
+        'free_hint' => 'Lowest number of free rooms of the room type over the stay', 'confirm' => 'Confirm', 'none' => 'No waitlisted reservations.',
         'past' => 'arrival date has passed', 'hint' => 'Priority 1 comes first. Waitlisted reservations take no inventory; confirming checks availability.',
         'err_status' => 'The reservation is no longer on the waitlist.'],
     // Ayarlar menüsü araması: ekran başına eş sözcükler (SetupMenu::searchText; anahtar = ekran etiketinin dil anahtarı, nokta yerine _)

@@ -856,6 +856,8 @@ pms_blocks:          id, property_id, code UQ ‹F: BLOCK_NAME›, name, type (a
                      deducts_inventory BOOLEAN, rooming_list_due DATE null, contract_number null,
                      master_reservation_id FK null — Grup ana rezervasyonu (ortak masraflar), attrition_pct DECIMAL(5,2) null —
                      cezasız düşülebilecek oda oranı, deposit_due_date DATE null,
+                     nationality_code CHAR(2) null — grubun uyruğu (Groups Nationality Handling; yabancı anahtarsız, dizinsiz),
+                     include_in_meal_plan BOOLEAN default false — öğün planına ekle (Add to mealplan),
                      notes TEXT null, created_by, timestamps, deleted_at
 pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
                      allotted SMALLINT, picked_up SMALLINT (önbellek), released SMALLINT,

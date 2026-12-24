@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio Reservation 1 seçenekleri:** otelde açık olup RS PMS'te karşılığı olmayanlar eklendi (Ayarlar → Rezervasyon seçenekleri).
+  Yüzdeyle istenen depozito sabit ücretleri de içerir (sıklığına göre; var olan talepler toplu değişmez). İptalden sonra kabul edilebilen
+  bekleme listesi kayıtları: tarihler aynıysa liste, değilse ileti. Blokta *Öğün planına ekle* (varsayılan hayır): alınmamış odalar öğün
+  sayılarına girer, alınan iki kez sayılmaz. Kartta fiyat kodunun asıl fiyatı ve ek ücretlerin toplamı. Blokta grubun uyruğu (üyeye
+  yazılmaz). Yeni sütunlar: `pms_blocks.nationality_code`, `include_in_meal_plan`. docs/03, 07, 22. Test: `ReservationTabOneTest`. (M.U)
 - `guncelle.sh`: ekran derlemesi iş parçacığı sınırında düşmez (canlıda çıkış 134): önce işçiler durur, bütün derleyici havuzları tek iş
   parçacığı, üç deneme; yine olmazsa sınır ve kullanım yazılır. docs/15. Test: `UpdateScriptTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)

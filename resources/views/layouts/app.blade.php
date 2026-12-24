@@ -90,6 +90,7 @@
         @if (session('status'))<div class="flash flash-ok" role="status">{{ session('status') }}</div>@endif
         {{-- Kaydı durdurmayan uyarılar (kişi kapasitesi SORU-36, blok kotası, günübirlik oda): ayrı sarı kutu --}}
         @if (session('warning'))<div class="flash flash-warn" role="alert" data-flash-warning>@foreach ((array) session('warning') as $message)<div>{{ $message }}</div>@endforeach</div>@endif
+        @includeWhen(session('acceptable_waitlist'), 'reservations._acceptable-waitlist', ['wait' => session('acceptable_waitlist')])
         @if (session('error'))<div class="flash flash-error" role="alert">{{ session('error') }}</div>@endif
         {{-- HATA-135: doğrulama hataları her ekranda görünür (Suite8 ileti kutusu); ekran iletiyi kendi kutusunda zaten gösteriyorsa yinelenmez --}}
         @if ($errors->any() && ! str_contains($__env->yieldContent('content'), e($errors->first())))

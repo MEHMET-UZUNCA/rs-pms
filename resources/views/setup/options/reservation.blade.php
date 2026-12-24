@@ -8,7 +8,7 @@
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="flex flex-1 min-h-0">
         <aside class="w-52 shrink-0 border-r border-line p-2 overflow-auto max-md:hidden">@include('setup._tree')</aside>
-        <div class="flex-1 min-w-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-2">
+        <div class="flex-1 min-w-0 overflow-auto p-3 grid auto-rows-max gap-3 content-start xl:grid-cols-2">
             <section class="win !min-h-fit p-3 grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-x-3 gap-y-2">
                 @foreach (['check_out_time', 'check_in_time', 'day_use_check_out_time', 'day_use_check_in_time'] as $key)
                     <label class="field-label !mb-0" for="{{ $key }}">{{ __('pms.options.'.$key) }}</label>
@@ -48,7 +48,7 @@
                 <select id="web_status" name="web_status" class="input">@foreach (['confirmed', 'tentative'] as $st)<option value="{{ $st }}" @selected($v('web_status') === $st)>{{ __('pms.res.statuses.'.$st) }}</option>@endforeach</select>
             </section>
             <section class="win !min-h-fit p-3 flex flex-col gap-2">
-                @foreach (['queue_rooms', 'meal_plan', 'day_use_same_day_arrival', 'calculate_share_price_together'] as $flag)
+                @foreach (\App\Domain\Reservations\Support\ReservationOptions::FLAGS as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.options.'.$flag) }}</label>
                 @endforeach
                 <p class="text-[12px] text-muted">{{ __('pms.options.calculate_share_price_together_hint') }}</p>

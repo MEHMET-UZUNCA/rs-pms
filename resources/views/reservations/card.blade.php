@@ -252,7 +252,9 @@
                     @checked($v('is_day_use', false)) onchange="if (this.checked) { this.form.departure_date.value = this.form.arrival_date.value; }"> {{ __('pms.card.day_use') }}</label>
                 @unless ($new)
                     <div class="col-span-2 text-[13px]"><span class="text-muted">{{ __('pms.card.nights_total') }}:</span> <b>{{ $money($r->total_room_amount) }} {{ $r->currency_code }}</b>
-                        · <span class="text-muted">{{ __('pms.common.balance') }}:</span> <b>{{ $money($r->folios->sum('balance')) }}</b></div>
+                        · <span class="text-muted">{{ __('pms.common.balance') }}:</span> <b>{{ $money($r->folios->sum('balance')) }}</b>
+                        @if ($amounts['original'])<br><span class="text-muted" title="{{ __('pms.card.original_rate_hint') }}">{{ __('pms.card.original_rate') }}:</span> <b data-original-rate>{{ $amounts['original_total'] === null ? '—' : $money($amounts['original_total']).' '.$r->currency_code }}</b>@endif
+                        @if ($amounts['extras'] !== null)<br><span class="text-muted" title="{{ __('pms.card.extra_charges_hint') }}">{{ __('pms.card.extra_charges') }}:</span> <b data-extra-charges>{{ $amounts['extras_total'] === null ? '—' : $money($amounts['extras_total']).' '.$baseCurrency }}</b>@endif</div>
                     <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-share>
                         <span class="text-muted">{{ __('pms.share.title') }}:</span>
                         @forelse ($sharePartners as $sp)
@@ -412,7 +414,7 @@
                 <p class="text-muted">{{ __('pms.card.prices_after_save') }}</p>
             @else
                 <table class="grid-table">
-                    <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th>{{ __('pms.card.currency') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right" title="{{ __('pms.card.net_hint') }}">{{ __('pms.card.net') }}</th><th class="text-right" title="{{ __('pms.card.package_hint') }}">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th>{{ __('pms.card.currency') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right" title="{{ __('pms.card.net_hint') }}">{{ __('pms.card.net') }}</th><th class="text-right" title="{{ __('pms.card.package_hint') }}">{{ __('pms.card.package') }}</th>@if ($amounts['original'])<th class="text-right" title="{{ __('pms.card.original_rate_hint') }}">{{ __('pms.card.original_rate') }}</th>@endif @if ($amounts['extras'])<th class="text-right" title="{{ __('pms.card.extra_charges_hint') }}">{{ __('pms.card.extra_charges') }} ({{ $baseCurrency }})</th>@endif<th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
                     @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
                     {{-- HATA-102: kısaltmada kalan ön faturalı (iptal) geceler etkin rezervasyonda gösterilmez --}}
@@ -422,9 +424,14 @@
                             <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
                             @php $boardAmount = \App\Domain\Rates\Services\PackagePosting::shownBoardAmount($n, $r); @endphp
                             <td class="text-right tabular-nums" data-night-package>{{ $boardAmount === null ? '—' : $money($boardAmount) }}</td>
+                            @php $nd = $n->stay_date->toDateString(); $cell = fn (array $rows) => array_key_exists($nd, $rows) ? ($rows[$nd] === null ? '—' : $money($rows[$nd])) : ''; @endphp
+                            @if ($amounts['original'])<td class="text-right tabular-nums" data-night-original="{{ $nd }}">{{ $cell($amounts['original']) }}</td>@endif
+                            @if ($amounts['extras'])<td class="text-right tabular-nums" data-night-extras="{{ $nd }}">{{ $cell($amounts['extras']) }}</td>@endif
                             <td title="{{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->name : '' }}">{{ $n->is_overridden ? '✓' : '' }} {{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->code : '' }}</td></tr>
                     @endforeach
-                    <tr class="font-semibold"><td colspan="4">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="3"></td></tr>
+                    <tr class="font-semibold"><td colspan="4">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="2"></td>
+                        @if ($amounts['original'])<td class="text-right tabular-nums">{{ $amounts['original_total'] === null ? '—' : $money($amounts['original_total']) }}</td>@endif
+                        @if ($amounts['extras'])<td class="text-right tabular-nums">{{ $amounts['extras_total'] === null ? '—' : $money($amounts['extras_total']) }}</td>@endif<td></td></tr>
                     </tbody>
                 </table>
                 @if ($canNightPrice && $r->nightRows->contains('status', 'expected'))

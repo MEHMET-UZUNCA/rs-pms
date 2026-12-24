@@ -23,6 +23,10 @@ class ReservationOptions
     /** B5: kontrol listesi isteğe bağlı (Varsayılan (Suite8)) / zorunlu. */
     public const INSPECTION_CHECKLIST = ['optional', 'required'];
 
+    /** Ayar ekranındaki aç / kapa seçenekleri. */
+    public const FLAGS = ['queue_rooms', 'meal_plan', 'day_use_same_day_arrival', 'deposit_include_fixed_charges', 'show_acceptable_waitlist', 'show_original_rate',
+        'show_extra_charges', 'group_nationality', 'blocks_in_meal_plan', 'block_meal_plan_default', 'calculate_share_price_together'];
+
     public const DEFAULTS = [
         'check_in_time' => '14:00', 'check_out_time' => '12:00',
         'day_use_check_in_time' => '14:00', 'day_use_check_out_time' => '18:00',
@@ -40,6 +44,14 @@ class ReservationOptions
         'market_code_mandatory' => true,
         'deposit_applied_code' => '905',             // HATA-55: güvence depozitosu kesintisinde folyoya yazılan "depozitodan mahsup" ödeme kodu
         'calculate_share_price_together' => false,   // SORU-50, Varsayılan (Suite8): Reservation 3 → Calculate Share Price Together (ShareRate)
+        // Otelin Fidelio Reservation 1 ekranı (açık olanlar)
+        'deposit_include_fixed_charges' => true,     // Add fixed charges to total amount for deposits (DepositPolicyService, yüzde kuralı)
+        'show_acceptable_waitlist' => true,          // Display acceptable reservations automatically (AcceptableWaitlist)
+        'show_original_rate' => true,                // Show original rate amount (StayAmounts)
+        'show_extra_charges' => true,                // Show sum of extra charges (StayAmounts)
+        'group_nationality' => true,                 // Groups Nationality Handling: blokta uyruk alanı
+        'blocks_in_meal_plan' => true,               // Blocks in meal plan forecast (MealPlanService)
+        'block_meal_plan_default' => false,          // Include by default: yeni blokta işaretli gelsin mi
         'queue_rooms' => true,                       // Queue Rooms Handling
         'meal_plan' => true,                         // Meal plan functionality
         // Meal Plan defaults: ilk gün / çıkış günü / günübirlik rezervasyonda hangi öğünler sayılır

@@ -5,6 +5,7 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Depozito politikası (Suite8 Deposit Rules, SORU-19/1): fiyat kodunun depozito politikasındaki her kural rezervasyona bir depozito talebi
  * açar. Son tarih: "rezervasyonda" = iş günü, "gelişten N gün önce" = geliş − N (geçmişe düşerse iş günü). Tutar: konaklama tutarının yüzdesi,
- * ilk N gecenin tutarı ya da sabit tutar (otel para biriminde).
+ * ilk N gecenin tutarı ya da sabit tutar (otel para biriminde). Yüzde, ayar açıksa (Suite8 Add fixed charges to total amount for deposits)
+ * oda tutarı ile konaklamanın bütün sabit ücretleri üzerinden alınır (FixedChargeService::planned; sıklığına göre kaç kez yazılacaksa).
  *
  * sync() kayıtta, tarih ve fiyat kodu değişince çağrılır ve yalnız politikadan gelen bekleyen talepleri düzeltir: ödenmiş talebe dokunmaz
  * (kuralın gereken tutarından ödenmiş kısım düşülür, kalan için talep açılır), elle açılmış talebe (kuralı boş) dokunmaz. Eski PMS aktarımı
@@ -46,6 +48,7 @@ class DepositPolicyService
         $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $reservation->property_id, $c)]);
         $noRate = $currencies->contains(null);
         $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
+        $fixed = null;
         $out = [];
         foreach (DB::table('pms_deposit_policy_rules')->where('policy_id', $policyId)->orderBy('id')->get() as $rule) {
             if ($noRate && in_array($rule->amount_type, ['percent', 'nights'], true)) {   // kur girilmemiş: tutar hesaplanamaz, bekleyen istek olduğu gibi kalır
@@ -58,7 +61,7 @@ class DepositPolicyService
             }
             $due = $rule->due_type === 'days_before_arrival' ? $arrival->subDays((int) $rule->due_days) : $today;
             $amount = match ($rule->amount_type) {
-                'percent' => $nights->sum() * (float) $rule->amount_value / 100,
+                'percent' => ($nights->sum() + ($fixed ??= $this->fixedCharges($reservation))) * (float) $rule->amount_value / 100,
                 'nights' => $nights->take(max(0, (int) round((float) $rule->amount_value)))->sum(),
                 default => (float) $rule->amount_value,
             };
@@ -68,6 +71,12 @@ class DepositPolicyService
         }
 
         return $out;
+    }
+
+    private function fixedCharges(Reservation $reservation): float
+    {
+        return ReservationOptions::get((int) $reservation->property_id)['deposit_include_fixed_charges']
+            ? array_sum(app(FixedChargeService::class)->planned($reservation)) : 0.0;
     }
 
     /** Politikadan gelen bekleyen talepleri gerekene getirir. Döndürür: değişti mi. */

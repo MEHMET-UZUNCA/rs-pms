@@ -15,6 +15,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Reservations\Services\AcceptableWaitlist;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Inventory\Models\Room;
 use App\Http\Controllers\Controller;
@@ -350,6 +351,7 @@ class NavigatorController extends Controller
         // Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen tutara güvenilmez. Yetkisiz kullanıcıda "folyoya yaz" kilitlidir:
         // gelen tutar ve kutu yok sayılır, hesaplanan ceza yazılır. Yetkili kullanıcı tutarı değiştirir ya da kutuyu kaldırır (ikisinde de neden
         // zorunlu). Ceza bölümü pencerede yüklenmediyse (penalty_shown yok) hesaplanan ceza yazılır.
+        $previous = (string) $reservation->status;
         $computed = $penalties->penalty($reservation);
         $computedAmount = round((float) ($computed['amount'] ?? 0), 2);
         $shown = $request->boolean('penalty_shown');
@@ -385,7 +387,7 @@ class NavigatorController extends Controller
         }
 
         return back()->with('status', __('pms.res.cancelled_ok', ['name' => $reservation->profile?->display_name, 'no' => $reservation->cancellation_number]))
-            ->with('selected', $reservation->id);
+            ->with('selected', $reservation->id)->with('acceptable_waitlist', app(AcceptableWaitlist::class)->after($reservation, $previous));
     }
 
     /** No-show penceresinin içeriği (navigatör ve kart). */

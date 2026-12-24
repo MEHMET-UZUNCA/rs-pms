@@ -10,6 +10,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\ReservationLock;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -44,12 +45,15 @@ class FixedChargeService
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from->toDateString(), $to->toDateString());   // FD-3
             }
 
-            return DB::table('pms_fixed_charges')->insertGetId([
+            $id = DB::table('pms_fixed_charges')->insertGetId([
                 'reservation_id' => $reservation->id, 'transaction_code_id' => $data['transaction_code_id'], 'description' => $data['description'] ?? null,
                 'quantity' => $data['quantity'], 'amount' => $data['amount'], 'frequency' => $data['frequency'],
                 'date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'folio_window' => $data['folio_window'] ?? 1,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+            $this->syncDeposits($reservation);
+
+            return $id;
         });
     }
 
@@ -62,7 +66,52 @@ class FixedChargeService
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
             }
             DeletedRows::of('reservation', $reservation->id, (int) $reservation->property_id, DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id));
+            $this->syncDeposits($reservation);
         });
+    }
+
+    /** Yüzde türündeki depozito talebi sabit ücretleri de içerir (Suite8 Add fixed charges to total amount for deposits). */
+    private function syncDeposits(Reservation $reservation): void
+    {
+        if (ReservationOptions::get((int) $reservation->property_id)['deposit_include_fixed_charges']) {
+            app(DepositPolicyService::class)->sync($reservation->fresh(), auth()->id());
+        }
+    }
+
+    /**
+     * Konaklamanın bütün sabit ücretleri, yazılacağı geceye göre ve folyoya yazılacak tutarla (otel para birimi; vergi hariç kodda vergi dahil).
+     * Yazılmış ücretler de içindedir. $items: ücretli envanter kalemleri de (postItems ile aynı kural).
+     *
+     * @return array<string, float> tarih => tutar
+     */
+    public function planned(Reservation $reservation, bool $items = false): array
+    {
+        $folio = new Folio(['property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'window' => 1]);
+        $arrival = $reservation->arrival_date->toImmutable();
+        $departure = $reservation->departure_date->toImmutable();
+        $charges = DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->orderBy('id')->get(['transaction_code_id', 'amount', 'quantity', 'frequency', 'date_from', 'date_to']);
+        if ($items) {
+            $charges = $charges->concat(DB::table('pms_reservation_items as ri')->join('pms_items as i', 'i.id', '=', 'ri.item_id')->where('ri.reservation_id', $reservation->id)
+                ->whereNotNull('i.transaction_code_id')->where('i.price', '>', 0)->get(['i.transaction_code_id', 'i.price as amount', 'ri.quantity', 'ri.date_from', 'ri.date_to'])
+                ->each(function ($i) {
+                    $i->frequency = 'daily';
+                    $i->date_to = CarbonImmutable::parse($i->date_to)->subDay()->toDateString();   // kalemin bitişi hariçtir
+                }));
+        }
+        $codes = TransactionCode::query()->findMany($charges->pluck('transaction_code_id')->unique())->keyBy('id');
+        $out = [];
+        foreach ($charges as $charge) {
+            $code = $codes->get($charge->transaction_code_id);
+            for ($d = $arrival; $d->lt($departure); $d = $d->addDay()) {
+                if (self::isDue($charge, $d)) {
+                    $amount = round((float) $charge->amount * (float) $charge->quantity, 2);
+                    $key = $d->toDateString();
+                    $out[$key] = round(($out[$key] ?? 0) + ($code ? $this->postings->chargeTotal($folio, $code, $amount, $d) : $amount), 2);
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** Ücret bu gece yazılacak mı? */

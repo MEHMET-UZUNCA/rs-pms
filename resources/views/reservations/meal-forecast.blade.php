@@ -33,6 +33,13 @@
             <b>{{ __('pms.meal.by_board') }}</b>
             <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.rates.board') }}</th><th class="text-right">{{ __('pms.meal.room_nights') }}</th><th class="text-right">{{ __('pms.meal.adults') }}</th><th class="text-right">{{ __('pms.meal.children') }}</th></tr></thead>
                 <tbody>@foreach ($boards as $b)<tr><td>{{ $b->board === '-' ? __('pms.rates.no_board') : $b->board }}</td><td class="text-right">{{ $b->room_nights }}</td><td class="text-right">{{ $b->adults }}</td><td class="text-right">{{ $b->children }}</td></tr>@endforeach</tbody></table>
+            @if ($blocks)
+                <b class="block mt-3">{{ __('pms.meal.blocks') }}</b>
+                <table class="grid-table mt-1" data-meal-blocks><thead><tr><th>{{ __('pms.meal.block') }}</th><th>{{ __('pms.rates.board') }}</th><th class="text-right">{{ __('pms.meal.room_nights') }}</th><th class="text-right">{{ __('pms.meal.adults') }}</th></tr></thead>
+                    <tbody>@foreach ($blocks as $b)<tr><td><a class="text-brand-600 hover:underline font-semibold" href="{{ route('blocks.show', $b['id']) }}">{{ $b['code'] }}</a> {{ $b['name'] }}</td><td>{{ $b['board'] ?? __('pms.rates.no_board') }}</td>
+                        <td class="text-right">{{ $b['room_nights'] }}</td><td class="text-right">{{ $b['adults'] }}</td></tr>@endforeach</tbody></table>
+                <p class="text-[12px] text-muted mt-1">{{ __('pms.meal.blocks_hint', ['adults' => \App\Domain\Reservations\Services\BlockService::DEFAULT_ADULTS]) }}</p>
+            @endif
         </section>
     </div>
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">

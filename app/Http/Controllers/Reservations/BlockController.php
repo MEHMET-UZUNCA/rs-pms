@@ -9,6 +9,7 @@ use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FidelioGroupMembers;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\AmountInput;
@@ -52,7 +53,8 @@ class BlockController extends Controller
         $type = $request->query('type') === 'allotment' ? 'allotment' : 'group';
         $bd = app(Property::class)->current_business_date;
 
-        return $this->form(new Block(['type' => $type, 'status' => 'tentative', 'block_status' => 'INI', 'start_date' => $bd, 'end_date' => $bd->copy()->addDays(3)]), []);
+        return $this->form(new Block(['type' => $type, 'status' => 'tentative', 'block_status' => 'INI', 'start_date' => $bd, 'end_date' => $bd->copy()->addDays(3),
+            'include_in_meal_plan' => ReservationOptions::get(app(Property::class)->id)['block_meal_plan_default']]), []);
     }
 
     public function edit(Block $block): View
@@ -244,7 +246,8 @@ class BlockController extends Controller
             'rooms' => ['nullable', 'array'], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:500'],
             'rooming_list_due' => ['nullable', 'date'], 'deposit_due_date' => ['nullable', 'date'], 'attrition_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'overbook_reason' => ['nullable', 'string', 'max:200'],
-        ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end'),
+            'nationality_code' => ['sometimes', 'nullable', 'string', Rule::exists('pms_countries', 'code')], 'include_in_meal_plan' => ['sometimes', 'boolean'],
+        ], [], ['nationality_code' => __('pms.block.nationality'), 'include_in_meal_plan' => __('pms.block.meal_plan'), 'code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end'),
             'rooming_list_due' => __('pms.block.rooming_due'), 'deposit_due_date' => __('pms.block.deposit_due'), 'attrition_pct' => __('pms.block.attrition')]);
         // Fidelio Block Status: kodun rezervasyon durumu bloğun durumunu ve müsaitlikten düşüp düşmeyeceğini belirler
         $bs = DB::table('pms_block_statuses')->where('property_id', $p->id)->where('code', $data['block_status'])->first();
@@ -278,7 +281,8 @@ class BlockController extends Controller
         $list = fn (string $table, string $order = 'code') => DB::table($table)->where('property_id', $p)->whereNull('deleted_at')->orderBy($order)->get(['id', 'code', 'name']);
 
         return view('blocks.form', [
-            'block' => $block, 'rooms' => $rooms,
+            'block' => $block, 'rooms' => $rooms, 'options' => ReservationOptions::get($p),
+            'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'blockStatuses' => DB::table('pms_block_statuses')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(),
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p)->whereNull('deleted_at')->orderBy('sort')->get(['id', 'code', 'name']),
             'firms' => DB::table('pms_profiles')->where('property_id', $p)->whereIn('type', ['travel_agent', 'company', 'source'])->whereNull('deleted_at')
