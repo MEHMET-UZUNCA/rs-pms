@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Profiles\Support\ProfileOptions;
 use App\Domain\Reservations\Exceptions\BlockOverbookingException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
@@ -308,8 +309,9 @@ class BlockController extends Controller
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'blockStatuses' => DB::table('pms_block_statuses')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(),
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p)->whereNull('deleted_at')->orderBy('sort')->get(['id', 'code', 'name']),
-            'firms' => DB::table('pms_profiles')->where('property_id', $p)->whereIn('type', ['travel_agent', 'company', 'source'])->whereNull('deleted_at')
-                ->where('status', '!=', 'inactive')->orderBy('display_name')->get(['id', 'display_name', 'type']),
+            // Birleştirilmiş profil listede yok; bloğun kayıtlı profili öyleyse seçili kalır, nedeni yazılır (ProfileOptions)
+            'firms' => ProfileOptions::get(DB::table('pms_profiles')->where('property_id', $p)->whereIn('type', ['travel_agent', 'company', 'source'])
+                ->where('status', '!=', 'inactive')->orderBy('display_name'), $block->profile_id, ['id', 'display_name', 'type']),
             'rates' => $list('pms_rate_codes'), 'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'),
         ]);
     }

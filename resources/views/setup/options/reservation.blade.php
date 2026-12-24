@@ -62,10 +62,10 @@
                                     <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach (explode('|', $arg) as $o)<option value="{{ $o }}" @selected($v($f) === $o)>{{ $f === 'web_status' ? __('pms.res.statuses.'.$o) : __('pms.options.o.'.$f.'.'.$o) }}</option>@endforeach</select>
                                     @break
                                 @case('code')
-                                    <select id="f-{{ $f }}" name="{{ $f }}" class="input"><option value="">—</option>@foreach ($codes[$arg] ?? [] as $c)<option value="{{ $c->code }}" @selected($v($f) === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                    @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $codes[$f] ?? [], 'val' => $v($f), 'none' => '—'])
                                     @break
                                 @case('payment_code')
-                                    <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach ($paymentCodes as $c)<option value="{{ $c->code }}" @selected($v($f) === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                    @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $paymentCodes, 'val' => $v($f), 'none' => null])
                                     @break
                                 @case('block_format')
                                     <div><input id="f-{{ $f }}" name="{{ $f }}" value="{{ $v($f) }}" maxlength="20" class="input w-40 uppercase font-mono" required>
@@ -78,11 +78,12 @@
                     </div>
                 @endforeach
 
-                {{-- Genel ayarlar grupları (kur, politikalar): aynı değer Ayarlar → Genel ayarlar'da da görünür --}}
+                {{-- Genel ayarlar grupları (kur, politikalar) yalnız burada düzenlenir; ceza departman kodu (billing) Genel ayarlar → Billing'de de görünür --}}
                 @foreach ($globals as $group => $list)
                     @foreach ($list as $f)
                         @php [$type] = \App\Support\GlobalSettings::GROUPS[$group][$f]; [$kind, $arg] = array_pad(explode(':', $type, 2), 2, null); $val = old($f, $globalValues[$group][$f] ?? null); @endphp
-                        <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-global-option="{{ $group }}.{{ $f }}">
+                        <div class="grid gap-x-4 gap-y-0.5 py-2 border-b border-line/60 sm:grid-cols-[minmax(0,1fr)_16rem] items-start" id="{{ $f }}" data-global-option="{{ $group }}.{{ $f }}"
+                            @if ($when = ReservationOptions::SHOW_WHEN[$f] ?? null) data-show-when="{{ $when[0] }}" data-show-values="{{ implode(' ', $when[1]) }}" @endif>
                             @if ($kind === 'bool')
                                 <label class="flex items-start gap-2 sm:col-span-2 text-[13.5px]"><input type="hidden" name="{{ $f }}" value="0"><input type="checkbox" name="{{ $f }}" value="1" class="mt-0.5" @checked($val)>
                                     <span class="font-medium">{{ __('pms.global.f.'.$f) }}</span></label>
@@ -93,7 +94,7 @@
                                         <select id="f-{{ $f }}" name="{{ $f }}" class="input">@foreach (explode('|', $arg) as $o)<option value="{{ $o }}" @selected((string) $val === $o)>{{ __('pms.global.o.'.$f.'.'.$o) }}</option>@endforeach</select>
                                         @break
                                     @case('code')
-                                        <select id="f-{{ $f }}" name="{{ $f }}" class="input"><option value="">{{ __('pms.common.none') }}</option>@foreach ($codes[$arg] ?? [] as $c)<option value="{{ $c->code }}" @selected((string) $val === (string) $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                        @include('setup._code-select', ['id' => 'f-'.$f, 'name' => $f, 'list' => $codes[$f] ?? [], 'val' => $val, 'none' => __('pms.common.none')])
                                         @break
                                     @case('money')
                                         <input id="f-{{ $f }}" name="{{ $f }}" value="{{ number_format((float) $val, 2, ',', '') }}" inputmode="decimal" class="input w-40 text-right">

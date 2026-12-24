@@ -50,7 +50,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Kurlar (cash / posting), kur ücreti, kur kaynağı | ✅ | Ayarlar → Döviz kurları. Varsayılan (Suite8): günün elle girilen kuru korunur. Otomatik çekim açık olsa da 09:05 / 15:40 çekimi o dövizi atlar; ertesi gün yine bankadan alınır (denetim 20) |
 | Dövizle ödeme (folyoda döviz tutarı ve kur saklanır) | ✅ | |
 | Döviz bozdurma, makbuz | ✅ | docs/19 |
-| Fiyat kodu dövizi, girişte kur yenileme | ✅ | `refresh_exchange_at_checkin`. Döviz fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla (Ratecode Rate) çevrilir, döviz tutarı ve kur kayda yazılır; kur yoksa kapanış oda ücretinden önce durur |
+| Fiyat kodu dövizi, girişte kur yenileme, yenileme yöntemi | ✅ | Sözleşme kuru (docs/20 §14): rezervasyon > fiyat kodu > genel ayar; döviz fiyatlı gece gece kapanışında sözleşme gününün fiyat kodu kuruyla (Ratecode Rate) çevrilir, döviz tutarı ve kur kayda yazılır; kur yoksa kapanış oda ücretinden önce durur |
 | Kur farkı (kod 550, `kind = exchange_difference`) | ✅ | Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa otomatik (docs/20 §13) |
 
 ## 5. Kasa kapanışı

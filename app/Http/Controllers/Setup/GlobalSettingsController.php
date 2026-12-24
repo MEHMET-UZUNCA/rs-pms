@@ -24,11 +24,9 @@ class GlobalSettingsController extends Controller
         $p = app(Property::class);
         $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'generic';
         $codes = [];
-        foreach (GlobalSettings::GROUPS[$tab] as [$type]) {
-            if (str_starts_with($type, 'code:')) {
-                $table = substr($type, 5);
-                $codes[$table] = DB::table($table)->where('property_id', $p->id)->when($table === 'pms_transaction_codes', fn ($q) => $q->where('type', 'payment'))
-                    ->orderBy('code')->get(['code', 'name']);
+        foreach (GlobalSettings::GROUPS[$tab] as $field => [$type]) {
+            if (str_starts_with($type, 'code:')) {   // alan başına; doğrulamayla aynı kural (GlobalSettings::codeQuery)
+                $codes[$field] = GlobalSettings::codeQuery($p->id, $field, substr($type, 5))->orderBy('code')->get(['code', 'name']);
             }
         }
 
@@ -51,7 +49,7 @@ class GlobalSettingsController extends Controller
                 'money' => ['nullable', 'numeric', 'between:0,999999999'],
                 'text' => [in_array($field, ['name'], true) ? 'required' : 'nullable', 'string', 'max:'.$arg],
                 'select' => ['required', Rule::in(explode('|', (string) $arg))],
-                'code' => ['nullable', 'string', Rule::exists($arg, 'code')->where('property_id', $p->id)],
+                'code' => ['nullable', 'string', Rule::in(GlobalSettings::codeQuery($p->id, $field, (string) $arg)->pluck('code')->all())],
                 'country' => [$field === 'country_code' ? 'required' : 'nullable', 'string', 'size:2', Rule::exists('pms_countries', 'code')],
                 'lang' => ['required', Rule::in(array_keys(GlobalSettings::LANGUAGES))],
                 default => [],

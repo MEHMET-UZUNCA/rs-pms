@@ -4,8 +4,12 @@ namespace Tests\Feature\Http;
 
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -116,5 +120,67 @@ class ReservationOptionsTest extends DomainTestCase
         $this->assertSame('BBC170709', ReservationOptions::blockCode('CCCDDMMYY', 'BBC Ltd', 'x', null, $d));
         $this->assertSame('CAGT2027', ReservationOptions::blockCode('NNNNYYYY', null, 'Çağ Turizm', null, CarbonImmutable::parse('2027-01-01')));
         $this->assertSame('BBC-07', ReservationOptions::blockCode('CCC-MM', 'BBC', '', null, $d));
+    }
+
+    /**
+     * Politikalar → ceza departman kodu ve depozitodan mahsup kodu: liste, sunucu doğrulaması ve kodu kullanan servis aynı kural
+     * (GlobalSettings::codeRule). Ödeme / depozito kodu ceza kodu olamaz; etkin olmayan kod ikisinde de olamaz. Kayıtlı uygunsuz değer ekranda
+     * belli olur (sessizce başka kod seçili görünmez).
+     */
+    public function test_penalty_and_deposit_applied_code_lists_and_validation_follow_one_rule(): void
+    {
+        $this->actingAs($this->user);
+        $policies = fn (array $extra) => $this->put('/settings/reservation-options', $extra + ['tab' => 'policies', 'deposit_action' => 'automatic', 'cancellation_action' => 'ask',
+            'cancellation_text' => 'Cancellation Amount', 'no_show_action' => 'none', 'no_show_text' => 'No Show amount', 'penalty_transaction_code' => '105', 'deposit_applied_code' => '905']);
+        $options = fn (string $field) => preg_match('/<select\s+id="f-'.$field.'".*?<\/select>/s', $this->get('/settings/reservation-options?tab=policies')->assertOk()->getContent(), $m) ? $m[0] : '';
+
+        // Ceza kodu listesi: gelir kodu var, ödeme (900, 905, 996) yok; gönderilen ödeme kodu reddedilir
+        $penalty = $options('penalty_transaction_code');
+        $this->assertStringContainsString('value="105"', $penalty);
+        foreach (['900', '905', '996'] as $code) {
+            $this->assertStringNotContainsString('value="'.$code.'"', $penalty);
+        }
+        $policies(['penalty_transaction_code' => '900'])->assertSessionHasErrors('penalty_transaction_code');
+        $this->assertSame('105', GlobalSettings::value($this->property, 'billing', 'penalty_transaction_code'));
+        $policies([])->assertSessionHasNoErrors();
+
+        // Mahsup kodu listesi: ödeme kodu var, gelir kodu yok; etkin olmayan ödeme kodu listede yok ve reddedilir
+        DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '996')->update(['is_active' => false]);
+        $applied = $options('deposit_applied_code');
+        $this->assertStringContainsString('value="905"', $applied);
+        $this->assertStringNotContainsString('value="105"', $applied);
+        $this->assertStringNotContainsString('value="996"', $applied);
+        $policies(['deposit_applied_code' => '996'])->assertSessionHasErrors('deposit_applied_code');
+        $policies(['deposit_applied_code' => '105'])->assertSessionHasErrors('deposit_applied_code');
+
+        // Kayıtlı uygunsuz değer: seçili ve uyarılı görünür; servis de onu kullanmaz
+        GlobalSettings::save($this->property, 'billing', ['penalty_transaction_code' => '900'], null);
+        ReservationOptions::save($this->property, ['deposit_applied_code' => '996'], null);
+        $this->flushSession();   // önceki reddedilen gönderimin eski girdisi (old) ekrana gelmesin
+        $this->get('/settings/reservation-options?tab=policies')->assertOk()
+            ->assertSee('data-code-unsuitable="penalty_transaction_code"', false)->assertSee('data-code-unsuitable="deposit_applied_code"', false)
+            ->assertSee(__('pms.common.code_unsuitable_hint', ['code' => '900']));
+        $this->assertStringContainsString('<option value="900" selected>', $options('penalty_transaction_code'));
+        $this->assertNotSame('900', app(CancellationPenaltyService::class)->code($this->property)?->code);
+        $this->expectException(ReservationException::class);
+        app(ReservationOptionsService::class)->depositAppliedCode($this->property);
+    }
+
+    /** Genel ayarlar → Billing / A/R: aynı kural; eski liste ceza kodunda yalnız ödeme kodlarını gösterip kayıtlı 105'i, iç ödeme departmanında 993'ü düşürüyordu. */
+    public function test_global_settings_code_lists_keep_the_saved_code_and_reject_unsuitable_ones(): void
+    {
+        $this->actingAs($this->user);
+        $html = $this->get('/settings/general?tab=billing')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<select\s+name="penalty_transaction_code"[^>]*>.*?<option value="105" selected/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/<select\s+name="penalty_transaction_code"[^>]*>(?:(?!<\/select>).)*value="900"/s', $html);
+        $this->assertStringNotContainsString('data-code-unsuitable', $html);
+        $html = $this->get('/settings/general?tab=ar')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<select\s+name="internal_payment_department"[^>]*>.*?<option value="993" selected/s', $html);
+
+        $billing = GlobalSettings::get($this->property, 'billing');
+        $payload = array_map(fn ($v) => is_bool($v) ? ($v ? '1' : null) : $v, $billing);
+        $this->post('/settings/general/billing', ['penalty_transaction_code' => '900'] + $payload)->assertSessionHasErrors('penalty_transaction_code');
+        $this->post('/settings/general/billing', $payload)->assertSessionHasNoErrors();
+        $this->assertSame('105', GlobalSettings::value($this->property, 'billing', 'penalty_transaction_code'));
     }
 }

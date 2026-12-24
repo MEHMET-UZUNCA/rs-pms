@@ -128,9 +128,12 @@ class PostingService
         $bd = $date ?? Property::query()->whereKey($folio->property_id)->value('current_business_date');
         $rules = DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
             ->where('r.source_reservation_id', $folio->reservation_id)->where('r.is_active', true)
-            ->when(! $nightLine, fn ($w) => $w->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id')))
+            ->when(! $nightLine, fn ($w) => $w->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id')->orWhere('r.is_share', true)))
+            // Master / slave talimatı bütün harcamaları kapsar, elle girilen talimattan sonra gelir; yalnız paylaşım ve roller sürerken geçerlidir
+            ->where(fn ($q) => $q->where('r.is_share', false)->orWhereExists(fn ($e) => $e->selectRaw('1')->from('pms_reservations as sl')->join('pms_reservations as ms', 'ms.share_group_id', '=', 'sl.share_group_id')
+                ->whereColumn('sl.id', 'r.source_reservation_id')->whereColumn('ms.id', 'r.target_reservation_id')->where('sl.share_role', 'slave')->where('ms.share_role', 'master')))
             ->where(fn ($q) => $q->whereNull('r.date_from')->orWhere('r.date_from', '<=', $bd))->where(fn ($q) => $q->whereNull('r.date_to')->orWhere('r.date_to', '>=', $bd))
-            ->orderByDesc('r.id')->get(['r.*', 'b.department_codes']);
+            ->orderBy('r.is_share')->orderByDesc('r.id')->get(['r.*', 'b.department_codes']);
         foreach ($rules as $rule) {
             $codes = array_filter(array_map('trim', explode(',', (string) $rule->department_codes)));
             $match = (! $rule->transaction_code_id && ! $rule->transaction_code_group_id && ! $rule->billing_instruction_code_id)   // kapsamı boş ($nightLine)

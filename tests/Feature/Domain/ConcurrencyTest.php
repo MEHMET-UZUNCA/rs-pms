@@ -223,6 +223,25 @@ class ConcurrencyTest extends TestCase
         return ['type' => $type, 'rooms' => $rooms, 'book' => $book];
     }
 
+    /** Suite8 "Share with new reservation": çift tıklama tek kopya ve tek profil açar; ikincisi aynı kayda döner. */
+    public function test_double_click_on_share_with_new_makes_one_copy(): void
+    {
+        $a = $this->raceRooms()['book']('2026-12-05', '2026-12-07');
+        $user = User::create(['username' => 'YARIS', 'name' => 'Yarış', 'email' => 'yaris@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $post = function () use ($user, $a) {
+            $response = $this->actingAs($user)->withoutVite()->post("/reservations/{$a->id}/share-new",
+                ['members' => (string) $a->id, 'adults' => 0, 'last_name' => 'Çifttık', 'first_name' => 'Bir', 'duplicates_confirmed' => 1]);
+            if ($response->getStatusCode() !== 302 || ! session('status')) {
+                throw new \RuntimeException($response->getStatusCode().' '.json_encode([session('error'), session('errors')?->all()]));
+            }
+        };
+        $results = $this->race([$post, $post, $post]);
+
+        $this->assertSame(3, $this->tally($results, 'ok'), implode(' | ', $results));
+        $this->assertSame([2, 1], [DB::table('pms_reservations')->where('share_group_id', $a->id)->count(), DB::table('pms_profiles')->where('last_name', 'Çifttık')->count()]);
+    }
+
     /** Aynı odaya aynı anda iki atama: biri olur, diğeri reddedilir (denetim ile yazma arasında oda kilitli). */
     public function test_parallel_assignment_of_the_same_room(): void
     {

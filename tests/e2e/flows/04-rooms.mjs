@@ -22,7 +22,8 @@ export default {
 
         await selectByText(t, 'select[name=hk]', 'Dirty');
         rooms = await rackRooms(t);
-        t.assert(rooms.includes('1107') && !rooms.includes('1102'), 'HK süzgeci çalışmıyor: ' + rooms.join(','));
+        // Otelin Fidelio ayarı (Room Status after Check In = Dirty): tohumdaki dolu 1102 girişten sonra kirli, süzgece girer; temiz 1108 girmez
+        t.assert(rooms.includes('1107') && rooms.includes('1102') && !rooms.includes('1108'), 'HK süzgeci çalışmıyor: ' + rooms.join(','));
         t.assert(t.page.url().includes('room_type='), 'oda tipi süzgeci HK süzgeciyle kayboldu');
 
         await t.page.goto(t.base + '/room-rack');

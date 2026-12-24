@@ -7,6 +7,78 @@
   bekleme listesi kayıtları: tarihler aynıysa liste, değilse ileti. Blokta *Öğün planına ekle* (varsayılan hayır): alınmamış odalar öğün
   sayılarına girer, alınan iki kez sayılmaz. Kartta fiyat kodunun asıl fiyatı ve ek ücretlerin toplamı. Blokta grubun uyruğu (üyeye
   yazılmaz). Yeni sütunlar: `pms_blocks.nationality_code`, `include_in_meal_plan`. docs/03, 07, 22. Test: `ReservationTabOneTest`. (M.U)
+- **Profil seçim listelerinde birleştirilmiş profil yok (QA br):** blok formunun firma listesi ve hesap (FA) ödeyici listesi
+  birleştirilmiş (düşen) profili gösteriyordu. Kaydın profili birleştirilmiş ya da etkin değilse seçili değer kayboluyordu, kaydetmek
+  profili sessizce değiştirirdi. Artık `ProfileOptions` listeden birleştirilmiş ve silinmiş profili çıkarıyor. Kaydın profili listede
+  yoksa seçili kalıyor ve nedeni yazıyor ("… profiline birleştirildi"); kaydedilirse NotMergedProfile reddediyor. Cari formu zaten
+  böyleydi. Öteki profil listeleri (komisyon süzgeci, bekleme listesi adları) seçim kaydetmiyor. docs/26. Test:
+  `MergedProfileSelectTest`. (M.U)
+- **Taşınan ayarlar yeni menüyle anılıyor (QA bq):** ceza penceresindeki "politika etkin değil" metni artık "Rezervasyon seçenekleri
+  → Politikalar" diyor (EN "Reservation Options → Policies"). Fiyat kodu kur ipucu "Rezervasyon seçenekleri → Kur" diyor. Ceza kodu
+  yok iletisi de Politikalar sekmesini gösteriyor. docs/20 ve docs/22 güncel. Tarama testi lang, docs, app ve görünümlerde eski
+  menüyle anılan kur / politika ayarı bırakmıyor. Test: `MovedSettingsMenuTextTest`. (M.U)
+- **Ayar ekranlarında kod listesi ve doğrulama tek kural (QA bp):** Politikalar → ceza departman kodu listesi ödeme / depozito
+  kodlarını (900–996) da gösteriyordu, seçilince ceza sessizce 105'e düşüyordu. Genel ayarlar → Billing listesi ise tersine yalnız
+  ödeme kodu gösterip kayıtlı 105'i düşürüyordu (sekme kaydedilince boşalırdı); A/R iç ödeme departmanı 993 (internal) için de aynı.
+  Liste, sunucu doğrulaması ve servis artık `GlobalSettings::codeRule` kullanıyor: ceza kodu etkin ve ödeme / depozito olmayan,
+  mahsup kodu (`deposit_applied_code`) etkin ödeme / depozito, iç ödeme departmanı ödeme ya da internal. Uygun olmayan kod listede
+  yok, gönderilirse reddediliyor; kayıtlı uygunsuz değer seçili ve uyarılı görünüyor (`setup/_code-select`). Mahsup kodunda etkin
+  olmayan kod da artık seçilemiyor. docs/22. Test: `ReservationOptionsTest`. (M.U)
+- **e2e Room Rack kirli süzgeci:** süzgeç doğru: YMF + Dirty tam olarak kirli YMF odalarını (1102, 1103, 1107, 1111) veriyor.
+  Tohumdaki dolu 1102, otelin Fidelio ayarı (Room Status after Check In = Dirty) gereği girişten sonra kirli. 04-rooms akışı
+  artık 1102'yi kirli listede bekliyor, temiz 1108'in listede olmadığını denetliyor. Test: `E2E_ONLY=04-rooms`. (M.U)
+- **e2e refakatçi yaşı:** otelin Fidelio ayarıyla "Show age column for accompanying guests" kapalı olduğundan refakatçi yaş alanı
+  varsayılan gizli. 02-reservation akışı önce alanın gizli olduğunu doğrular, ayarı Rezervasyon seçenekleri → Guests ekranından
+  açıp yaşı (8) ve yaştan çocuk kategorisi önerisini sınar; sonunda ayarı otelin değerine döndürüp alanın ve listedeki yaşın yine
+  görünmediğini doğrular. Test: `E2E_ONLY=02-reservation`. (M.U)
+- **Kur sözleşmesi: iptal gecesi ve alan etiketleri:** girişte yenile kapalıyken sözleşmesiz rezervasyonda yalnız iptal ("cancelled")
+  gecede kalmış kur artık aktarılmış kur sayılmıyor, giriş günü sözleşme günü olur (ActiveNightsGuardTest). Rezervasyon kartı kur
+  ayarı ve fiyat kodu formunda fx_ alanlarının doğrulama etiketi eklendi (ValidationAttributeLabelsTest). docs/20. Test:
+  `ContractExchangeRateTest`, `ActiveNightsGuardTest`, `ValidationAttributeLabelsTest`. (M.U)
+- **Yeni rezervasyonla paylaş (Suite8 Share with new reservation, Reservation Manual s. 234):** kartta ve navigatörde (`Alt+S`). Misafir seçilir ya da yeni
+  profil açılır, yetişkin sayısı (0 dahil) ve ilk kaydın master olup olmayacağı sorulur; aynı oda, tarih, oda tipi ve fiyat koduyla kopya tek işlemde
+  açılıp paylaştırılır. İkinci oda satılmaz (overbooking, blok kotası, müsaitlik); çift tıklama tek kayıt açar. docs/03, docs/07.
+  Test: `ShareWithNewReservationTest`, `ConcurrencyTest`. (M.U)
+- **Farklı dövizli paylaşım:** 0 yetişkinli kaydın payı her kaydın kendi sözleşme kuruyla çevrilir, günün kuruyla değil. docs/03.
+  Test: `ShareWithNewReservationTest`. (M.U)
+- **Çıkış geri alınınca paylaşımlı oda kapasitesi:** geri gelen gecelerde toplam kişi oda tipi kapasitesini aşarsa uyarır, kaydeder. docs/07.
+  Test: `ShareCapacityWarningTest`. (M.U)
+- **Paylaşımda çift fiyat eşit bölünür: 2 + 0 yetişkin (Suite8, Reservation Manual s. 233, 240–241):** paylaşımlı kayıtta yetişkin 0 girilebilir;
+  hesap fiyatı 0'dır, *Fiyat bölüşülür* seçilince çift fiyat iki kayda eşit bölünür (150 → 75 + 75), toplam kaybolmaz. Elle girilmiş fiyat da
+  bölünür. Paylaşımsız kayıtta 0 yetişkin girilemez; odada yetişkin kalmayan gece uyarılır. House Status kişi başı ortalaması 0 yetişkinli
+  kaydın payını odaya sayar. docs/03, docs/07. Test: `ShareZeroAdultsTest`. (M.U)
+- **Bağımsız ve Master / Slave paylaşım — Varsayılan (Suite8): bağımsız.** Paylaştırırken *Asıl kayıt bu olsun*: bağlı kaydın harcamaları asıl
+  kayda gider, geliş / çıkış değişikliği hepsine uygulanır, girişte paylaşanlar sorulur; sonradan iki yöne çevrilir. Var olan ve Fidelio'dan gelen
+  paylaşımlar bağımsız kalır. Migration `2026_12_31_140000_share_master_slave` (dizinsiz iki sütun, yeniden çalıştırılabilir). docs/03, docs/07.
+  Test: `ShareMasterSlaveTest`. (M.U)
+- **Paylaşımlı odada toplam kişi uyarısı (QA bo, otelin kararı: uyarır, kaydeder):** paylaşım kurulurken ve paylaşanın kişi sayısı, odası ya da oda
+  tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. Tarih değişince (yalnız yeni kesişen geceler),
+  bekleme listesinden kesinleşince ve iptal / no-show geri alınınca da uyarır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
+- **Kur yenileme değeri genel ayarda da yönteme göre denetlenir:** Rezervasyon seçenekleri → Kur sekmesinde Day of month değeri 1–31,
+  X days after arrival 1–365 ister (boş ya da aralık dışı kaydedilmez); yönteme ait olmayan gizli değer 0 kaydedilir. Kur ve Politikalar
+  sekmeleri tarayıcıda açılıp değiştirilip yeniden açılarak denendi; eski no-show ayarı hiçbir ekranda / dilde yok. docs/20 §14. Test:
+  `ContractExchangeRateTest`. (M.U)
+- **Aktarılmış içerideki misafirin RS PMS'te eklenen gecesi aynı kurla:** Fidelio'dan gelen (sözleşme günü boş) içerideki rezervasyon
+  uzatılınca ya da gecesi yeniden kurulunca yeni gecenin aktarılmış kuru olmadığından günün kuruna düşüyordu (aynı konaklamada iki kur).
+  Artık aynı dövizde önceki son kurlu gecenin kuru kullanılır (yöntem No contracted rate değilken); PHP ve SQL kuralı aynı, paket elemanı
+  gecenin dövizine oda satırıyla aynı kurla çevrilir. docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
+- **Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates), tek kural:** dövizli fiyat kodu gecesi ve paket elemanı artık
+  rezervasyonun sözleşme gününün fiyat kodu kuruyla çevrilir (önceden gece kapanışı her gece günün kurunu kullanıyordu). Gece kapanışı,
+  proforma, paket çevrimi, iptal / no-show cezası, depozito, provizyon önerisi, gelir raporları, tahmin, günlük doluluk, House Status, oda
+  yönetimi ve profil istatistikleri aynı `ContractExchangeRate` kuralını kullanır. Sözleşme günü kayıtta iş günü, girişte yenilenir
+  ("Refresh at check in"), gece kapanışında yönteme göre (Not automatic, Monthly, Day of month, Day of week, X days after arrival, No
+  contracted rate) ilerler. Ayar sırası rezervasyon (kart → Gece fiyatları, yetki `reservations.rate_override`, denetim kaydı) > fiyat kodu
+  > Genel ayarlar → Kur; otelin değeri (girişte yenile açık, Not automatic) göçle. Yazılmış geceler ve Fidelio'dan aktarılmış gecenin kendi
+  kuru değişmez. Varsayılanlar docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
+- **Politikalar (Suite8 Policies 6) gerçekten uygulanıyor; otelin Fidelio ayarı:** Genel ayarlarda yeni `policies` grubu: depozito
+  Do nothing / Automatic (+ "var olan rezervasyonlarda uygulanmaz"), iptal Do nothing / Ask / Automatic, no-show Do nothing / Automatic,
+  iptal ve no-show cezası kayıt metni (boş = varsayılan). Ask: iptal penceresinde ceza sorulur, iptal eden kişi yazmamayı seçebilir
+  (neden istenmez, denetim kaydı `cancellation_penalty_declined`); Do nothing: ceza yazılmaz. Gece kapanışının no-show cezası artık
+  yalnız `policies.no_show_action` = Automatic iken (eski `billing.night_audit_no_show_penalty` kalktı, tek ayar). Varsayılan: Web
+  API iptalinde Ask, Automatic gibi uygulanır. Göç otelin değerlerini (Automatic / Ask "Cancellation Amount" / Do nothing "No Show
+  amount") canlıda önceden kaydedilmiş ayara da yazar, değişen her ayar denetim kaydında; departman 105 ve elle no-show ücreti aynen.
+  docs/22. Test: `CancellationPolicyTest`, `NightAuditReportsTest`. (M.U)
+- Rezervasyon seçenekleri → Kur: yenileme değeri yalnız "ayın günü" / "gelişten X gün sonra", gün yalnız "haftanın günü" yönteminde görünür (M.U)
 - **Fidelio Reservation 2 / 4 / Rates ayarları, otelin değerleriyle:** öğün sayıları ekranında seçilen günün misafirleri (ek misafirler
   dahil; Display guests on mealplan forecast screen), ek misafir profilleri aç / kapa, ek misafirde yaş sütunu (kapalı), yetişkin = bağlı
   misafir giriş denetimi (kapalı), kopyalanan rezervasyona ek misafirlerin kopyalanması, yeni blokta kodun biçimden dolması (CCCMMYY;

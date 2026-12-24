@@ -14,16 +14,17 @@ use Illuminate\Support\Facades\DB;
  *  - Kişi sayısına göre fiyat (1–4 yetişkin), 4'ü aşan her yetişkin için ek yetişkin; çocuk bantları; ek yatak.
  *  - Fiyat tablosu boşsa türetilmiş fiyat (üst kod ± yüzde / tutar) ve yuvarlama.
  *  - Paket tutarı, fiyat kodunun paket elemanlarından (kişi / yetişkin / çocuk / oda başı).
+ *  - 0 yetişkin yalnız paylaşımlı odada ($sharedRoom) 0 fiyatlıdır (Suite8 s. 233), yalnız çocuk kategorisi ve ek yatak tutarı kalır; paylaşımsız eski kayıt 1 kişi sayılır.
  *  - Doluluğa göre fiyat (Suite8 occupancy based rates): istenen fiyat kodunun bulunan fiyatına doluluk kuralı (OccupancyRateService).
  */
 class RateCalculator
 {
     private ?OccupancyRateService $occupancy = null;
 
-    public function quote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands = [], int $extraBeds = 0, int $depth = 0, ?string $roomNumber = null): RateQuote
+    public function quote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands = [], int $extraBeds = 0, int $depth = 0, ?string $roomNumber = null, bool $sharedRoom = false): RateQuote
     {
-        $quote = $this->baseQuote($rateCode, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth, $roomNumber);
-        if ($depth > 0 || ! $quote->found()) {
+        $quote = $this->baseQuote($rateCode, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth, $roomNumber, $sharedRoom);
+        if ($depth > 0 || ! $quote->found() || ($sharedRoom && $adults === 0)) {
             return $quote;
         }
         [$amount, $ruleId] = ($this->occupancy ??= app(OccupancyRateService::class))->apply($rateCode, $roomTypeId, $date, (float) $quote->amount,
@@ -32,7 +33,7 @@ class RateCalculator
         return $ruleId === null ? $quote : new RateQuote($amount, $quote->packageAmount, $quote->rateAmountId, $quote->source, $ruleId);
     }
 
-    private function baseQuote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands, int $extraBeds, int $depth, ?string $roomNumber): RateQuote
+    private function baseQuote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands, int $extraBeds, int $depth, ?string $roomNumber, bool $sharedRoom = false): RateQuote
     {
         $row = $this->findRow($rateCode, $roomTypeId, $date, $roomNumber);
         $package = $this->packageAmount($rateCode, $adults, (int) array_sum($childBands), $date->toDateString());
@@ -42,14 +43,14 @@ class RateCalculator
 
             $childBands = array_diff_key($childBands, array_flip(self::freeBands((int) $rateCode->property_id)));   // ücretsiz kategori fiyatlanmaz
 
-            return new RateQuote($this->priceFromRow($row, $adults, $childBands, $extraBeds, $weekend), $package, $row->id, 'table');
+            return new RateQuote($this->priceFromRow($row, $adults, $childBands, $extraBeds, $weekend, $sharedRoom), $package, $row->id, 'table');
         }
 
         if ($rateCode->parent_rate_code_id && $depth < 5) {
-            $parent = $this->baseQuote($rateCode->parent, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth + 1, $roomNumber);
+            $parent = $this->baseQuote($rateCode->parent, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth + 1, $roomNumber, $sharedRoom);
             if ($parent->found()) {
                 $value = (float) $rateCode->derive_value;
-                $amount = $rateCode->derive_type === 'amount' ? $parent->amount + $value : $parent->amount * (1 + $value / 100);
+                $amount = $rateCode->derive_type === 'amount' ? $parent->amount + ($sharedRoom && $adults === 0 ? 0 : $value) : $parent->amount * (1 + $value / 100);
 
                 return new RateQuote($this->round($amount, $rateCode->rounding), $package, $parent->rateAmountId, 'derived');
             }
@@ -116,9 +117,10 @@ class RateCalculator
      * Fidelio Prices: yetişkin sayısının fiyatı (1–4), yoksa "Default" fiyatı, yoksa en yakın alt kişi fiyatı + ek yetişkin;
      * hafta sonu gününde hafta sonu fiyatı tanımlıysa o kullanılır. Çocuk yaş kategorisi başına fiyat; ek yatak.
      */
-    private function priceFromRow(RateAmount $row, int $adults, array $childBands, int $extraBeds, bool $weekend = false): ?float
+    private function priceFromRow(RateAmount $row, int $adults, array $childBands, int $extraBeds, bool $weekend = false, bool $sharedRoom = false): ?float
     {
         $pick = fn (string $column) => $weekend && $row->{'weekend_'.$column} !== null ? $row->{'weekend_'.$column} : $row->{$column};
+        $zero = $sharedRoom && $adults === 0;
         $adults = max($adults, 1);
         $extraAdult = (float) ($row->extra_adult ?? 0);
         $base = null;
@@ -139,7 +141,7 @@ class RateCalculator
             return null;
         }
 
-        $amount = $base + max(0, $adults - $baseAdults) * $extraAdult;
+        $amount = $zero ? 0.0 : $base + max(0, $adults - $baseAdults) * $extraAdult;
         foreach ([1, 2, 3] as $band) {
             $amount += (int) ($childBands[$band] ?? 0) * (float) ($pick('child_band_'.$band) ?? 0);
         }

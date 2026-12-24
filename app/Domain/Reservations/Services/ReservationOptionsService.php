@@ -389,7 +389,7 @@ class ReservationOptionsService
     {
         $fixed = (float) DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->sum('amount');
         // FD-11: öneri rezervasyonun dövizindedir; sabit ücretler otel para biriminde tutulur (kur yoksa eklenmez)
-        $rate = app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $r->currency_code);
+        $rate = ContractExchangeRate::rate($r, $r->currency_code, null);   // sözleşme kuru
         $fixed = $rate ? $fixed / $rate : 0.0;
 
         return round((float) $r->total_room_amount + max(0, $fixed), 2);
@@ -530,12 +530,12 @@ class ReservationOptionsService
         };
     }
 
-    /** Depozitodan mahsup kodu: ayardaki kod (ödeme tipi), yoksa varsayılan 905. */
+    /** Depozitodan mahsup kodu: ayardaki kod (etkin ödeme / depozito kodu, ayar ekranıyla aynı kural GlobalSettings::codeRule), yoksa varsayılan 905. */
     public function depositAppliedCode(int $propertyId): TransactionCode
     {
         $code = (string) (\App\Domain\Reservations\Support\ReservationOptions::get($propertyId)['deposit_applied_code'] ?: self::DEPOSIT_APPLIED_CODE);
 
-        return TransactionCode::query()->where('property_id', $propertyId)->where('code', $code)->whereIn('type', ['payment', 'deposit'])->first()
+        return \App\Support\GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId)->where('code', $code), 'deposit_applied_code')->first()
             ?? throw new ReservationException(__('pms.opt.err_applied_code', ['code' => $code]));
     }
 

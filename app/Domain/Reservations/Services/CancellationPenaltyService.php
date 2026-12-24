@@ -5,7 +5,6 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Cashiering\Models\Folio;
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -13,6 +12,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
@@ -73,12 +73,12 @@ class CancellationPenaltyService
         // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
             ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
-            ->orderBy('stay_date')->get(['amount', 'currency_code']);
-        // FD-11: ceza otel para birimindedir; dövizli gece fiyat kodu kuruyla çevrilir. Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
-        $rates = app(ExchangeRateService::class);
-        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $property->id, $c, $at->toDateString())]);
-        $missing = ! in_array($rule->penalty_type, ['nights', 'percent'], true) ? '' : $currencies->filter(fn ($rate) => $rate === null)->keys()->implode(', ');
-        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
+            ->orderBy('stay_date')->get(['amount', 'currency_code', 'stay_date', 'status', 'exchange_rate']);
+        // FD-11: ceza otel para birimindedir; dövizli gece rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate; sözleşmesizde
+        // cezanın günündeki kur). Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
+        $rates = $nights->map(fn ($n) => ContractExchangeRate::rate($reservation, $n->currency_code, $at->toDateString(), $n));
+        $missing = ! in_array($rule->penalty_type, ['nights', 'percent'], true) ? '' : $nights->filter(fn ($n, $i) => $rates[$i] === null)->pluck('currency_code')->unique()->implode(', ');
+        $nights = $nights->map(fn ($n, $i) => round((float) $n->amount * (float) $rates[$i], 2));
         $amount = match ($rule->penalty_type) {
             'nights' => $nights->take(max(0, (int) round((float) $rule->penalty_value)))->sum(),
             'percent' => $nights->sum() * (float) $rule->penalty_value / 100,
@@ -150,7 +150,8 @@ class CancellationPenaltyService
                 throw new ReservationException(__('pms.pol.err_no_code'));
             }
             $folio = app(FolioService::class)->window($reservation, 1);
-            $text = __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
+            // Suite8 Policies 6 "Posting Text" (boş = varsayılan metin)
+            $text = PolicyActions::text((int) $reservation->property_id, $type) ?? __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
             $posting = app(PostingService::class)->charge($folio, $code, $amount, 1, $text, [
                 'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $note ? mb_substr($note, 0, 500) : ($changed ? $reason : ($via ? 'via '.$via : null)), 'no_rebate' => true, 'no_routing' => true,
                 'amount_is_gross' => true,   // tutar ekrandaki gibi folyo toplamıdır (vergi dahil)
@@ -178,11 +179,12 @@ class CancellationPenaltyService
         return Posting::query()->whereIn('id', $live)->orderBy('id')->get();
     }
 
-    /** Ceza departman kodu: Genel ayarlar → Kasa → ceza kodu; yoksa ilk etkin no-show kodu. */
+    /** Ceza departman kodu: Rezervasyon seçenekleri → Politikalar (Genel ayarlar → Billing'de de) → ceza kodu; yoksa ilk etkin no-show kodu. */
     public function code(int $propertyId): ?TransactionCode
     {
         $setting = GlobalSettings::value($propertyId, 'billing', 'penalty_transaction_code');
-        $query = fn () => TransactionCode::query()->where('property_id', $propertyId)->where('is_active', true)->whereNotIn('type', ['payment', 'deposit']);
+        // Seçilebilir kodlar ayar ekranındaki liste ve doğrulamayla aynı kural (GlobalSettings::codeRule): etkin, ödeme / depozito kodu değil
+        $query = fn () => GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId), 'penalty_transaction_code');
 
         return ($setting ? $query()->where('code', $setting)->first() : null)
             ?? $query()->where('is_no_show', true)->orderByRaw('CAST(code AS UNSIGNED)')->first();

@@ -216,7 +216,8 @@ class NightAuditReportsTest extends DomainTestCase
 
     public function test_night_audit_posts_no_show_penalty_once_and_report_shows_it(): void
     {
-        $this->assertTrue((bool) GlobalSettings::value($this->property, 'billing', 'night_audit_no_show_penalty'));   // Varsayılan (Suite8): açık
+        // Policies 6 → No show = Automatic (otelin ayarı Do nothing; ayrı testte)
+        GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic', 'no_show_text' => ''], null);
         $petrov = $this->noShowPolicy();
         $first = (float) DB::table('pms_reservation_nights')->where('reservation_id', $petrov)->orderBy('stay_date')->value('amount');
         $this->assertGreaterThan(0, $first);
@@ -244,6 +245,7 @@ class NightAuditReportsTest extends DomainTestCase
     public function test_no_show_penalty_only_for_guaranteed_types_unless_setting_on(): void
     {
         // SORU-22 Varsayılan (Suite8): ceza yalnız garantili rezervasyon tipine
+        GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic'], null);
         $petrov = $this->noShowPolicy();
         $type = DB::table('pms_reservation_types')->where('property_id', $this->property)->where('is_guaranteed', false)->value('id')
             ?? DB::table('pms_reservation_types')->insertGetId(['property_id' => $this->property, 'code' => 'NG', 'name' => 'Garantisiz', 'is_guaranteed' => false]);
@@ -262,20 +264,22 @@ class NightAuditReportsTest extends DomainTestCase
         $this->assertCount(1, $this->penalties($petrov));
     }
 
+    /** Policies 6 → No show: otelin ayarı Do nothing (gece kapanışı ceza yazmaz); Automatic'te yazar, kayıt metni ayardan ("No Show amount"). */
     public function test_no_show_penalty_setting_off_and_earlier_no_show_is_covered(): void
     {
         $petrov = $this->noShowPolicy();
         $service = app(NightAuditService::class);
         $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, Property::query()->find($this->property), '2026-12-01', $this->manager->id);
 
-        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => false], null);
+        $this->assertSame('none', GlobalSettings::value($this->property, 'policies', 'no_show_action'));   // otelin Fidelio ayarı: Do nothing
         $this->assertSame(0, $noShows()['penalties']);
         $this->assertSame('no_show', DB::table('pms_reservations')->where('id', $petrov)->value('status'));
         $this->assertCount(0, $this->penalties($petrov));
 
-        // ayar açılınca: önceki çalışmada no-show'a çevrilmiş ama cezası yazılmamış rezervasyon da kapsanır
-        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => true], null);
+        // Automatic: önceki çalışmada no-show'a çevrilmiş ama cezası yazılmamış rezervasyon da kapsanır; metin "No Show amount"
+        GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic'], null);
         $this->assertSame(1, $noShows()['penalties']);
         $this->assertCount(1, $this->penalties($petrov));
+        $this->assertSame('No Show amount', DB::table('pms_postings')->where('source', 'no_show_penalty')->value('description'));
     }
 }

@@ -2,9 +2,9 @@
 
 namespace App\Domain\Reservations\Services;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -42,12 +42,11 @@ class DepositPolicyService
         $today = CarbonImmutable::parse(Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString());
         $arrival = CarbonImmutable::parse($reservation->arrival_date->toDateString());
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('status', '!=', 'cancelled')
-            ->orderBy('stay_date')->get(['amount', 'currency_code']);
-        // FD-11: istek otel para birimindedir; dövizli gece günün fiyat kodu kuruyla çevrilir
-        $rates = app(ExchangeRateService::class);
-        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $reservation->property_id, $c)]);
-        $noRate = $currencies->contains(null);
-        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
+            ->orderBy('stay_date')->get(['amount', 'currency_code', 'stay_date', 'status', 'exchange_rate']);
+        // FD-11: istek otel para birimindedir; dövizli gece rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate; sözleşmesizde günün kuru)
+        $rates = $nights->map(fn ($n) => ContractExchangeRate::rate($reservation, $n->currency_code, null, $n));
+        $noRate = $rates->contains(null);
+        $nights = $nights->map(fn ($n, $i) => round((float) $n->amount * (float) $rates[$i], 2));
         $fixed = null;
         $out = [];
         foreach (DB::table('pms_deposit_policy_rules')->where('policy_id', $policyId)->orderBy('id')->get() as $rule) {
@@ -79,10 +78,18 @@ class DepositPolicyService
             ? array_sum(app(FixedChargeService::class)->planned($reservation)) : 0.0;
     }
 
-    /** Politikadan gelen bekleyen talepleri gerekene getirir. Döndürür: değişti mi. */
-    public function sync(Reservation $reservation, ?int $userId = null): bool
+    /**
+     * Politikadan gelen bekleyen talepleri gerekene getirir. Döndürür: değişti mi. $created: yeni kayıt (ReservationService::create).
+     * Suite8 Policies 6 (PolicyActions): depozito "Do nothing" ise talep açılmaz, değişmez; "Disable deposit for existing reservations"
+     * açıksa politika yalnız yeni rezervasyonda uygulanır, var olan rezervasyonun değişikliğinde talepler olduğu gibi kalır.
+     */
+    public function sync(Reservation $reservation, ?int $userId = null, bool $created = false): bool
     {
         if (BookingRules::exempted() || ! in_array($reservation->status, self::ACTIVE, true)) {
+            return false;
+        }
+        $pid = (int) $reservation->property_id;
+        if (PolicyActions::deposit($pid) !== 'automatic' || (! $created && PolicyActions::depositOnlyNew($pid))) {
             return false;
         }
         $currency = Property::query()->findOrFail($reservation->property_id)->base_currency;

@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Support\ProfileOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\BusinessDateInput;
@@ -119,8 +120,9 @@ class FinancialAccountController extends Controller
             'folio' => $folio,
             'groups' => $list('pms_folio_groups'), 'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('code')->get(['code', 'name']),
-            'profiles' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source', 'group'])
-                ->orderBy('display_name')->get(['id', 'display_name', 'type']),
+            // Birleştirilmiş profil listede yok; hesabın kayıtlı ödeyicisi öyleyse seçili kalır, nedeni yazılır (ProfileOptions)
+            'profiles' => ProfileOptions::get(Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source', 'group'])
+                ->orderBy('display_name'), $folio->payee_profile_id, ['id', 'display_name', 'type']),
         ]);
     }
 

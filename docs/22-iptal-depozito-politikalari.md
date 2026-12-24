@@ -79,8 +79,12 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen hesaba güvenilmez.
 - İptal ve ceza kaydı tek işlemde yapılır: kayıt atılamazsa (kod yok, folyo kapalı) rezervasyon da iptal edilmez.
 - Kayıt 1. pencereye gider:
-  - Departman kodu Genel Ayarlar → Kasa → "İptal / no-show cezası departman kodu" (`billing.penalty_transaction_code`, varsayılan 105).
-    Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Departman kodu Rezervasyon seçenekleri → Politikalar (Genel ayarlar → Billing'de de aynı alan) → "İptal / no-show cezası departman
+    kodu" (`billing.penalty_transaction_code`, varsayılan 105). Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Seçilebilir kod tek kuralla (`GlobalSettings::codeRule`): etkin, silinmemiş, ödeme / depozito kodu olmayan departman kodu. Liste, sunucu
+    doğrulaması ve ceza kaydı aynı kuralı kullanır; uygun olmayan kod listede yoktur, gönderilirse reddedilir. Kayıtlı değer uygun değilse
+    ekranda seçili ve uyarılı görünür (sessizce başka kod seçili görünmez). Depozitodan mahsup kodu (`deposit_applied_code`, 905) aynı
+    kuralla: etkin ödeme / depozito kodu; iç ödeme departmanı (`ar.internal_payment_department`, 993) ödeme ya da iç (internal) kodu.
   - Kayıt kaynağı `cancellation_penalty` olur. Routing ve indirim kodu uygulanmaz.
 - Denetim kayıtları:
   - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.
@@ -138,12 +142,35 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Politika / kural yoksa, tutar 0 ise ya da rezervasyon içeride, çıkmış veya iptal ise hiçbir şey yazılmaz ve null döner.
 - Gece kapanışı (Geliştirici 2): no-show adımı rezervasyonları no_show'a çevirdikten sonra o günün **bütün** no-show'ları için
   `apply($r, kapanışı yapan kullanıcı)` çağırır (yarıda kalıp devam eden kapanışta önceden çevrilenler de kapsanır; çift ceza yazılmaz).
-  Adım sonucu `penalties`, `penalty_total`. Genel Ayarlar → Kasa → "Gece kapanışı iptal politikasının no-show cezasını yazar"
-  (`billing.night_audit_no_show_penalty`) — **Varsayılan (Suite8): açık** (politika varsa ceza yazılır). Yazılan ceza No Show Report'ta
-  (FO6) "Ceza" sütununda.
+  Adım sonucu `penalties`, `penalty_total`. Yalnız Politikalar → No show = **Automatic** iken (`policies.no_show_action`, aşağıda);
+  otelin ayarı **Do nothing**: gece kapanışı ceza yazmaz. Eski `billing.night_audit_no_show_penalty` ayarı kalktı (tek ayar). Yazılan
+  ceza No Show Report'ta (FO6) "Ceza" sütununda.
 - SORU-22: gece kapanışı cezayı yalnız **garantili** rezervasyon tipine (`pms_reservation_types.is_guaranteed`, Suite8 guaranteed) yazar —
   Varsayılan (Suite8). Garantisizlere de yazılması için Genel Ayarlar → Kasa → "No-show cezası garantisiz rezervasyon tiplerine de yazılır"
   (`billing.no_show_penalty_non_guaranteed`, varsayılan kapalı). Atlananlar adım sonucunda `penalty_not_guaranteed`.
+
+## Politikaların uygulanışı (Suite8 Policies 6, `PolicyActions`)
+
+Rezervasyon seçenekleri → Politikalar (`GlobalSettings` grubu `policies`; Setup.txt 18349–18400). Otelin Fidelio ayarı (ekran görüntüsü
+24.12.2026) varsayılandır; göç `2026_12_31_150000_hotel_policy_settings` canlıda önceden kaydedilmiş değeri de buna getirir (değişen
+her ayar denetim kaydında, kaynak `migration`; yeniden çalışırsa bir şey yazmaz).
+
+| Ayar | Seçenekler | Otelin değeri | Etkisi |
+|---|---|---|---|
+| `deposit_action` | none / automatic | automatic | none: politika depozito talebi açmaz, var olan talepler değişmez |
+| `deposit_disable_existing` | açık / kapalı | kapalı | açık: politika yalnız yeni kayıtta uygulanır; var olan rezervasyonun tarih / fiyat kodu değişikliğinde talepler olduğu gibi kalır |
+| `cancellation_action` | none / ask / automatic | ask | aşağıda |
+| `cancellation_text` | metin (60) | Cancellation Amount | iptal cezası kaydının metni; boş = "İptal cezası &lt;onay no&gt;" |
+| `no_show_action` | none / automatic | none | automatic: gece kapanışı no-show cezasını yazar; none: yazmaz |
+| `no_show_text` | metin (60) | No Show amount | no-show cezası kaydının metni (gece kapanışı ve elle no-show); boş = "No-show cezası &lt;onay no&gt;" |
+
+- İptal **Do nothing**: iptal penceresinde ceza bölümü "etkin değil" der, ceza yazılmaz (yetkili kişinin girdiği tutar da yok sayılır).
+- İptal **Ask**: ceza hesaplanır ve pencerede "… folyoya yazılsın mı?" diye sorulur; kutu herkese açıktır, kaldırmak neden istemez,
+  denetim kaydı `cancellation_penalty_declined`. Tutarı değiştirmek yine `reservations.cancel_penalty` yetkisi ve neden ister.
+- İptal **Automatic**: önceki davranış — kutu yetkisizde kilitli; sıfırlamak / değiştirmek yetki ve neden ister.
+- **Varsayılan:** Web API iptalinde soracak kişi yoktur: Ask, Automatic gibi uygulanır (Do nothing ise ceza yok).
+- Ceza departman kodu `billing.penalty_transaction_code` (105) aynen; elle no-show'da ücreti personel belirler (aynen).
+- Early Arrival / Late Departure (Policies 6'nın diğer iki satırı) RS PMS'te yok; otelin ayarı Do nothing olduğundan eksik davranış yok.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 

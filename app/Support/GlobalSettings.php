@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Support\Audit\Audit;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Fidelio Global Settings karşılığı (Generic, Billing 1–4, Accounts Receivable, Night Audit, Profile). Varsayılanlar Rocks Hotel'in
@@ -39,7 +42,6 @@ class GlobalSettings
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
             'pos_reject_over_limit' => ['bool', true],   // SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşarsa çek reddedilir (MessageHandler)
             'blind_cashier_closing' => ['bool', false],   // Geliştirici 1: kör sayım — kapanışta sistem tutarı gösterilmez (CashierController), Varsayılan (Suite8): kapalı
-            'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
             'no_show_penalty_non_guaranteed' => ['bool', false],   // SORU-22: Varsayılan (Suite8): yalnız garantili rezervasyona no-show cezası
             'deposit_request_same_currency_only' => ['bool', false],   // SORU-26: Varsayılan (Suite8) kapalı — başka dövizle depozito da isteğe sayılır
             'refund_cap_credit_balance' => ['bool', true],   // SORU-35: Varsayılan (Suite8) açık — iade alacak bakiyesini aşamaz (cashiering.refund_override + neden)
@@ -66,6 +68,25 @@ class GlobalSettings
             // SORU-31: çıkışı yapılmamış misafir (günübirlik dahil) kapanışta. Varsayılan (Suite8): kapalı — kapanış durur, amir onayı bir gece
             // uzatır ve geceyi yazar; açıkken kapanış kendiliğinden uzatır
             'auto_extend_due_outs' => ['bool', false],
+        ],
+        // Suite8 Reservation 2 → Exchange rates (default values): dövizli fiyat kodu / paket / sabit ücretin kuru (ContractExchangeRate).
+        // Sıra: rezervasyon > fiyat kodu > bu ayar. Otelin Fidelio ayarı (24.12.2026): girişte yenile açık, yöntem Not automatic.
+        'exchange' => [
+            'refresh_at_check_in' => ['bool', true],
+            'refresh_method' => ['select:not_automatic|monthly|day_of_month|day_of_week|x_days_after_arrival|no_contracted_rate', 'not_automatic'],
+            'refresh_value' => ['int', 0],   // day_of_month: ayın günü (1–31), x_days_after_arrival: gün sayısı; 0 = boş
+            'refresh_day' => ['select:1|2|3|4|5|6|7', '1'],   // day_of_week: ISO gün (1 = pazartesi)
+        ],
+        // Suite8 Policies 6 (Setup → Global Settings): politika kurallarının uygulanışı (PolicyActions). Otelin Fidelio ayarı (24.12.2026):
+        // depozito Automatic, iptal Ask, no-show Do nothing. Ceza departman kodu billing.penalty_transaction_code (105). Kayıt metni boşsa
+        // RS PMS'in varsayılan metni.
+        'policies' => [
+            'deposit_action' => ['select:none|automatic', 'automatic'],
+            'deposit_disable_existing' => ['bool', false],
+            'cancellation_action' => ['select:none|ask|automatic', 'ask'],
+            'cancellation_text' => ['text:60', 'Cancellation Amount'],
+            'no_show_action' => ['select:none|automatic', 'none'],
+            'no_show_text' => ['text:60', 'No Show amount'],
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [
@@ -98,6 +119,48 @@ class GlobalSettings
     ];
 
     public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
+
+    /**
+     * Departman kodu alanlarının seçilebilir kod türü (tek kural: ekrandaki liste, sunucu doğrulaması ve kodu kullanan servis). Ceza kodu
+     * gelir kodudur (ödeme / depozito kodu değil, CancellationPenaltyService::code); iç ödeme departmanı ödeme ya da iç (internal) kodudur, depozitodan mahsup kodu ödeme / depozito kodudur.
+     *
+     * @var array<string, array{0: 'in'|'not', 1: list<string>}>
+     */
+    public const TRANSACTION_CODE_TYPES = [
+        'penalty_transaction_code' => ['not', ['payment', 'deposit']],
+        'internal_payment_department' => ['in', ['payment', 'internal']],   // otelin kodu 993 "internal" türünde (eski liste yalnız ödeme gösterip onu düşürüyordu)
+        'deposit_applied_code' => ['in', ['payment', 'deposit']],   // Rezervasyon seçeneği (ReservationOptionsService::depositAppliedCode)
+    ];
+
+    /** @var array<string, bool> tablo => deleted_at sütunu var mı */
+    private static array $softDeletes = [];
+
+    /** Kod alanında seçilebilir kodlar (code:tablo): otelin, silinmemiş; departman kodunda etkin ve alanın türünde (TRANSACTION_CODE_TYPES). */
+    public static function codeQuery(int $propertyId, string $field, string $table): Builder
+    {
+        return self::codeRule(DB::table($table)->where('property_id', $propertyId), $field, $table);
+    }
+
+    /**
+     * @template T of Builder|EloquentBuilder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function codeRule(Builder|EloquentBuilder $query, string $field, string $table = 'pms_transaction_codes'): Builder|EloquentBuilder
+    {
+        if (self::$softDeletes[$table] ??= Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull($table.'.deleted_at');
+        }
+        if ($table === 'pms_transaction_codes') {
+            $query->where($table.'.is_active', true);
+            if ([$op, $types] = self::TRANSACTION_CODE_TYPES[$field] ?? null) {
+                $op === 'in' ? $query->whereIn($table.'.type', $types) : $query->whereNotIn($table.'.type', $types);
+            }
+        }
+
+        return $query;
+    }
 
     /** @var array<string, array<string, mixed>>|null kapsam içinde okunan gruplar (remember) */
     private static ?array $memo = null;

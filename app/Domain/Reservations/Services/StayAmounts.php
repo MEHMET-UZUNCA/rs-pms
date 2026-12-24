@@ -5,7 +5,6 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\PackagePosting;
@@ -90,7 +89,7 @@ class StayAmounts
             if ($lines === []) {
                 continue;
             }
-            $rate = app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $n->currency_code, $date);
+            $rate = ContractExchangeRate::rate($r, $n->currency_code, $date, $n);   // sözleşme kuru (proforma ve gece kapanışıyla aynı)
             foreach ($lines as [$element, $amount, , , $exact]) {
                 $code = TransactionCode::query()->find($element->transaction_code_id);
                 $base = $exact ?? ($rate === null ? null : round($amount * $rate, 2));

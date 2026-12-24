@@ -7,10 +7,12 @@ use App\Domain\Rates\Models\RateAmount;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Rates\Services\RateCodeService;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Http\Controllers\Controller;
 use App\Support\AmountInput;
 use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
+use App\Support\GlobalSettings;
 use App\Support\RecordLock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,7 +64,8 @@ class RateCodeController extends Controller
 
     public function create(): View
     {
-        return $this->form(new RateCode(['currency_code' => app(Property::class)->base_currency, 'is_active' => true, 'refresh_exchange_at_checkin' => true,
+        return $this->form(new RateCode(['currency_code' => app(Property::class)->base_currency, 'is_active' => true,
+            'refresh_exchange_at_checkin' => (bool) GlobalSettings::value(app(Property::class)->id, 'exchange', 'refresh_at_check_in'),   // Suite8: genel ayar varsayılan değerdir
             'room_transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', app(Property::class)->id)->where('code', '100')->value('id')]));
     }
 
@@ -193,9 +196,11 @@ class RateCodeController extends Controller
             'derive_type' => ['nullable', 'required_with:parent_rate_code_id', Rule::in(['percent', 'amount'])],
             'derive_value' => ['nullable', 'required_with:parent_rate_code_id', 'numeric', 'between:-99999999,99999999'],
             'rounding' => ['nullable', Rule::in(['1', '5', '10'])],
+            ...ContractExchangeRate::rules(),   // Suite8 Exchange rates: yenileme yöntemi (boş = genel ayar)
         ], [], [
             'code' => __('pms.rates.code'), 'name' => __('pms.common.description'), 'valid_from' => __('pms.rates.startsell'), 'valid_to' => __('pms.rates.endsell'),
             'room_transaction_code_id' => __('pms.rates.department_code'), 'currency_code' => __('pms.rates.currency'),
+            'fx_refresh_method' => __('pms.rates.fx_refresh_method'), 'fx_refresh_value' => __('pms.rates.fx_refresh_value'), 'fx_refresh_day' => __('pms.rates.fx_refresh_day'),
         ]);
         $this->checkParent($data, $rate);
         $data['weekend_days'] = array_sum(array_map(fn ($d) => 1 << (int) $d, array_unique($data['weekend'] ?? [])));
@@ -203,6 +208,7 @@ class RateCodeController extends Controller
         foreach (['refresh_exchange_at_checkin', 'is_fixed_rate', 'is_flat_rate', 'print_rate', 'is_public', 'is_negotiated', 'is_active'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
+        $data = ContractExchangeRate::normalize($data);
 
         $saved = $this->rates->save($p->id, $data, $rate);
 

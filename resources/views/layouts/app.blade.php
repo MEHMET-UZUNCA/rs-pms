@@ -99,6 +99,12 @@
         @if ($errors->any() && ! str_contains($__env->yieldContent('content'), e($errors->first())))
             <div class="flash flash-error" role="alert" data-validation-errors>@foreach ($errors->all() as $message)<div>{{ $message }}</div>@endforeach</div>
         @endif
+        {{-- Suite8 Master / Slave paylaşım: girişte paylaşanların girişi sorulur (her biri ayrı giriş) --}}
+        @if (session('share_check_in'))
+            <div class="flash flash-warn flex flex-wrap items-center gap-2" role="alert" data-share-check-in>{{ __('pms.share.check_in_ask') }}
+                @foreach (session('share_check_in') as $sharer)<form method="POST" action="{{ $sharer['url'] }}">@csrf<button class="btn btn-sm">{{ __('pms.share.check_in_one', ['name' => $sharer['label']]) }}</button></form>@endforeach
+            </div>
+        @endif
         @if (session('overbook_retry'))<form method="POST" action="{{ session('overbook_retry') }}" class="flash flash-error">@csrf @if (session('overbook_method')) @method(session('overbook_method')) @endif<input type="hidden" name="overbook" value="1"><button type="submit" class="btn btn-sm">{{ __('pms.card.overbook_anyway') }}</button></form>@endif
         @if (session('alerts'))
             {{-- Rezervasyon uyarıları (Suite8 Alerts): girişte / çıkışta; çıkışta "yine de çıkış" ile onaylanır --}}

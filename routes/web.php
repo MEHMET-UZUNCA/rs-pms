@@ -37,6 +37,7 @@ use App\Http\Controllers\Reservations\QuickReservationController;
 use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
+use App\Http\Controllers\Reservations\ShareNewReservationController;
 use App\Http\Controllers\Reservations\TurnawayController;
 use App\Http\Controllers\Reservations\WaitlistController;
 use App\Http\Controllers\Setup\AuditLogController;
@@ -174,7 +175,10 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{reservation}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
+            Route::get('/{reservation}/share-new', [ShareNewReservationController::class, 'create'])->whereNumber('reservation')->name('share-new');
+            Route::post('/{reservation}/share-new', [ShareNewReservationController::class, 'store'])->whereNumber('reservation')->name('share-new.store');
             Route::post('/{reservation}/share-price', [ReservationCardController::class, 'sharePrices'])->whereNumber('reservation')->name('share-price');
+            Route::post('/{reservation}/share-role', [ReservationCardController::class, 'shareRole'])->whereNumber('reservation')->name('share-role');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
             Route::post('/{reservation}/block', [ReservationCardController::class, 'attachBlock'])->whereNumber('reservation')->name('block.attach');
             Route::delete('/{reservation}/block', [ReservationCardController::class, 'detachBlock'])->whereNumber('reservation')->name('block.detach');
@@ -703,6 +707,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [NavigatorController::class, 'noShowForm'])->name('reservations.no-show-form');
         Route::post('/', [NavigatorController::class, 'noShow'])->name('reservations.no-show');
     });
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/fx-refresh', [\App\Http\Controllers\Reservations\NightPriceController::class, 'fxRefresh'])->whereNumber('reservation')->name('reservations.fx-refresh');
     Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
     Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
     Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {

@@ -448,8 +448,8 @@ işaretliyse zorunlu.
 ## 13. Döviz folyo, fatura ve kur farkı (Suite8 folio currency / Exchange Difference)
 
 - **Döviz fiyatlı gece:** fiyat kodunun dövizi otel para biriminden farklıysa gecenin tutarı o dövizdedir. Gece kapanışı (ve ön fatura)
-  tutarı günün (yoksa öncesindeki son) **fiyat kodu kuruyla** (Ratecode Rate; boşsa folyo kuru) otel para birimine çevirir; kayıt döviz
-  tutarını ve kuru taşır, gece kullanılan kuru saklar. Kur hiç girilmemişse kapanış oda ücreti adımından önce durur (hiçbir oda ücreti
+  tutarı rezervasyonun **sözleşme kuruyla** (§14; sözleşme gününün fiyat kodu kuru, Ratecode Rate; boşsa folyo kuru) otel para birimine
+  çevirir; kayıt döviz tutarını ve kuru taşır, gece kullanılan kuru saklar. Kur hiç girilmemişse kapanış oda ücreti adımından önce durur (hiçbir oda ücreti
   yazılmaz); kur girilip kapanış yeniden çalıştırılır. Pansiyon satırları da aynı kurla çevrilir.
 - **Kur farkı (kod 550):** dövizle ödeme sonrası folyonun bütün açık kayıtları aynı dövizde yazılmışsa, döviz bakiyesi sıfırlandığı hâlde
   otel para birimi bakiyesi kalıyorsa fark tesisin kur farkı koduyla (`exchange_diff_transaction_code_id`, Rocks: 550, vergisiz)
@@ -501,3 +501,60 @@ hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur f
   Fidelio'dan gelen rezervasyonun geçişten önceki (RS PMS'in ilk kendi günü, `FidelioCompletion::firstOwnDay`) geceleri listelenmez:
   ücretini Fidelio yazdı, bakiye 879 ile devredildi (SORU-46). Kaç gecenin bu nedenle atlandığı kontrolün altında yazar. RS PMS'in kendi
   rezervasyonları ve geçişten sonraki geceler eskisi gibi listelenir.
+
+## 14. Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates)
+
+Kaynak: Setup.txt 25230–25290 (fiyat kodu), 17280–17345 (Genel ayarlar → Reservation 2, "default values"). Kod: `ContractExchangeRate`.
+Kılavuz kapsamı "rates, package and fixed charges": RS PMS'te sabit ücretler (Fixed Charges) otel para birimindedir, çevrilmez; dövizli
+fiyat kodu gecesi ve paket elemanının kendi dövizi bu kuralla çevrilir.
+
+**Tek kural.** Gece kapanışı, proforma / ön fatura, paket çevrimi, iptal / no-show cezası, depozito talebi, ödeme provizyonu önerisi,
+gelir raporları (ReportBuilder), tahmin ve günlük doluluk, House Status, oda yönetimi ve profil istatistikleri aynı kuralı kullanır
+(PHP: `ContractExchangeRate::rate`, SQL: `nightSql` / `stayRateSql`). Bir gecenin kuru:
+
+1. Yazılmış gece: saklanan kuru. Geçmiş asla değişmez.
+2. Rezervasyonda sözleşme günü yok ve gecenin aktarılmış kuru var (Fidelio `EXCHANGERATE`): o kur; uydurulmaz. Geceler arasında Fidelio'da
+   kur değişmişse her gece kendi kuruyla (veri bunu zaten gösterir). Sözleşme günü yok, gecenin kendi kuru da yoksa (aktarılmış içerideki
+   misafirin RS PMS'te uzatılan, yeniden kurulan ya da fiyatı değişen gecesi) aynı dövizde rezervasyonun bu geceden önceki son kurlu
+   gecesinin kuru — Fidelio "Not automatic"te giriş kurunu çıkışa dek tutar, aynı konaklamada iki kur olmaz. Yalnız içerideki
+   rezervasyonda ve yöntem No contracted rate değilken; yöntemin günü gelirse gece kapanışı zaten sözleşme günü yazar. Paket elemanı
+   gecenin dövizine aynı kurla çevrilir (oda satırıyla aynı).
+3. Değilse sözleşme gününün fiyat kodu kuru (o gün yoksa öncesindeki son kur). Sözleşme günü yoksa gecenin gününün kuru.
+   **Varsayılan:** sözleşme gününde ya da öncesinde hiç kur girilmemişse gecenin gününün kuru.
+
+Sözleşme kuru o günün kurudur, ayrı bir tutar olarak saklanmaz: geçmiş günün kuru gece kapanışından sonra değişmez; günün kuru kapanışa
+dek düzeltilirse sözleşmesi bugün olan rezervasyonlar düzeltilmiş kuru kullanır (kılavuz: "refresh ... each time an exchange rate is
+changed"). Bütün dövizler (gecenin dövizi, paket elemanının dövizi) aynı günün kuruyla çevrilir.
+
+**Ayarlar (sıra: rezervasyon > fiyat kodu > genel ayar).**
+
+| Düzey | Girişte yenile | Yöntem / değer / gün |
+|---|---|---|
+| Rezervasyon seçenekleri → Kur (`GlobalSettings` grubu `exchange`) | `refresh_at_check_in` — yeni fiyat kodunun varsayılanı | `refresh_method`, `refresh_value`, `refresh_day` |
+| Fiyat kodu (Ayarlar → Fiyat kodları → Döviz kuru) | `refresh_exchange_at_checkin` | `fx_refresh_method` (boş = genel ayar), `fx_refresh_value`, `fx_refresh_day` |
+| Rezervasyon kartı → Gece fiyatları → Döviz kuru (yetki `reservations.rate_override`, denetim `fx_refresh_changed`) | `fx_refresh_at_check_in` (boş = fiyat kodu) | `fx_refresh_method` (boş = fiyat kodu / genel ayar) … |
+
+Otelin Fidelio ayarı (24.12.2026): girişte yenile **açık**, yöntem **Not automatic**. Göç `2026_12_31_160000_contract_exchange_rate`
+canlıda kaydedilmiş genel ayarı buna getirir (denetim kaydı, kaynak `migration`).
+
+Yöntemler (gece kapanışı, oda ücretinden önce; o gecenin ücreti yeni kurla — **Varsayılan**): Not automatic (yenilenmez), Monthly
+(girişin ayın günü, ay kısaysa ayın son günü), Day of month (VALUE; ay kısaysa son gün), Day of week (DAY, ISO 1 = pazartesi), X days
+after arrival (**Varsayılan:** girişten her VALUE günde bir; kılavuz yalnız "VALUE gün" der), No contracted rate (sözleşme yok: her gece
+kendi gününün kuru — eski RS PMS davranışı). "First change in month" Suite8'de de uygulanmamış, alınmadı. Yöntem günü giriş günü değildir.
+Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; üç ekran da (Rezervasyon seçenekleri → Kur, fiyat kodu, kart)
+1–31 / 1–365 / 1–7 ister, yönteme ait olmayan değer boşaltılır.
+
+**Sözleşme günü (`pms_reservations.fx_contract_date`) yaşam döngüsü.**
+
+- Kayıtta iş günü. **Varsayılan:** girişten önce (proforma, depozito, ceza, tahmin) rezervasyonun kayıt günü kuru; kılavuz girişten
+  önceyi yazmıyor, "contracted exchange rate on the reservation" ve girişte yenileme seçeneği sözleşmenin kayıtta başladığını gösteriyor.
+- Girişte: yenile açıksa giriş günü (denetim `fx_contract_refreshed`). Kapalıysa kayıttaki kalır; sözleşme yoksa ve aktarılmış kur da
+  yoksa giriş günü (iptal edilmiş, proforma "cancelled" gecede kalmış kur aktarılmış kur sayılmaz). Fidelio eşitlemesiyle gelen girişte
+  dokunulmaz.
+- **Varsayılan:** girişin geri alınması günü değiştirmez (yeniden girişte ayara göre yeniden yenilenir); konaklama içinde döviz ya da fiyat
+  kodu değişince gün aynı kalır, yeni dövizin o günkü kuru kullanılır (kılavuzun "Ask if new rate code has different currency" seçeneği
+  yok).
+- Göçte: RS PMS'te açılmış içerideki rezervasyonun günü girişinin iş günü; gelmemiş olanınki boş (girişte yazılır, o güne dek günün kuru);
+  Fidelio'dan aktarılmış rezervasyonda boş (aktarılmış kur korunur).
+
+Test: `ContractExchangeRateTest` (el hesabı: 100 EUR × 40 = 4.000,00 TRY; günün kuru 44 ile 4.400,00 olurdu).

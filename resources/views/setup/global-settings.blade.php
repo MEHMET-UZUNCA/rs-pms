@@ -44,7 +44,7 @@
                                     <select name="{{ $f }}" class="input">@foreach (explode('|', $arg) as $o)<option value="{{ $o }}" @selected((string) $val === $o)>{{ __('pms.global.o.'.$f.'.'.$o) }}</option>@endforeach</select>
                                     @break
                                 @case('code')
-                                    <select name="{{ $f }}" class="input"><option value="">{{ __('pms.common.none') }}</option>@foreach ($codes[$arg] ?? [] as $c)<option value="{{ $c->code }}" @selected((string) $val === (string) $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                                    @include('setup._code-select', ['name' => $f, 'list' => $codes[$f] ?? [], 'val' => $val, 'none' => __('pms.common.none')])
                                     @break
                                 @case('country')
                                     <select name="{{ $f }}" class="input"><option value=""></option>@foreach ($countries as $c)<option value="{{ $c->code }}" @selected($val === $c->code)>{{ $c->{$countryName} }}</option>@endforeach</select>

@@ -1,4 +1,15 @@
 // Yeni rezervasyon: Rate Query (Quick Reservation) → oda tipi satırından kart → misafir, oda, kaydet; sonra girişi navigatörden yap.
+
+// Rezervasyon seçenekleri → Guests: "Show age column for accompanying guests" (otelin Fidelio ayarı: kapalı) ekrandan açılır / kapatılır.
+async function guestAge(t, on) {
+    const p = t.page;
+    await t.goto('/settings/reservation-options?tab=guests');
+    await p.setChecked('input[type=checkbox][name=show_guest_age]', on);
+    await t.submit('form[data-reservation-options]');
+    await t.ok();
+    t.assert(await p.isChecked('input[type=checkbox][name=show_guest_age]') === on, 'yaş seçeneği kaydedilmedi');
+}
+
 export default {
     async 'fiyat sorgusu → kart → kaydet'(t) {
         const p = t.page;
@@ -37,6 +48,12 @@ export default {
     },
     async 'kartta refakatçi'(t) {
         const p = t.page;
+        // Otelin ayarıyla (yaş gösterilmez) yaş alanı yok; ayar ekrandan açılınca gelir
+        await guestAge(t, false);
+        await t.goto(`/reservations/${t.state.reservation}`);
+        await p.click('[data-tab-button=profiles]');
+        t.assert(await p.locator('[name=age][form=guest-form]').count() === 0, 'yaş gizliyken yaş alanı görünüyor');
+        await guestAge(t, true);
         await t.goto(`/reservations/${t.state.reservation}`);
         await p.click('[data-tab-button=profiles]');
         await p.fill('[name=last_name][form=guest-form]', 'Refakat');
@@ -76,6 +93,14 @@ export default {
         await t.goto(url);
         t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '1', 'dağılım kaydedilmedi');
         t.assert(await p.locator('[data-child-suggest]').count() === 0, 'uygulanan öneri yine görünüyor');
+        // Ayar otelin değerine döner: listede yaş "(8)" ve yaş alanı yine görünmez
+        await p.click('[data-tab-button=profiles]');
+        t.assert((await p.innerText('[data-tab-panel=profiles]')).includes('(8)'), 'yaş açıkken listede yaş yok');
+        await guestAge(t, false);
+        await t.goto(url);
+        await p.click('[data-tab-button=profiles]');
+        t.assert(await p.locator('[name=age][form=guest-form]').count() === 0, 'yaş kapatılınca yaş alanı görünüyor');
+        t.assert(!(await p.innerText('[data-tab-panel=profiles]')).includes('(8)'), 'yaş kapalıyken listede yaş görünüyor');
     },
     async 'elle no-show: yüzdeyle ücret, ekrandaki tutar folyoda'(t) {
         const p = t.page;

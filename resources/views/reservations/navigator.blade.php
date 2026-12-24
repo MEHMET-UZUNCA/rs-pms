@@ -115,6 +115,7 @@
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['tentative', 'confirmed'], true)) data-url-no-show="{{ route('reservations.no-show', $r) }}" data-url-no-show-form="{{ route('reservations.no-show-form', $r) }}" @endif
+                                @if ($canCancel && ! $r->is_day_use && in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'in_house'], true)) data-url-share-new="{{ route('reservations.share-new', $r) }}" @endif
                                 @if ($canQueue && in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
                                 @foreach ($columns as $col)
@@ -182,6 +183,8 @@
             @endcan
             <a class="btn btn-side" data-needs-selection="res-grid" data-action="letter" data-hotkey="alt+l"><span class="truncate" title="{{ __('pms.res.letter') }}">{{ __('pms.res.letter_short') }}</span> <span class="kbd ml-auto">Alt+L</span></a>
             @if ($canCancel)
+                {{-- Suite8 Options → Share with new reservation --}}
+                <a class="btn btn-side" data-needs-selection="res-grid" data-action="shareNew" data-hotkey="alt+s"><span class="truncate" title="{{ __('pms.share.new') }}">{{ __('pms.share.new_short') }}</span> <span class="kbd ml-auto">Alt+S</span></a>
                 {{-- HATA-123: bekleme listesinden kesinleştir (müsaitlik denetimi) --}}
                 <form method="POST" data-confirm="{{ __('pms.res.waitlist_confirm_q') }}">@csrf
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="confirmWaitlist" data-hotkey="alt+w"><span class="truncate" title="{{ __('pms.res.waitlist_confirm') }}">{{ __('pms.res.waitlist_confirm') }}</span> <span class="kbd ml-auto">Alt+W</span></button></form>

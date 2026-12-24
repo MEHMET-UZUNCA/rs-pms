@@ -515,7 +515,7 @@ geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet
 Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
 
 **Paket elemanının para birimi (HATA-159; Suite8 Setup Manual 8.9, Packages → Currency "currency in which the package should be posted"):**
-yeni eleman otelin para birimindedir. Fiyat başka dövizdeyse tutar o gecenin fiyat kodu kuruyla (`ExchangeRateService::rateCodeRate`) çevrilir:
+yeni eleman otelin para birimindedir. Fiyat başka dövizdeyse tutar rezervasyonun sözleşme kuru gününün fiyat kodu kuruyla (`ContractExchangeRate`, docs/20 §14) çevrilir:
 100 EUR gece, 500 TRY kahvaltı, kur 37 → 500 kahvaltı + 3.200 oda (toplam 3.700, döviz toplamı 100 EUR aynı). Eleman otel parasındaki kesin
 tutarıyla, oda kalanla yazılır (`PackagePosting::baseAmounts`; gece kapanışı, ön fatura, proforma). Kur yoksa kapanış hiçbir oda ücreti yazmadan durur.
 - **Var olan elemanlar:** `currency_code` boş kalır, anlamı değişmez (tutar fiyatın dövizinde). Ayarlar → Paketler, dövizli fiyat kodunda ya da
@@ -645,6 +645,7 @@ uses_block_rate      BOOLEAN def true        — Üye blok gece fiyatında mı; 
 share_group_id       BIGINT        null      — Aynı odayı paylaşan rezervasyonlar ‹F: SHARENUMBER›
 share_rate_mode      VARCHAR(10)   null      — Paylaşım fiyatı seçimi: boş = kendi fiyatı, split = bölüşülür, full = tam fiyat burada, zero = 0 (SORU-49)
 share_rate_together  BOOLEAN def false        — Paylaşım fiyatı odadaki toplam kişiye göre hesaplandı (SORU-50; seçim yapıldığı andaki ayar)
+share_role           VARCHAR(10)   null      — Paylaşım türü: boş = bağımsız (independent), master = asıl, slave = bağlı
 booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 -- Tarih
 arrival_date         DATE
@@ -793,6 +794,38 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
     ayar kapalıyken pay kaydın kendi fiyatından olduğu için diğerleri değişmez. Ayar seçim yapılırken okunur ve grupta kalır
     (`share_rate_together`): sonradan değiştirmek var olan paylaşımı yeniden hesaplamaz, kartta *Fiyatı uygula* ile yenilenir. "Her kayıt
     kendi fiyatı" seçimi ayardan etkilenmez.
+  - **Çift fiyatı eşit bölmek — Varsayılan (Suite8, Reservation Manual s. 233, 240–241):** bir kayda 2, öbürüne **0 yetişkin**, sonra *split*.
+    Paylaşımdaki 0 yetişkinli kaydın hesap fiyatı 0'dır (yalnız çocuk kategorisi / ek yatak tutarı; blok gece fiyatı ona yazılmaz). *split*'te payını
+    odayı ödeyen yetişkinli kayıtların fiyatından alır: 2 + 0 yetişkin, çift fiyat 150 → 75 + 75. Ödeyen birden çoksa fiyatlarının ortalaması
+    bölünür, 0 yetişkinlinin çocuk tutarı odaya eklenir; 0 yetişkinli kayıt eklenince oda toplamı değişmez. *full* 0 yetişkinli kayıtta
+    seçilirse odanın fiyatını o öder. Ödeyenin kişi sayısı, fiyat kodu ya da blok fiyatı değişince öbürünün payı yenilenir
+    (`ReservationService::shareBase`). Ödeyenlerin gecesi elle fiyatlıysa *split* seçilirken girilen toplam eşit bölünür (200 → 100 + 100) ve elle
+    fiyat olarak kalır; yeniden uygulamak toplamı değiştirmez. Yetişkinli kayıtlar arasında (2 + 1 gibi) kural değişmedi: her kaydın
+    kendi fiyatı ÷ kayıt sayısı. *Calculate Share Price Together* açıkken 0 kişilik kayıt 0 öder, oda toplamı yine aynıdır.
+  - **0 yetişkin yalnız paylaşımda** ve odada en az bir yetişkinli açık kayıt varken girilir; tek başına kalacaksa paylaşımdan çıkarma reddedilir.
+    Öbür kayıt iptal olur, kısalır ya da çıkarsa yetişkinsiz (0 fiyatlı) geceler için uyarı verilir. Doluluk (oda 1), kişi, geceleme, kahvaltı ve kişi
+    başına paket gecenin kişi alanından gelir: 2 + 0 = 2 kişi. Oda başına (flat) paket Suite8'deki gibi her kayda ayrı yazılır.
+- **Bağımsız ve Master / Slave paylaşım — Varsayılan (Suite8, s. 233–243): bağımsız.** Var olan ve Fidelio'dan aktarılan paylaşımlar bağımsızdır.
+  Paylaştırırken *Asıl kayıt bu olsun* işaretlenirse o kayıt `master`, diğerleri `slave` olur; master / slave gruba sonradan katılan slave olur.
+  - Slave'in bütün harcamaları (gece kapanışı dahil) master'ın 1. penceresine gider: `pms_routing_rules.is_share` talimatı kendiliğinden
+    kurulur. Elle girilen talimat önce gelir. Master çıkmış ya da iptalse harcama slave'de kalır. Yazılmış kayıtlar taşınmaz.
+  - Geliş / çıkış değişikliği sorulmadan bütün paylaşanlara uygulanır (değişen uç aynı tarih olur; içeridekinin gelişi değişmez). Eşitleme ve
+    gece kapanışının otomatik uzatması uygulatmaz.
+  - Giriş ayrıdır; birinin girişinden sonra odadaki diğerlerinin girişi sorulur. Çıkış ve iptal her kayıtta ayrıdır.
+  - Kartta *Asıl kayıt yap* / *Bağımsız paylaşım* ile iki yöne çevrilir. Master ayrılırsa ya da tek kayıt kalırsa bağımsıza döner.
+- **Yeni rezervasyonla paylaş (Suite8 Share with new reservation, s. 234; `ReservationService::shareWithNew`):** asıl kaydın kopyası başka misafirle
+  açılır ve aynı işlemde paylaştırılır; bir adım olmazsa (yeni profil dahil) hiçbiri yazılmaz.
+  - Kopyalanır: tarih (içeridekinde bugünden çıkışa), oda, oda tipi, fiyat oda tipi, fiyat kodu, durum (içerideki → kesin), opsiyon tarihi, blok,
+    rezervasyon tipi, pazar / kaynak / kanal, firma / acenta / kaynak / grup profili, garanti türü, oda hesabına yazma izni.
+  - Kopyalanmaz (kılavuz söylemez): elle fiyat, promosyon, depozito, ek misafir, çocuk, ek yatak, ek ücret ve paket, notlar, kart, kredi limiti.
+    Fiyat kodunun depozito politikası varsa her yeni kayıttaki gibi kendi tutarından talep açar.
+  - Kopya paylaşım grubunda doğar: overbooking, blok kotası ve müsaitlik ikinci oda saymaz; dolu ya da fazla satılmış gecede de açılır. Fiyat kodunun
+    satış kuralları yeniden denetlenmez (oda o kodla zaten satılmıştır). Bekleme listesindeki kayıt da kopyalanır; günübirlik kayıt kopyalanmaz.
+  - Dövizli kayıtta kopyanın sözleşme kuru her yeni kayıttaki gibi kayıt gününün kurudur ve kendi girişinde yenilenir; içerideki asıl kaydın kuru değişmez.
+    Bölüşülen fiyat dövizde bölünür (100 EUR → 50 + 50), her pay kendi kaydının kuruyla yazılır. Paylaşanların dövizi farklıysa fiyat iki kaydın kendi
+    sözleşme kurlarıyla çevrilir (`ContractExchangeRate`), günün kuruyla değil.
+  - Çift tıklama: ekran, açıldığı andaki paylaşım grubunu gönderir; asıl kayıt kilitliyken grup değişmişse aynı kullanıcının aynı misafirle açtığı
+    kayda dönülür, başka değişiklikte ekran yeniden açtırılır.
   - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),
     sıfır fiyatlı kayıtta paket satırı ve oranlama kaydı yazılmaz (paket, tam ödeyenin kendi kişi sayısıyladır). Elle fiyatın alt sınırı paketin
     gerçek değeridir, kırpılmış pay değil. Pay gecenin dövizinde kuruşu kuruşuna bölünür; otel parasına her folyo kendi tutarıyla çevrilir
@@ -989,6 +1022,8 @@ timestamps
 ```
 
 ### pms_routing_rules — Yönlendirme (oda şirkete, ekstralar misafire)
+
+`is_share` (BOOLEAN def false): master / slave paylaşımın kendiliğinden kurduğu, bütün harcamaları kapsayan talimat.
 ```
 id, property_id,
 source_reservation_id FK
@@ -1864,3 +1899,9 @@ Kurallar:
   değer listeleri Fidelio'daki gerçek değerlerle paralel çalışmada karşılaştırılacak.
 - Ek gereken raporlar için V8LIVE'daki diğer view'ların (`PRO_YEARVIEW_NEW`, `PRO_EXCHANGERATES`, `PRO_DAILYROOMRATETOTAL` vb.)
   karşılığı da aynı yöntemle eklenebilir.
+
+### Sözleşme kuru (2026_12_31_160000_contract_exchange_rate)
+
+- `pms_reservations.fx_contract_date` (date, boş = sözleşme yok): sözleşme kurunun günü; `fx_refresh_at_check_in` (bool, boş = fiyat kodu),
+  `fx_refresh_method` (string 30), `fx_refresh_value` (smallint), `fx_refresh_day` (tinyint 1–7) — boş = fiyat kodundan / genel ayardan.
+- `pms_rate_codes.fx_refresh_method`, `fx_refresh_value`, `fx_refresh_day` (boş = genel ayar); girişte yenile: `refresh_exchange_at_checkin`.

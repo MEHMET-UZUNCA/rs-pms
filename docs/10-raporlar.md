@@ -257,8 +257,9 @@ paylaş**. Kayıt `pms_saved_reports` (rapor anahtarı `dataset`, süzgeçler `f
 
 ## Dövizli fiyatlar (FD-10, FD-11)
 
-Gelir toplayan raporlarda dövizli gece fiyatı **otel para birimine çevrilir**: yazılmış gecede kaydın kuru, diğer gecelerde gecenin tarihindeki
-(yoksa öncesindeki son) fiyat kodu kuru, o yoksa folyo kuru — gece kapanışıyla aynı kural (`ExchangeRateService::rateCodeRate`). Occupancy
+Gelir toplayan raporlarda dövizli gece fiyatı **otel para birimine çevrilir**: yazılmış gecede kaydın kuru, diğer gecelerde rezervasyonun
+sözleşme kuru (docs/20 §14: sözleşme gününün fiyat kodu kuru; Fidelio'dan aktarılmış gecenin kendi kuru; sözleşmesizde gecenin tarihindeki
+kur), o yoksa folyo kuru — gece kapanışıyla aynı kural (`ContractExchangeRate::nightSql`). Occupancy
 Forecast, History & Forecast, bireysel / grup tahmini, acente özeti, iptal ve no-show raporları; House Status ortalamaları, oda geçmişi ve
 profil geçmişindeki planlanan gelir de böyledir. Kuru hiç girilmemiş dövizdeki tutar toplama girmez (1:1 sayılmaz); raporun altında not çıkar
 (CSV'de son satır). Fiyat koduna / segmente göre istatistikler döviz sütunuyla ayrı satırda kalır.

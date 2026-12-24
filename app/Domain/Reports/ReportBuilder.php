@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reports;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\RoomDiscrepancyService;
@@ -18,6 +17,7 @@ use App\Domain\Reservations\Services\QueueService;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ShareRoom;
 use App\Http\Controllers\Reservations\WaitlistController;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -73,20 +73,20 @@ class ReportBuilder
 
     private function nightRateSql(): string
     {
-        return ExchangeRateService::rateCodeRateSql($this->property->id, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END");
+        return ContractExchangeRate::nightSql($this->property->id, 'n');
     }
 
-    /** Rezervasyonun oda toplamı otel para biriminde: geliş tarihindeki fiyat kodu kuruyla. */
+    /** Rezervasyonun oda toplamı otel para biriminde: sözleşme kuruyla (ContractExchangeRate), sözleşmesizde geliş tarihindeki fiyat kodu kuruyla. */
     private function stayRevenue(): string
     {
         return '(CASE WHEN r.currency_code IS NULL OR r.currency_code = '.DB::getPdo()->quote($this->property->base_currency).' THEN r.total_room_amount
-            ELSE COALESCE(ROUND(r.total_room_amount * ('.ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date').'), 2), 0) END)';
+            ELSE COALESCE(ROUND(r.total_room_amount * ('.ContractExchangeRate::stayRateSql($this->property->id, 'r').'), 2), 0) END)';
     }
 
     /** Kuru girilmemiş döviz varsa raporun altına not (o tutarlar toplama girmez; 1:1 sayılmaz). $rows: gece (n) ya da rezervasyon (r) sorgusu. */
     private function noteMissingRates(Builder $rows, bool $stays = false): void
     {
-        [$currency, $rate] = $stays ? ['r.currency_code', ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date')]
+        [$currency, $rate] = $stays ? ['r.currency_code', ContractExchangeRate::stayRateSql($this->property->id, 'r')]
             : ['n.currency_code', $this->nightRateSql()];
         $missing = $rows->whereRaw("({$rate}) IS NULL")->distinct()->pluck($currency)->filter()->sort()->values();
         if ($missing->isNotEmpty()) {
@@ -900,12 +900,12 @@ class ReportBuilder
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'n.override_reason_code_id')
             ->orderBy('rm.number')->orderBy('p.display_name')->orderBy('r.id')->orderBy('n.stay_date')
             ->get(array_merge(['r.id', 'n.stay_date', 'rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'n.rate_code_id', 'rc.code as rate_code',
-                'n.charge_room_type_id', 'n.adults', 'n.amount', 'n.currency_code', 'n.override_source', 'rs.name as reason'], array_map(fn ($c) => 'n.'.$c, ChildCategories::FIELDS)));
+                'n.charge_room_type_id', 'n.adults', 'n.amount', 'n.currency_code', 'n.override_source', 'rs.name as reason', 'r.share_group_id'], array_map(fn ($c) => 'n.'.$c, ChildCategories::FIELDS)));
         $codes = RateCode::query()->whereIn('id', $rows->pluck('rate_code_id')->unique())->get()->keyBy('id');
         $calc = app(RateCalculator::class);
         $data = $rows->map(function ($r) use ($codes, $calc) {
             $bands = array_map(fn ($c) => (int) $r->{$c}, ChildCategories::FIELDS);
-            $quote = $calc->quote($codes[$r->rate_code_id], (int) $r->charge_room_type_id, CarbonImmutable::parse($r->stay_date), (int) $r->adults, $bands);
+            $quote = $calc->quote($codes[$r->rate_code_id], (int) $r->charge_room_type_id, CarbonImmutable::parse($r->stay_date), (int) $r->adults, $bands, sharedRoom: $r->share_group_id !== null);
             $code = $quote->amount !== null ? round((float) $quote->amount, 2) : null;
             $amount = round((float) $r->amount, 2);
 

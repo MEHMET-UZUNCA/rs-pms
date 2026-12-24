@@ -202,7 +202,8 @@ class ManualNoShowTest extends ReservationFixtureTestCase
         $this->rate('2026-12-01', 50);
         $this->rate('2026-12-02', 60);
         $this->submit($r, ['fee_method' => 'percent', 'fee_percent' => '50', 'fee_basis' => 'total'])->assertSessionHas('status');
-        $this->assertSame([5500.0], $this->fees($r));
+        // Sözleşme kuru (docs/20 §14): kayıt günü 01.12 = 50, iki gece de aynı kurla: %50 × (100 + 100) × 50 = 5.000,00
+        $this->assertSame([5000.0], $this->fees($r));
     }
 
     private function rate(string $date, float $rate): void
@@ -234,6 +235,7 @@ class ManualNoShowTest extends ReservationFixtureTestCase
     public function test_night_audit_respects_the_decision(): void
     {
         $this->policy();
+        \App\Support\GlobalSettings::save($this->property, 'policies', ['no_show_action' => 'automatic'], null);   // Policies 6 → No show: Automatic
         $free = $this->book('2026-12-01', '2026-12-03');
         $less = $this->book('2026-12-01', '2026-12-03');
         $this->submit($free, ['fee_method' => 'free', 'fee_reason' => 'Hastalık'])->assertSessionHas('status');
