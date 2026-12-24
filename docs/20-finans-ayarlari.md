@@ -514,17 +514,20 @@ gelir raporları (ReportBuilder), tahmin ve günlük doluluk, House Status, oda 
 
 1. Yazılmış gece: saklanan kuru. Geçmiş asla değişmez.
 2. Rezervasyonda sözleşme günü yok ve gecenin aktarılmış kuru var (Fidelio `EXCHANGERATE`): o kur; uydurulmaz. Geceler arasında Fidelio'da
-   kur değişmişse her gece kendi kuruyla (veri bunu zaten gösterir). Sözleşme günü yok, gecenin kendi kuru da yoksa (aktarılmış içerideki
-   misafirin RS PMS'te uzatılan, yeniden kurulan ya da fiyatı değişen gecesi) aynı dövizde rezervasyonun bu geceden önceki son kurlu
-   gecesinin kuru — Fidelio "Not automatic"te giriş kurunu çıkışa dek tutar, aynı konaklamada iki kur olmaz. Yalnız içerideki
-   rezervasyonda ve yöntem No contracted rate değilken; yöntemin günü gelirse gece kapanışı zaten sözleşme günü yazar. Paket elemanı
-   gecenin dövizine aynı kurla çevrilir (oda satırıyla aynı).
+   kur değişmişse her gece kendi kuruyla (veri bunu zaten gösterir). Gecenin kendi kuru yoksa (RS PMS'te uzatılan, öne alınan, yeniden
+   kurulan ya da fiyatı değişen gece) aynı dövizde rezervasyonun bu geceden önceki son kurlu gecesinin, o da yoksa sonraki ilk kurlu
+   gecesinin kuru: Suite8'de kur rezervasyonundur. İçerideki ve gelmemiş rezervasyonda aynı. Yöntem **No contracted rate** ise aktarılmış
+   kur da kullanılmaz (kılavuz: "does not look at contracted exchange rates on the reservation"), gecenin gününün kuru geçerlidir.
 3. Değilse sözleşme gününün fiyat kodu kuru (o gün yoksa öncesindeki son kur). Sözleşme günü yoksa gecenin gününün kuru.
    **Varsayılan:** sözleşme gününde ya da öncesinde hiç kur girilmemişse gecenin gününün kuru.
 
 Sözleşme kuru o günün kurudur, ayrı bir tutar olarak saklanmaz: geçmiş günün kuru gece kapanışından sonra değişmez; günün kuru kapanışa
 dek düzeltilirse sözleşmesi bugün olan rezervasyonlar düzeltilmiş kuru kullanır (kılavuz: "refresh ... each time an exchange rate is
 changed"). Bütün dövizler (gecenin dövizi, paket elemanının dövizi) aynı günün kuruyla çevrilir.
+
+**Paket elemanının dövizi fiyat kodununkinden farklıysa** (`ContractExchangeRate::elementRate`; dahil ve ek paket): sözleşme gününün kuru.
+Fidelio'dan aktarılmış içerideki misafirde sözleşme günü yoktur ve aktarılan kur yalnız gecenin dövizinindir; elemanın dövizi giriş
+gününün kuruyla çevrilir. Fiyatı otel parasında, paketi dövizli kayıtta da yenileme yöntemi çalışır.
 
 **Ayarlar (sıra: rezervasyon > fiyat kodu > genel ayar).**
 
@@ -546,8 +549,8 @@ Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; ü�
 
 **Sözleşme günü (`pms_reservations.fx_contract_date`) yaşam döngüsü.**
 
-- Kayıtta iş günü. **Varsayılan:** girişten önce (proforma, depozito, ceza, tahmin) rezervasyonun kayıt günü kuru; kılavuz girişten
-  önceyi yazmıyor, "contracted exchange rate on the reservation" ve girişte yenileme seçeneği sözleşmenin kayıtta başladığını gösteriyor.
+- Kayıtta iş günü. Girişten önce (proforma, depozito, ceza, tahmin) rezervasyonun kayıt günü kuru: sürüm notu 8.9.5.0, TT 18069, kurun
+  kayıtta rezervasyona yazıldığını ve giriş günü yenilendiğini örnekle anlatır.
 - Girişte: yenile açıksa giriş günü (denetim `fx_contract_refreshed`). Kapalıysa kayıttaki kalır; sözleşme yoksa ve aktarılmış kur da
   yoksa giriş günü (iptal edilmiş, proforma "cancelled" gecede kalmış kur aktarılmış kur sayılmaz). Fidelio eşitlemesiyle gelen girişte
   dokunulmaz.
@@ -557,4 +560,31 @@ Değer / gün yönteme uymuyorsa (ör. Day of month için 0) yenileme olmaz; ü�
 - Göçte: RS PMS'te açılmış içerideki rezervasyonun günü girişinin iş günü; gelmemiş olanınki boş (girişte yazılır, o güne dek günün kuru);
   Fidelio'dan aktarılmış rezervasyonda boş (aktarılmış kur korunur).
 
-Test: `ContractExchangeRateTest` (el hesabı: 100 EUR × 40 = 4.000,00 TRY; günün kuru 44 ile 4.400,00 olurdu).
+**Farklı dövizli paylaşım.** Girişte yalnız kur yenilenir; bölünmüş payların döviz tutarı yeniden hesaplanmaz. Kılavuzda yenileme yalnız kuru
+değiştirir ve indirim, fiyat her rezervasyonun kendisindedir (Reservations.txt 7561–7960). 100 EUR'luk oda 40 / 32 kurla 50 EUR + 62,50 USD
+bölündüyse, giriş günü kurları 50 / 45 olunca paylar 2.500,00 + 2.812,50 TRY yazılır: TRY toplamı her payın kendi kuruyla değişir. Yeniden
+bölmek için kartta *Fiyat bölüşülür* yeniden uygulanır. Kartın "iki kez yazılıyor" uyarısındaki toplam otel parasındadır (kılavuz 7711).
+
+**Kılavuzla karşılaştırma (24.12.2026).** Yer: kılavuz metninin satırı.
+
+| Konu | Kılavuz | RS PMS | Fark |
+|---|---|---|---|
+| Girişten önceki kur | Sürüm notu 8.9.5.0, TT 18069: kayıttaki kur, giriş günü yenilenir | `fx_contract_date` = kayıt iş günü, girişte giriş günü | Yok |
+| Not automatic | Setup 25237–25241: giriş gününün fiyat kodu kuru konaklama boyunca | Aynı; uzatılan gece de | Yok |
+| Monthly / Day of month / Day of week | Setup 25242–25260 | `refreshDue` | Yok |
+| X days after arrival | "VALUE gün"; bir kez mi, her VALUE günde bir mi yazmıyor | Her VALUE günde bir | Varsayılan |
+| First change in month | Suite8'de de uygulanmamış | Yok | Yok |
+| No contracted rate | Setup 25261, 17319: rezervasyondaki kura bakılmaz | Günün kuru | **Düzeltildi:** aktarılmış gece kuru kullanılıyordu |
+| Kapsam: fiyat, paket, sabit ücret | Setup 17278 | Fiyat ve paket | **Düzeltildi:** aktarılmış misafirde ve otel parası fiyatta dövizli paket. Sabit ücret yalnız otel parasında (eksik) |
+| Ayar sırası | Rezervasyon > fiyat kodu > genel | Aynı | Yok |
+| Kur türü | Setup 2034, Quick Keys 3029: Rate Code Rate | `ratecode_rate`, yoksa folyo kuru | Yok |
+| Elle yenileme | Düğme anlatılmıyor; rezervasyonda yöntem / gün değişir | Kartta aynı alanlar | Yok |
+| Sabit yerel tutar seçenekleri (Constant local amount…, Increase total foreign price…) | TT 18069: iki seçenek | Seçenek yok; otel parasındaki paket hep kesin tutarıyla (iki seçenek de açık gibi) | Otelin seçimi bilinmiyor |
+| Lock exchange rate after group split | Setup 17329–17333 | Yok | Eksik |
+| Ask if new rate code has different currency | Setup 17334 | Sorulmaz; sözleşme günü aynı kalır | Eksik |
+| Enable monthly exchange rates | Setup 2010, 11785 | Yok | Eksik |
+| Konaklama içinde fiyat değişikliği, uzatma | "throughout the stay" dışında yazmıyor | Aynı sözleşme günü | Varsayılan |
+| İptal cezası, depozito, proforma, onay mektubu | Hangi kur olduğu yazmıyor | Sözleşme kuru | Varsayılan |
+
+Test: `ContractExchangeRateTest` (el hesabı: 100 EUR × 40 = 4.000,00 TRY; günün kuru 44 ile 4.400,00 olurdu), `ForeignPackageContractRateTest`
+(EUR fiyat, USD paket; farklı dövizli paylaşım), `ImportedForeignStayTest` (aktarım → kapanış → uzatma → çıkış).

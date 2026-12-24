@@ -2,17 +2,16 @@
 
 namespace App\Domain\Cashiering\Services;
 
-use App\Domain\Reservations\Models\ReservationNight;
-use App\Domain\Rates\Services\PackagePosting;
-use App\Domain\Rates\Models\TransactionCode;
-use App\Domain\Rates\Models\RateCode;
-use App\Domain\Rates\Models\Package;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
-use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Rates\Models\Package;
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reservations\Models\Reservation;
-use App\Domain\Reservations\Services\FixedChargeService;
+use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\ContractExchangeRate;
+use App\Domain\Reservations\Services\FixedChargeService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -80,7 +79,6 @@ class ProformaService
      */
     private function nights(Reservation $r): array
     {
-        $rates = app(ExchangeRateService::class);
         $postings = app(PostingService::class);
         $folio = new Folio(['property_id' => $r->property_id, 'reservation_id' => $r->id, 'window' => 1]);
         $rows = [];
@@ -96,7 +94,7 @@ class ProformaService
             try {
                 $charges = PackagePosting::nightCharges($night, $r, $board);
             } catch (PostingException) {   // HATA-159: paket elemanının kuru yok; gece kapanışı da kur girilmeden yazmaz
-                $missing ??= collect(PackagePosting::currencies([$night], $date))->first(fn ($c) => $rates->rateCodeRate((int) $r->property_id, $c, ContractExchangeRate::date($r, $date)) === null);
+                $missing ??= collect(PackagePosting::currencies([$night], $date))->first(fn ($c) => ContractExchangeRate::elementRate($r, $c, $date) === null);
                 $charges = ['included' => [], 'extra' => [], 'room' => (float) $night->amount];
             }
             $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $rate ?? 1.0);

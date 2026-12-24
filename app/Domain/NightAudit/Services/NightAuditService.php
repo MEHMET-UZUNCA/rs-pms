@@ -8,7 +8,6 @@ use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Core\Models\Property;
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Inventory\Support\RoomLock;
@@ -681,9 +680,8 @@ class NightAuditService
             }
         }
         foreach ($paid->groupBy('reservation_id') as $group) {   // paket elemanlarının dövizi: rezervasyonun kur tarihinde
-            $date = ContractExchangeRate::date($group->first()->reservation, $bd);
             foreach (PackagePosting::currencies($group, $bd) as $currency) {
-                if (app(ExchangeRateService::class)->rateCodeRate((int) $property->id, $currency, $date) === null) {
+                if (ContractExchangeRate::elementRate($group->first()->reservation, $currency, $bd) === null) {
                     throw new NightAuditException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
                 }
             }

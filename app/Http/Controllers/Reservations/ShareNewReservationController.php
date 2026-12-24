@@ -12,6 +12,7 @@ use App\Rules\NotMergedProfile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -34,6 +35,8 @@ class ShareNewReservationController extends Controller
             'members' => implode(',', $this->members($reservation)),
             // Çift fiyatı bölmek için ikinci kayıt 0 yetişkinle açılır (s. 233): asıl kayıttaki kişi iki kez sayılmaz
             'adults' => (int) $reservation->adults > 1 ? 0 : 1,
+            'copies' => array_values(array_intersect($service->shareCopyChoices($reservation), $this->copyable())),
+            'priceBlocked' => array_diff($service->shareCopyChoices($reservation), $this->copyable()) !== [],
             'hasRoles' => $reservation->share_role !== null,
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr'])]);
     }
@@ -54,8 +57,10 @@ class ShareNewReservationController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'adults' => ['required', 'integer', 'min:0', 'max:20'],
             'share_master' => ['nullable', 'boolean'],
+            'copy' => ['nullable', 'array'], 'copy.*' => ['string', Rule::in($this->copyable())],
             'members' => ['required', 'string', 'regex:/^\d+(,\d+)*$/', 'max:1000'],
-        ], [], ['last_name' => __('pms.card.last_name'), 'adults' => __('pms.card.adults'), 'share_master' => __('pms.share.type'), 'members' => __('pms.share.title')]);
+        ], [], ['last_name' => __('pms.card.last_name'), 'adults' => __('pms.card.adults'), 'share_master' => __('pms.share.type'), 'members' => __('pms.share.title'),
+            'copy' => __('pms.share.new_copy'), 'copy.*' => __('pms.share.new_copy')]);
 
         if ($done = $this->repeated($reservation, $data, (int) $request->user()->id)) {
             return $this->opened($reservation, $done);
@@ -78,13 +83,20 @@ class ShareNewReservationController extends Controller
                 }
                 $profileId = (int) (($data['profile_id'] ?? null) ?: ReservationCardController::newGuest((int) $property->id, $data, $request->user()->id));
 
-                return $service->shareWithNew($reservation, $profileId, (int) $data['adults'], (bool) ($data['share_master'] ?? false), $request->user()->id);
+                return $service->shareWithNew($reservation, $profileId, (int) $data['adults'], (bool) ($data['share_master'] ?? false), $request->user()->id,
+                    array_values($data['copy'] ?? []));
             });
         } catch (ReservationException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         return $this->opened($reservation, $new)->with('warning', $service->takeWarnings());
+    }
+
+    /** @return list<string> kullanıcının kopyalayabilecekleri: elle fiyat, kartta elle fiyat vermekle aynı yetkiyi ister */
+    private function copyable(): array
+    {
+        return array_values(array_diff(ReservationService::SHARE_COPY, Gate::allows('permission', 'reservations.rate_override') ? [] : ['manual_price']));
     }
 
     private function opened(Reservation $original, Reservation $new): RedirectResponse

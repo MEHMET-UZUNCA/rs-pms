@@ -18,8 +18,9 @@ use Illuminate\Validation\Rule;
  *
  * Bir gecenin kuru:
  *  1. Yazılmış gece: kaydedilmiş kuru (geçmiş asla değişmez).
- *  2. Sözleşme tarihi boş ve gecenin aktarılmış kuru var (Fidelio EXCHANGERATE): o kur, uydurulmaz. Kendi kuru yoksa (içerideki
- *     misafirin RS PMS'te uzatılan / yeniden kurulan gecesi) aynı dövizde önceki son kurlu gecenin kuru (inherited).
+ *  2. Sözleşme tarihi boş ve gecenin aktarılmış kuru var (Fidelio EXCHANGERATE): o kur, uydurulmaz. Kendi kuru yoksa (RS PMS'te
+ *     uzatılan / yeniden kurulan gece) rezervasyonun aynı dövizdeki en yakın kurlu gecesinin kuru (inherited). Yöntem No contracted
+ *     rate ise ikisi de kullanılmaz ("Posting routine does not look at contracted exchange rates on the reservation").
  *  3. Değilse fiyat kodu kuru (ExchangeRateService::rateCodeRate), tarih = sözleşme tarihi, boşsa gecenin tarihi (günün kuru).
  *     Varsayılan: sözleşme gününde ya da öncesinde hiç kur yoksa gecenin tarihinin kuru.
  *
@@ -37,6 +38,9 @@ use Illuminate\Validation\Rule;
 class ContractExchangeRate
 {
     public const METHODS = ['not_automatic', 'monthly', 'day_of_month', 'day_of_week', 'x_days_after_arrival', 'no_contracted_rate'];
+
+    /** Kapanmamış rezervasyon: gecelerinin kuru henüz kullanılacak */
+    private const OPEN = ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'];
 
     /** @return array{refresh_at_check_in: bool, refresh_method: string, refresh_value: int, refresh_day: int} */
     public static function settings(Reservation $reservation): array
@@ -116,13 +120,13 @@ class ContractExchangeRate
         if (! $currency || $currency === Property::query()->whereKey($pid)->value('base_currency')) {
             return 1.0;
         }
+        $contract = self::date($reservation, null);
         if ($night !== null && ($night->currency_code ?? $currency) === $currency && (float) ($night->exchange_rate ?? 0) > 0
-            && (($night->status ?? null) === 'posted' || self::date($reservation, null) === null)) {
+            && (($night->status ?? null) === 'posted' || ($contract === null && ! ($reservation instanceof Reservation && self::settings($reservation)['refresh_method'] === 'no_contracted_rate')))) {
             return (float) $night->exchange_rate;
         }
 
         $rates = app(ExchangeRateService::class);
-        $contract = self::date($reservation, null);
         if ($contract === null && $night !== null && $reservation instanceof Reservation && ($inherited = self::inherited($reservation, $currency, $night)) !== null) {
             return $inherited;
         }
@@ -132,22 +136,41 @@ class ContractExchangeRate
     }
 
     /**
-     * Fidelio'dan aktarılmış içerideki misafir (sözleşme günü yok): kendi kuru olmayan gece (RS PMS'te uzatılan, yeniden kurulan, fiyatı
-     * değişen) aynı dövizde rezervasyonun kendisinden önceki son kurlu gecesinin kurunu alır — Fidelio "Not automatic"te giriş kurunu
-     * çıkışa dek tutar, aynı konaklamada iki kur olmaz. Yöntem No contracted rate ise uygulanmaz; gelmemiş rezervasyonda girişte zaten
-     * sözleşme yazılır.
+     * Fidelio'dan aktarılmış rezervasyon (sözleşme günü yok): kendi kuru olmayan gece (RS PMS'te uzatılan, yeniden kurulan, fiyatı değişen)
+     * aynı dövizde önceki son kurlu gecenin, o yoksa (geliş öne alınmış) sonraki ilk kurlu gecenin kurunu alır — Suite8'de kur
+     * rezervasyonundur: girişten önce kayıttaki kur (sürüm notu 8.9.5.0, TT 18069), "Not automatic"te giriş kuru çıkışa dek; aynı konaklamada
+     * iki kur olmaz. Yöntem No contracted rate ise uygulanmaz.
      */
     private static function inherited(Reservation $reservation, string $currency, object $night): ?float
     {
         $date = $night->stay_date ?? null;
-        if ($reservation->status !== 'in_house' || $date === null || self::settings($reservation)['refresh_method'] === 'no_contracted_rate') {
+        if ($date === null || ! in_array($reservation->status, self::OPEN, true) || self::settings($reservation)['refresh_method'] === 'no_contracted_rate') {
             return null;
         }
         $date = $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : substr((string) $date, 0, 10);
-        $rate = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('currency_code', $currency)
-            ->where('stay_date', '<', $date)->where('status', '<>', 'cancelled')->where('exchange_rate', '>', 0)->orderByDesc('stay_date')->value('exchange_rate');
+        $rates = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('currency_code', $currency)
+            ->where('status', '<>', 'cancelled')->where('exchange_rate', '>', 0);
+        $rate = $rates()->where('stay_date', '<', $date)->orderByDesc('stay_date')->value('exchange_rate')
+            ?? $rates()->where('stay_date', '>', $date)->orderBy('stay_date')->value('exchange_rate');
 
         return $rate === null ? null : (float) $rate;
+    }
+
+    /**
+     * Gecenin dövizinden başka dövizdeki paket elemanının kuru (otel parasında 1; kur yoksa null): sözleşme gününün fiyat kodu kuru.
+     * Aktarılmış içerideki misafirde (sözleşme günü yok) giriş gününün kuru — kılavuz: "the rate code exchange rate of check in date will be
+     * used throughout the stay" (Setup.txt 25237–25241), kapsam "rates, packages and fixed charges" (17278). Diğerinde gecenin gününün kuru.
+     */
+    public static function elementRate(Reservation $reservation, string $currency, string $date): ?float
+    {
+        $fixed = self::date($reservation, null);
+        if ($fixed === null && $reservation->status === 'in_house' && self::settings($reservation)['refresh_method'] !== 'no_contracted_rate') {
+            $fixed = ($reservation->check_in_business_date ?? $reservation->arrival_date)?->toDateString();
+        }
+        $rates = app(ExchangeRateService::class);
+        $pid = (int) $reservation->property_id;
+
+        return ($fixed !== null ? $rates->rateCodeRate($pid, $currency, $fixed) : null) ?? $rates->rateCodeRate($pid, $currency, $date);
     }
 
     /**
@@ -157,15 +180,16 @@ class ContractExchangeRate
     public static function nightSql(int $propertyId, string $n = 'n'): string
     {
         $contract = "(SELECT rx.fx_contract_date FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id)";
-        $kept = "CASE WHEN {$n}.status = 'posted' OR {$contract} IS NULL THEN NULLIF({$n}.exchange_rate, 0) END";
         $contracted = ExchangeRateService::rateCodeRateSql($propertyId, "{$n}.currency_code", $contract);
         // inherited(): yöntem rezervasyon > fiyat kodu > genel ayar
         $global = DB::getPdo()->quote((string) GlobalSettings::value($propertyId, 'exchange', 'refresh_method'));
         $method = "COALESCE((SELECT NULLIF(rx.fx_refresh_method, '') FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id),
             (SELECT NULLIF(rc.fx_refresh_method, '') FROM pms_reservations rx JOIN pms_rate_codes rc ON rc.id = rx.rate_code_id WHERE rx.id = {$n}.reservation_id), {$global})";
-        $inherited = "CASE WHEN {$contract} IS NULL AND (SELECT rx.status FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id) = 'in_house'
-            AND {$method} <> 'no_contracted_rate' THEN (SELECT NULLIF(p.exchange_rate, 0) FROM pms_reservation_nights p WHERE p.reservation_id = {$n}.reservation_id
-            AND p.currency_code = {$n}.currency_code AND p.stay_date < {$n}.stay_date AND p.status <> 'cancelled' AND p.exchange_rate > 0 ORDER BY p.stay_date DESC LIMIT 1) END";
+        $kept = "CASE WHEN {$n}.status = 'posted' OR ({$contract} IS NULL AND {$method} <> 'no_contracted_rate') THEN NULLIF({$n}.exchange_rate, 0) END";
+        $near = fn (string $side, string $order) => "(SELECT p.exchange_rate FROM pms_reservation_nights p WHERE p.reservation_id = {$n}.reservation_id
+            AND p.currency_code = {$n}.currency_code AND p.stay_date {$side} {$n}.stay_date AND p.status <> 'cancelled' AND p.exchange_rate > 0 ORDER BY p.stay_date {$order} LIMIT 1)";
+        $inherited = "CASE WHEN {$contract} IS NULL AND (SELECT rx.status FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id) IN ('".implode("','", self::OPEN)."')
+            AND {$method} <> 'no_contracted_rate' THEN COALESCE({$near('<', 'DESC')}, {$near('>', 'ASC')}) END";
 
         return ExchangeRateService::rateCodeRateSql($propertyId, "{$n}.currency_code", "{$n}.stay_date", "COALESCE({$kept}, {$inherited}, {$contracted})");
     }
@@ -211,7 +235,14 @@ class ContractExchangeRate
         $count = 0;
         $base = Property::query()->whereKey($propertyId)->value('base_currency');
         $reservations = Reservation::query()->where('property_id', $propertyId)->where('status', 'in_house')
-            ->whereHas('nightRows', fn ($q) => $q->where('stay_date', $bd)->where('status', 'expected')->whereNotNull('currency_code')->where('currency_code', '<>', $base))->get();
+            // Kılavuzun kapsamı "rates, packages and fixed charges": otel parasındaki fiyatın dövizli paketi de yenilenir
+            ->whereHas('nightRows', fn ($q) => $q->where('stay_date', $bd)->where('status', 'expected')->where(fn ($w) => $w
+                ->where(fn ($c) => $c->whereNotNull('currency_code')->where('currency_code', '<>', $base))
+                ->orWhereExists(fn ($e) => $e->selectRaw('1')->from('pms_package_elements as pe')->whereNotNull('pe.currency_code')->where('pe.currency_code', '<>', $base)
+                    ->where(fn ($p) => $p->whereColumn('pe.package_id', 'pms_reservation_nights.package_id')
+                        ->orWhereIn('pe.package_id', fn ($c) => $c->select('rc.package_id')->from('pms_rate_codes as rc')->whereColumn('rc.id', 'pms_reservation_nights.rate_code_id'))
+                        ->orWhereIn('pe.package_id', fn ($a) => $a->select('rp.package_id')->from('pms_reservation_packages as rp')
+                            ->whereColumn('rp.reservation_id', 'pms_reservation_nights.reservation_id')->where('rp.date_from', '<=', $bd)->where('rp.date_to', '>=', $bd))))))->get();
         foreach ($reservations as $reservation) {
             $settings = self::settings($reservation);
             $new = $settings['refresh_method'] === 'no_contracted_rate' ? null

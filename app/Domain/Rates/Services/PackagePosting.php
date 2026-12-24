@@ -83,6 +83,20 @@ class PackagePosting
     }
 
     /**
+     * Bu rezervasyonun gecesi için çevirici: gecenin ve elemanın kuru sözleşme kuralından gelir (günün kuru değil).
+     *
+     * @return \Closure(float, ?string): array{0: float, 1: ?float}
+     */
+    private static function converter(ReservationNight $night, Reservation $reservation): \Closure
+    {
+        $date = $night->stay_date->toDateString();
+        $nightRate = ContractExchangeRate::rate($reservation, $night->currency_code, $date, $night);
+
+        return fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $date, $nightRate,
+            $currency && $currency !== $night->currency_code ? ContractExchangeRate::elementRate($reservation, $currency, $date) : null);
+    }
+
+    /**
      * Paketin bir gecelik değeri gecenin / fiyatın dövizinde (rezervasyon geceleri, fiyat hesabı, pansiyon değişikliği aynı hesabı kullanır).
      * Gereken kur girilmemişse null.
      *
@@ -114,10 +128,8 @@ class PackagePosting
         $date = $night->stay_date->toDateString();
         $adults = (int) $night->adults;
         $children = (int) $night->children;
-        // Elemanın kendi dövizi rezervasyonun sözleşme kuru tarihinde çevrilir (ContractExchangeRate: oda fiyatıyla aynı gün)
-        $fxDate = ContractExchangeRate::date($reservation, $date);
-        $nightRate = ContractExchangeRate::rate($reservation, $night->currency_code, $date, $night);
-        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $fxDate, $nightRate);
+        // Elemanın kendi dövizi rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate: oda fiyatıyla aynı gün)
+        $convert = self::converter($night, $reservation);
         if ($board && self::applies($board, $reservation, $date, null, null, $night->id)) {
             foreach ($board->elements as $element) {
                 [$amount, $exact] = $convert(self::elementAmount($element, $adults, $children), $element->currency_code);
@@ -276,8 +288,13 @@ class PackagePosting
             return 0.0;
         }
 
-        return self::value($board->elements, (int) $night->adults, (int) $night->children, $night->currency_code, (int) $reservation->property_id, $date)
-            ?? (float) $night->package_included_amount;
+        try {   // gece kapanışının yazacağı pay: sözleşme kuruyla
+            $convert = self::converter($night, $reservation);
+
+            return round($board->elements->sum(fn ($e) => $convert(self::elementAmount($e, (int) $night->adults, (int) $night->children), $e->currency_code)[0]), 2);
+        } catch (PostingException) {
+            return (float) $night->package_included_amount;
+        }
     }
 
     /**

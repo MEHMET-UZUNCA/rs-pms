@@ -482,7 +482,7 @@ iki dilde bulur (sonuç "Rezervasyon seçenekleri › Blok" gibi o sekmeyi açar
 | Oda durumu | Room Status after Check In **Dirty**, after Check Out **Dirty**, after N/A if occupied **Dirty**, after No Show **No Action**; kirli odaya giriş (Uyararak izin ver); Inspected kontrol listesi |
 | Öğün planı | Meal plan, Display guests on mealplan forecast screen **açık**, Blocks in meal plan forecast **açık** (Include by default **kapalı**), Meal Plan defaults (giriş / çıkış / günübirlik günü öğünleri) |
 | Kur | Kur yenileme (Dev1, `global.exchange`) |
-| Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı**, Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
+| Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı** (açılırsa 0 yetişkinli paylaşan ana misafiriyle girer, profili odayı ödeyen kaydın eksik yetişkini yerine sayılır), Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
 | Fiyat ve paket | Show original rate amount **açık**, Show sum of extra charges **açık**, Calculate Rate Promotions **açık** (posting: No posting), Calculate day type rates **kapalı** |
 | Blok | Block code format **CCCMMYY**, Groups Nationality Handling **açık** |
 | Politikalar | Depozito / iptal / no-show uygulaması (Dev1, `global.policies`), ceza departman kodu, Add fixed charges to total amount for deposits **açık**, depozito kesinti kodu |
