@@ -12,6 +12,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\FixedChargeService;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -90,12 +91,12 @@ class ProformaService
             $date = $night->stay_date->toDateString();
             $rateCode = $rateCodes->get($night->rate_code_id);
             $board = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode?->package;
-            $rate = $rates->rateCodeRate((int) $r->property_id, $night->currency_code, $date);
+            $rate = ContractExchangeRate::rate($r, $night->currency_code, $date, $night);   // sözleşme kuru (gece kapanışıyla aynı)
             $missing = $rate === null ? $night->currency_code : null;
             try {
                 $charges = PackagePosting::nightCharges($night, $r, $board);
             } catch (PostingException) {   // HATA-159: paket elemanının kuru yok; gece kapanışı da kur girilmeden yazmaz
-                $missing ??= collect(PackagePosting::currencies([$night], $date))->first(fn ($c) => $rates->rateCodeRate((int) $r->property_id, $c, $date) === null);
+                $missing ??= collect(PackagePosting::currencies([$night], $date))->first(fn ($c) => $rates->rateCodeRate((int) $r->property_id, $c, ContractExchangeRate::date($r, $date)) === null);
                 $charges = ['included' => [], 'extra' => [], 'room' => (float) $night->amount];
             }
             $base = PackagePosting::baseAmounts($charges, (float) $night->amount, $rate ?? 1.0);

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Housekeeping;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -70,7 +70,7 @@ class RoomsManagementController extends Controller
 
         $data = ['room' => $room, 'number' => $number, 'from' => $from, 'to' => $to, 'guests' => collect(), 'statuses' => collect(), 'outages' => collect(), 'moves' => collect(), 'flags' => collect()];
         if ($room) {
-            $rate = ExchangeRateService::rateCodeRateSql($p->id, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END");   // FD-11
+            $rate = ContractExchangeRate::nightSql($p->id, 'n');   // FD-11
             $data['guests'] = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
                 ->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')
                 ->where('n.room_id', $room->id)->where('n.status', '!=', 'cancelled')->whereBetween('n.stay_date', [$from->toDateString(), $to->toDateString()])

@@ -35,6 +35,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\BookingRules;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Services\ReservationOptionsService;
@@ -665,16 +666,26 @@ class NightAuditService
     {
         $count = 0;
         $total = 0.0;
+        // Suite8 Exchange rates: yöntemin günü gelmiş rezervasyonların sözleşme kuru bu gecenin ücretinden önce yenilenir (ContractExchangeRate)
+        app(ContractExchangeRate::class)->refreshForNightAudit((int) $property->id, $bd, $userId);
         $nights = ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'expected')
             ->whereHas('reservation', fn ($q) => $q->where('status', 'in_house'))->with('reservation')->get();
         // Döviz fiyatlı geceler: kuru olmayan döviz varsa hiçbir oda ücreti yazılmadan durulur (kur girilip kapanış yeniden çalıştırılır)
         // HATA-159: paket elemanının / ek paketin kendi para birimi de (ücretsiz geceler hariç)
         $paid = $nights->reject(fn ($n) => $n->is_complimentary || $n->is_house_use);
-        foreach ($nights->where('currency_code', '!=', $property->base_currency)->pluck('currency_code')->merge(PackagePosting::currencies($paid, $bd))->unique() as $currency) {
+        foreach ($nights->where('currency_code', '!=', $property->base_currency) as $night) {
             try {
-                $this->nightRate($property, new ReservationNight(['currency_code' => $currency]), $bd);
+                $this->nightRate($property, $night, $bd);
             } catch (PostingException $e) {
                 throw new NightAuditException($e->getMessage());
+            }
+        }
+        foreach ($paid->groupBy('reservation_id') as $group) {   // paket elemanlarının dövizi: rezervasyonun kur tarihinde
+            $date = ContractExchangeRate::date($group->first()->reservation, $bd);
+            foreach (PackagePosting::currencies($group, $bd) as $currency) {
+                if (app(ExchangeRateService::class)->rateCodeRate((int) $property->id, $currency, $date) === null) {
+                    throw new NightAuditException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
+                }
             }
         }
 
@@ -774,8 +785,9 @@ class NightAuditService
     }
 
     /**
-     * Döviz fiyatlı gecenin kuru: gecenin dövizi otel para biriminden farklıysa günün (yoksa öncesindeki son) fiyat kodu kuru (Ratecode Rate),
-     * o da yoksa folyo kuru. Kur hiç girilmemişse kayıt yazılmaz (Suite8: kur girilmeden döviz fiyatlı oda ücreti yazılmaz).
+     * Döviz fiyatlı gecenin kuru: rezervasyonun sözleşme kuru (ContractExchangeRate: sözleşme tarihinin fiyat kodu kuru; Fidelio'dan
+     * aktarılmış gecenin kendi kuru; sözleşmesizde günün kuru). Kur hiç girilmemişse kayıt yazılmaz (Suite8: kur girilmeden döviz fiyatlı
+     * oda ücreti yazılmaz).
      *
      * @return array{0: string, 1: float}|null
      */
@@ -785,7 +797,7 @@ class NightAuditService
         if ($currency === '' || $currency === $property->base_currency) {
             return null;
         }
-        $value = app(ExchangeRateService::class)->rateCodeRate((int) $property->id, $currency, $bd);
+        $value = ContractExchangeRate::rate($night->reservation, $currency, $bd, $night);
         if (! $value) {
             throw new PostingException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
         }

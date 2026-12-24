@@ -170,6 +170,7 @@ class ReservationService
             }
 
             $this->buildNights($reservation, $bands, (int) ($data['extra_beds'] ?? 0), $manual, manualReason: $manualReason);
+            app(ContractExchangeRate::class)->onCreate($reservation);   // sözleşme kuru: kayıt günü (Suite8 Exchange rates)
             $this->log($reservation, null, $reservation->status, $userId);
             $this->refreshAvailability($reservation, $arrival, $departure);
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
@@ -841,6 +842,9 @@ class ReservationService
             $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,
                 'check_in_business_date' => $sync ? $reservation->arrival_date->toDateString() : $today->toDateString()]);
             ReservationGuestService::stamp($reservation->id, 'check_in');
+            if (! $sync) {   // Suite8 "Refresh at check in": sözleşme kuru giriş günü (Fidelio eşitlemesinde aktarılan kur kalır)
+                app(ContractExchangeRate::class)->onCheckIn($reservation, $userId);
+            }
             $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $keepCurrent ? $room->current_reservation_id : $reservation->id]
                 + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
             if (! $reservation->folios()->where('window', 1)->exists()) {

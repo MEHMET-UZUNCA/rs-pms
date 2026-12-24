@@ -515,7 +515,7 @@ geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet
 Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
 
 **Paket elemanının para birimi (HATA-159; Suite8 Setup Manual 8.9, Packages → Currency "currency in which the package should be posted"):**
-yeni eleman otelin para birimindedir. Fiyat başka dövizdeyse tutar o gecenin fiyat kodu kuruyla (`ExchangeRateService::rateCodeRate`) çevrilir:
+yeni eleman otelin para birimindedir. Fiyat başka dövizdeyse tutar rezervasyonun sözleşme kuru gününün fiyat kodu kuruyla (`ContractExchangeRate`, docs/20 §14) çevrilir:
 100 EUR gece, 500 TRY kahvaltı, kur 37 → 500 kahvaltı + 3.200 oda (toplam 3.700, döviz toplamı 100 EUR aynı). Eleman otel parasındaki kesin
 tutarıyla, oda kalanla yazılır (`PackagePosting::baseAmounts`; gece kapanışı, ön fatura, proforma). Kur yoksa kapanış hiçbir oda ücreti yazmadan durur.
 - **Var olan elemanlar:** `currency_code` boş kalır, anlamı değişmez (tutar fiyatın dövizinde). Ayarlar → Paketler, dövizli fiyat kodunda ya da
@@ -1862,3 +1862,9 @@ Kurallar:
   değer listeleri Fidelio'daki gerçek değerlerle paralel çalışmada karşılaştırılacak.
 - Ek gereken raporlar için V8LIVE'daki diğer view'ların (`PRO_YEARVIEW_NEW`, `PRO_EXCHANGERATES`, `PRO_DAILYROOMRATETOTAL` vb.)
   karşılığı da aynı yöntemle eklenebilir.
+
+### Sözleşme kuru (2026_12_31_160000_contract_exchange_rate)
+
+- `pms_reservations.fx_contract_date` (date, boş = sözleşme yok): sözleşme kurunun günü; `fx_refresh_at_check_in` (bool, boş = fiyat kodu),
+  `fx_refresh_method` (string 30), `fx_refresh_value` (smallint), `fx_refresh_day` (tinyint 1–7) — boş = fiyat kodundan / genel ayardan.
+- `pms_rate_codes.fx_refresh_method`, `fx_refresh_value`, `fx_refresh_day` (boş = genel ayar); girişte yenile: `refresh_exchange_at_checkin`.

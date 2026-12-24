@@ -103,6 +103,18 @@
             </fieldset>
             <fieldset class="rounded border border-line p-2"><legend class="px-1 text-[12px] text-muted">{{ __('pms.rates.exchange') }}</legend>
                 <label class="flex items-center gap-2"><input type="hidden" name="refresh_exchange_at_checkin" value="0"><input type="checkbox" name="refresh_exchange_at_checkin" value="1" @checked($v('refresh_exchange_at_checkin'))> {{ __('pms.rates.refresh_at_checkin') }}</label>
+                {{-- Suite8 Exchange rates: yenileme yöntemi (boş = genel ayar; rezervasyonda değiştirilebilir) — ContractExchangeRate --}}
+                <div class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 items-center mt-1" data-fx-refresh>
+                    <label for="fx_refresh_method" class="text-[12.5px]">{{ __('pms.rates.fx_refresh_method') }}</label>
+                    <select id="fx_refresh_method" name="fx_refresh_method" class="input"><option value="">{{ __('pms.rates.fx_inherit') }}</option>
+                        @foreach (\App\Domain\Reservations\Services\ContractExchangeRate::METHODS as $m)<option value="{{ $m }}" @selected($v('fx_refresh_method') === $m)>{{ __('pms.global.o.refresh_method.'.$m) }}</option>@endforeach</select>
+                    <label for="fx_refresh_value" class="text-[12.5px]">{{ __('pms.rates.fx_refresh_value') }}</label>
+                    <input id="fx_refresh_value" name="fx_refresh_value" type="number" min="1" max="365" class="input w-20" value="{{ $v('fx_refresh_value') }}">
+                    <label for="fx_refresh_day" class="text-[12.5px]">{{ __('pms.rates.fx_refresh_day') }}</label>
+                    <select id="fx_refresh_day" name="fx_refresh_day" class="input"><option value=""></option>
+                        @foreach (range(1, 7) as $d)<option value="{{ $d }}" @selected((string) $v('fx_refresh_day') === (string) $d)>{{ __('pms.global.o.refresh_day.'.$d) }}</option>@endforeach</select>
+                </div>
+                <p class="text-[12px] text-muted mt-1">{{ __('pms.rates.fx_hint') }}</p>
             </fieldset>
             <fieldset class="rounded border border-line p-2"><legend class="px-1 text-[12px] text-muted">{{ __('pms.rates.weekend_days') }}</legend>
                 <div class="grid grid-cols-3 gap-1">

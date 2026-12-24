@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reservations\Services;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\PolicyActions;
@@ -41,12 +40,11 @@ class DepositPolicyService
         $today = CarbonImmutable::parse(Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString());
         $arrival = CarbonImmutable::parse($reservation->arrival_date->toDateString());
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('status', '!=', 'cancelled')
-            ->orderBy('stay_date')->get(['amount', 'currency_code']);
-        // FD-11: istek otel para birimindedir; dövizli gece günün fiyat kodu kuruyla çevrilir
-        $rates = app(ExchangeRateService::class);
-        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $reservation->property_id, $c)]);
-        $noRate = $currencies->contains(null);
-        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
+            ->orderBy('stay_date')->get(['amount', 'currency_code', 'stay_date', 'status', 'exchange_rate']);
+        // FD-11: istek otel para birimindedir; dövizli gece rezervasyonun sözleşme kuruyla çevrilir (ContractExchangeRate; sözleşmesizde günün kuru)
+        $rates = $nights->map(fn ($n) => ContractExchangeRate::rate($reservation, $n->currency_code, null, $n));
+        $noRate = $rates->contains(null);
+        $nights = $nights->map(fn ($n, $i) => round((float) $n->amount * (float) $rates[$i], 2));
         $out = [];
         foreach (DB::table('pms_deposit_policy_rules')->where('policy_id', $policyId)->orderBy('id')->get() as $rule) {
             if ($noRate && in_array($rule->amount_type, ['percent', 'nights'], true)) {   // kur girilmemiş: tutar hesaplanamaz, bekleyen istek olduğu gibi kalır

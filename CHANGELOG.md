@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates), tek kural:** dövizli fiyat kodu gecesi ve paket elemanı artık
+  rezervasyonun sözleşme gününün fiyat kodu kuruyla çevrilir (önceden gece kapanışı her gece günün kurunu kullanıyordu). Gece kapanışı,
+  proforma, paket çevrimi, iptal / no-show cezası, depozito, provizyon önerisi, gelir raporları, tahmin, günlük doluluk, House Status, oda
+  yönetimi ve profil istatistikleri aynı `ContractExchangeRate` kuralını kullanır. Sözleşme günü kayıtta iş günü, girişte yenilenir
+  ("Refresh at check in"), gece kapanışında yönteme göre (Not automatic, Monthly, Day of month, Day of week, X days after arrival, No
+  contracted rate) ilerler. Ayar sırası rezervasyon (kart → Gece fiyatları, yetki `reservations.rate_override`, denetim kaydı) > fiyat kodu
+  > Genel ayarlar → Kur; otelin değeri (girişte yenile açık, Not automatic) göçle. Yazılmış geceler ve Fidelio'dan aktarılmış gecenin kendi
+  kuru değişmez. Varsayılanlar docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
 - **Politikalar (Suite8 Policies 6) gerçekten uygulanıyor; otelin Fidelio ayarı:** Genel ayarlarda yeni `policies` grubu: depozito
   Do nothing / Automatic (+ "var olan rezervasyonlarda uygulanmaz"), iptal Do nothing / Ask / Automatic, no-show Do nothing / Automatic,
   iptal ve no-show cezası kayıt metni (boş = varsayılan). Ask: iptal penceresinde ceza sorulur, iptal eden kişi yazmamayı seçebilir

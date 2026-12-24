@@ -389,7 +389,7 @@ class ReservationOptionsService
     {
         $fixed = (float) DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->sum('amount');
         // FD-11: öneri rezervasyonun dövizindedir; sabit ücretler otel para biriminde tutulur (kur yoksa eklenmez)
-        $rate = app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $r->currency_code);
+        $rate = ContractExchangeRate::rate($r, $r->currency_code, null);   // sözleşme kuru
         $fixed = $rate ? $fixed / $rate : 0.0;
 
         return round((float) $r->total_room_amount + max(0, $fixed), 2);

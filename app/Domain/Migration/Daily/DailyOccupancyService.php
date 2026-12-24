@@ -2,8 +2,8 @@
 
 namespace App\Domain\Migration\Daily;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Support\ShareRoom;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +80,7 @@ class DailyOccupancyService
     {
         $room = ShareRoom::primaryFlag('n');
         $sold = 'r.status IN ('.self::SOLD.')';
-        $rate = ExchangeRateService::rateCodeRateSql($propertyId, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END");
+        $rate = ContractExchangeRate::nightSql($propertyId, 'n');
         $out = [];
         $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.property_id', $propertyId)->whereBetween('n.stay_date', [$from, $to])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)

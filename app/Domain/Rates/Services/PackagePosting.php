@@ -9,6 +9,7 @@ use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use App\Domain\Reservations\Support\ReservationLock;
 use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
@@ -112,7 +113,9 @@ class PackagePosting
         $date = $night->stay_date->toDateString();
         $adults = (int) $night->adults;
         $children = (int) $night->children;
-        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $date);
+        // Elemanın kendi dövizi rezervasyonun sözleşme kuru tarihinde çevrilir (ContractExchangeRate: oda fiyatıyla aynı gün)
+        $fxDate = ContractExchangeRate::date($reservation, $date);
+        $convert = fn (float $amount, ?string $currency) => self::convert($amount, $currency, $night->currency_code, (int) $reservation->property_id, $fxDate);
         if ($board && self::applies($board, $reservation, $date, null, null, $night->id)) {
             foreach ($board->elements as $element) {
                 [$amount, $exact] = $convert(self::elementAmount($element, $adults, $children), $element->currency_code);

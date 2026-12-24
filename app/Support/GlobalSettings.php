@@ -66,6 +66,14 @@ class GlobalSettings
             // uzatır ve geceyi yazar; açıkken kapanış kendiliğinden uzatır
             'auto_extend_due_outs' => ['bool', false],
         ],
+        // Suite8 Reservation 2 → Exchange rates (default values): dövizli fiyat kodu / paket / sabit ücretin kuru (ContractExchangeRate).
+        // Sıra: rezervasyon > fiyat kodu > bu ayar. Otelin Fidelio ayarı (24.12.2026): girişte yenile açık, yöntem Not automatic.
+        'exchange' => [
+            'refresh_at_check_in' => ['bool', true],
+            'refresh_method' => ['select:not_automatic|monthly|day_of_month|day_of_week|x_days_after_arrival|no_contracted_rate', 'not_automatic'],
+            'refresh_value' => ['int', 0],   // day_of_month: ayın günü (1–31), x_days_after_arrival: gün sayısı; 0 = boş
+            'refresh_day' => ['select:1|2|3|4|5|6|7', '1'],   // day_of_week: ISO gün (1 = pazartesi)
+        ],
         // Suite8 Policies 6 (Setup → Global Settings): politika kurallarının uygulanışı (PolicyActions). Otelin Fidelio ayarı (24.12.2026):
         // depozito Automatic, iptal Ask, no-show Do nothing. Ceza departman kodu billing.penalty_transaction_code (105). Kayıt metni boşsa
         // RS PMS'in varsayılan metni.

@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reports;
 
-use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\RoomDiscrepancyService;
@@ -18,6 +17,7 @@ use App\Domain\Reservations\Services\QueueService;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ShareRoom;
 use App\Http\Controllers\Reservations\WaitlistController;
+use App\Domain\Reservations\Services\ContractExchangeRate;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -73,20 +73,20 @@ class ReportBuilder
 
     private function nightRateSql(): string
     {
-        return ExchangeRateService::rateCodeRateSql($this->property->id, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END");
+        return ContractExchangeRate::nightSql($this->property->id, 'n');
     }
 
-    /** Rezervasyonun oda toplamı otel para biriminde: geliş tarihindeki fiyat kodu kuruyla. */
+    /** Rezervasyonun oda toplamı otel para biriminde: sözleşme kuruyla (ContractExchangeRate), sözleşmesizde geliş tarihindeki fiyat kodu kuruyla. */
     private function stayRevenue(): string
     {
         return '(CASE WHEN r.currency_code IS NULL OR r.currency_code = '.DB::getPdo()->quote($this->property->base_currency).' THEN r.total_room_amount
-            ELSE COALESCE(ROUND(r.total_room_amount * ('.ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date').'), 2), 0) END)';
+            ELSE COALESCE(ROUND(r.total_room_amount * ('.ContractExchangeRate::stayRateSql($this->property->id, 'r').'), 2), 0) END)';
     }
 
     /** Kuru girilmemiş döviz varsa raporun altına not (o tutarlar toplama girmez; 1:1 sayılmaz). $rows: gece (n) ya da rezervasyon (r) sorgusu. */
     private function noteMissingRates(Builder $rows, bool $stays = false): void
     {
-        [$currency, $rate] = $stays ? ['r.currency_code', ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date')]
+        [$currency, $rate] = $stays ? ['r.currency_code', ContractExchangeRate::stayRateSql($this->property->id, 'r')]
             : ['n.currency_code', $this->nightRateSql()];
         $missing = $rows->whereRaw("({$rate}) IS NULL")->distinct()->pluck($currency)->filter()->sort()->values();
         if ($missing->isNotEmpty()) {
