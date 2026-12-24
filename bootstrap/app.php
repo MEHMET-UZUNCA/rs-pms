@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['property' => SetCurrentProperty::class, 'permission' => RequirePermission::class]);
-        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectGuestsTo(fn (Request $request) => \App\Support\Http\SessionNotice::loginUrl($request));   // QA bh: "oturum sona erdi" iletisi
         $middleware->append(SecurityHeaders::class);
         $middleware->api(prepend: [\App\Http\Middleware\RejectInvalidJson::class]);   // bozuk JSON gövde → 400 invalid_json
         $middleware->web(append: [\App\Http\Middleware\TranslateLegacyQuery::class, EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class, \App\Http\Middleware\KeepTypedDateInput::class]);
@@ -33,4 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         );
         // Web API hataları tek biçimde: {error, message[, errors]} (docs/11 §11.4)
         $exceptions->render(fn (\Throwable $e, Request $request) => $request->is('api/*') ? \App\Support\Http\ApiErrors::render($e) : null);
+        // QA bh: süresi dolmuş form (419) boş hata sayfası yerine giriş ekranına / aynı sayfaya iletiyle döner
+        $exceptions->render(fn (\Symfony\Component\HttpKernel\Exception\HttpException $e, Request $request) => $e->getStatusCode() === 419 && ! $request->expectsJson()
+            ? \App\Support\Http\SessionNotice::expiredForm($request) : null);
     })->create();

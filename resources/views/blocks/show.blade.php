@@ -9,7 +9,7 @@
 @endphp
 <div class="win flex-1">
     <div class="win-title"><span>{{ $block->code }} · {{ $block->name }}</span>
-        <span class="font-normal text-brand-100 text-[12px]">{{ __('pms.block.types.'.$block->type) }} · {{ __('pms.block.statuses.'.$block->status) }}</span></div>
+        <span class="font-normal text-brand-100 text-[12px]">{{ __('pms.block.types.'.$block->type) }} · {{ $block->block_status }} {{ __('pms.block.statuses.'.$block->status) }}</span></div>
     <div class="flex flex-1 min-h-0">
         <div class="flex-1 min-w-0 overflow-auto p-3 flex flex-col gap-3">
             <section class="win !min-h-fit p-3 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-x-4 gap-y-1 text-[13px]">
@@ -25,6 +25,9 @@
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.attrition') }}</div><div>{{ $block->attrition_pct !== null ? rtrim(rtrim((string) $block->attrition_pct, '0'), '.').' %' : '—' }}</div></div>
                 <div class="col-span-2"><div class="text-muted text-[12px]">{{ __('pms.block.master') }}</div>
                     <div>@if ($master)<x-route-link class="text-brand-600 hover:underline font-semibold" :href="route('billing.account', $master)">{{ $master->folio_number }} {{ $master->name }}</x-route-link> · {{ number_format((float) $master->balance, 2, ',', '.') }}@else<span class="text-muted">{{ __('pms.block.no_master') }}</span>@endif</div></div>
+                @if ($block->status === 'tentative' && $members->whereIn('status', ['in_house', 'checked_out'])->isNotEmpty())
+                    <div class="col-span-full text-amber-700" data-block-still-tentative>{{ __('pms.block.still_tentative', ['code' => $block->block_status]) }}</div>
+                @endif
                 @if ($block->notes)<div class="col-span-full text-muted">{{ $block->notes }}</div>@endif
             </section>
 

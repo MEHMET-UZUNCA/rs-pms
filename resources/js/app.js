@@ -6,6 +6,8 @@
  *    adreslerini (data-url-*) kullanır. Hızlı arama (data-grid-filter) satırları anında süzer.
  *  - Onay: data-confirm="…" olan form gönderilmeden önce sorar.
  */
+import './session.js';
+
 // Arayüz dili <html lang> özniteliğinden; ekranlardaki metinler sunucuda lang/<dil>/pms.php'den gelir, burada yalnız betik mesajları var.
 const LANG = document.documentElement.lang === 'tr' ? 'tr' : 'en';
 const T = {

@@ -23,6 +23,7 @@ class RoutePermissions extends Command
     public const ALLOWLIST = [
         'login' => 'Giriş ekranı (misafir)', 'POST /login' => 'Giriş (misafir; kullanıcı ve IP başına sınır)', 'login.background' => 'Giriş ekranı arka planı (herkese açık resim)', 'login.logo' => 'Otelin logosu (herkese açık resim)',
         'csp-report' => 'Tarayıcının CSP ihlal bildirimi (oturumsuz; IP başına sınır, yalnız log)',
+        'session.state' => 'Oturum bekçisi: yalnız kendi kullanıcı no ve form belirteci (oturumsuz da; dakikada 60)',
         'logout' => 'Çıkış (yalnız oturum)', 'password.edit' => 'Kendi şifresini değiştirme (yalnız oturum)', 'password.update' => 'Kendi şifresini değiştirme (yalnız oturum)',
         'locale' => 'Arayüz dili (giriş ekranında da; yalnız oturum ve kendi kaydı)', 'home' => 'Ana ekran: kutular izne göre (denetçide)', 'shortcuts' => 'Kısayol listesi (statik)',
         'reports.index' => 'Raporlar: liste ve rapor, rapor grubunun izniyle (denetçide)', 'front-office.house-status' => 'reservations.view ya da housekeeping.view (denetçide)',

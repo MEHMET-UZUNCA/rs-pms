@@ -103,5 +103,12 @@
     .sf-dnd { background: #f3e8ff; color: #6b21a8; }
 }
 
+/* Oturum bekçisi (session.js): süre dolunca sayfa örtülür; form açık kalır ama görünmez */
+.session-guard { margin: auto; width: 26rem; max-width: calc(100vw - 2rem); min-height: 0; padding: 0; }
+.session-guard:not([open]) { display: none; }
+.session-guard::backdrop { background: rgb(0 0 0 / .35); }
+body.session-locked > :not(.session-guard) { visibility: hidden !important; }
+body.session-locked .session-guard::backdrop { background: var(--color-surface); }
+
 /* Pencere başlığındaki ikinci bilgi (eskiden koyu zemin için text-brand-100): beyaz başlıkta gri. Katmansız: utility'lerin önüne geçer. */
 .win-title .text-brand-100 { color: var(--color-muted); }

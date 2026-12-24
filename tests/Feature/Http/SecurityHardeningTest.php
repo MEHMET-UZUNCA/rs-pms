@@ -117,7 +117,7 @@ class SecurityHardeningTest extends DomainTestCase
                 return false;
             }
         });
-        $this->post('/logout')->assertStatus(419);   // gerçek CSRF denetimi çalışıyor
+        $this->postJson('/logout')->assertStatus(419);   // gerçek CSRF denetimi çalışıyor
         $route = app('router')->getRoutes()->getByName('csp-report');
         $this->assertNotContains(PreventRequestForgery::class, app('router')->gatherRouteMiddleware($route));
 

@@ -80,6 +80,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
 });
 
+Route::get('/session', [LoginController::class, 'state'])->middleware('throttle:60,1')->name('session.state');   // oturum bekçisi (QA bh)
+
 // Güvenlik G-7: tarayıcının CSP ihlal bildirimi (Report-Only) — oturumsuz, CSRF'siz, IP başına sınırlı; yalnız loga yazar.
 Route::post('/csp-report', \App\Http\Controllers\CspReportController::class)->name('csp-report')
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)->middleware('throttle:30,1');   // HATA-134: Laravel 13 web grubundaki sınıf
@@ -172,6 +174,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{reservation}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
+            Route::post('/{reservation}/share-price', [ReservationCardController::class, 'sharePrices'])->whereNumber('reservation')->name('share-price');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
             Route::post('/{reservation}/block', [ReservationCardController::class, 'attachBlock'])->whereNumber('reservation')->name('block.attach');
             Route::delete('/{reservation}/block', [ReservationCardController::class, 'detachBlock'])->whereNumber('reservation')->name('block.detach');

@@ -23,6 +23,7 @@ use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Domain\Reservations\Support\ShareRate;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\Audit\Audit;
@@ -146,14 +147,15 @@ class ReservationCardController extends Controller
             unset($data['tax_exemption_id']);   // değişmediyse yeni bağlanan profilin muafiyeti geçebilir
         }
         try {
-            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id,
-                (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
-            $before = $key($reservation);
+            // QA bi: satış kuralları (kısıtlama, satış dönemi …) yalnız tarih, fiyat kodu ya da oda tipi değişince; firma / acenta değişince yalnız anlaşma
+            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->room_type_id];
+            $firms = fn (Reservation $x) => [(int) $x->company_profile_id, (int) $x->agent_profile_id];
+            [$before, $firmsBefore] = [$key($reservation), $firms($reservation)];
             // Düşük (a): ön faturalı (yazılmış) gecelere dokunulmaz; fiyatı etkileyen alan değişirse kullanıcı uyarılır
             $priceKey = fn (Reservation $x) => [(int) $x->adults, $x->childBands(), (int) $x->rate_code_id, (int) $x->room_type_id];
             $priceBefore = $priceKey($reservation);
             $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
-            DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
+            DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key, $firmsBefore, $firms) {
                 $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
@@ -176,9 +178,10 @@ class ReservationCardController extends Controller
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
                 $this->guardrail($after, $data, $request);
-                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu, tarih ya da firma / acenta değiştiyse (EKSIK-29; anlaşmalı fiyat)
-                if ($before !== $key($after)) {
-                    app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
+                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız ilgili alan değiştiyse (EKSIK-29)
+                $sale = $before !== $key($after);
+                if ($sale || $firmsBefore !== $firms($after)) {
+                    app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable(), agreementOnly: ! $sale);
                 }
             });
         } catch (ReservationException $e) {
@@ -429,17 +432,42 @@ class ReservationCardController extends Controller
     {
         $this->authorizeProperty($reservation);
         $no = trim((string) $request->validate(['partner' => ['required', 'string', 'max:30']], [], ['partner' => __('pms.res.conf_no')])['partner']);
+        $price = $this->sharePrice($request);
         $partner = Reservation::query()->where('property_id', $reservation->property_id)->where('confirmation_number', $no)->first();
         if (! $partner) {
             return back()->with('error', __('pms.share.not_found', ['no' => $no]));
         }
         try {
-            $service->share($reservation, $partner, $request->user()->id);
+            $service->share($reservation, $partner, $request->user()->id, $price);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]));
+        return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]))->with('warning', $service->takeWarnings());
+    }
+
+    /** SORU-49 (Suite8 Shares → Spread Price / Full Price): kurulmuş paylaşımın fiyat seçimi. */
+    public function sharePrices(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        abort_unless(Gate::allows('permission', 'reservations.rate_override'), 403);
+        if ($price = $this->sharePrice($request)) {
+            try {
+                $service->changeShareRate($reservation, $price, $request->user()->id);
+            } catch (ReservationException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+        }
+
+        return back()->with('status', __('pms.share.price_saved'))->with('warning', $service->takeWarnings());
+    }
+
+    /** Paylaşım fiyatı seçimi; fiyat değiştirme yetkisi olmayandan gelen seçim yok sayılır. null = değişmez. */
+    private function sharePrice(Request $request): ?string
+    {
+        $price = $request->validate(['share_price' => ['nullable', Rule::in(['keep', ...ShareRate::CHOICES])]], [], ['share_price' => __('pms.share.price')])['share_price'] ?? null;
+
+        return $price === 'keep' || ! Gate::allows('permission', 'reservations.rate_override') ? null : $price;
     }
 
     /** Bloğa bağla: uygun bloklardan seçilen; "yine de" (overbooking) isteği seçimi adreste taşır. */
@@ -538,7 +566,7 @@ class ReservationCardController extends Controller
             return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('overbook_method', $retry ? 'DELETE' : null);
         }
 
-        return back()->with('status', __('pms.share.removed'));
+        return back()->with('status', __('pms.share.removed'))->with('warning', $service->takeWarnings());
     }
 
     /**
@@ -646,6 +674,8 @@ class ReservationCardController extends Controller
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),
+            'shareDoubled' => $reservation->exists ? ShareRate::doubled($reservation) : ['nights' => 0, 'total' => 0.0],   // SORU-49
+            'shareImported' => $reservation->exists && ShareRate::imported($p, $reservation->share_group_id),
             'blockChoices' => $reservation->exists ? app(BlockService::class)->candidates($reservation) : collect(),
             'deposits' => $reservation->exists ? DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->orderBy('due_date')->get() : collect(),
             'opt' => $reservation->exists ? $this->options($reservation) : null,

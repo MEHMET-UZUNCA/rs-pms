@@ -20,6 +20,9 @@
             <div><label class="field-label" for="status">{{ __('pms.res.status') }}</label>
                 <select id="status" name="block_status" class="input @error('block_status') input-error @enderror">
                     @foreach ($blockStatuses as $s)<option value="{{ $s->code }}" @selected($v('block_status') === $s->code) @disabled(! $block->exists && ! $s->can_start)>{{ $s->code }} {{ $s->name }}</option>@endforeach</select></div>
+            {{-- Suite8 Block Status: "Can Start?" ayarı ve elle Change Status; kuralın nedeni ekranda --}}
+            @php $noStart = $block->exists ? collect() : $blockStatuses->where('can_start', false)->pluck('code'); @endphp
+            <p class="col-span-full order-last text-[12px] text-muted" data-block-status-hint>@if ($noStart->isNotEmpty()){{ __('pms.block.start_hint', ['codes' => $noStart->implode(', ')]) }} @endif{{ __('pms.block.status_hint') }}</p>
             <div class="col-span-2"><label class="field-label" for="profile_id">{{ __('pms.block.agent') }} *</label>
                 <select id="profile_id" name="profile_id" class="input @error('profile_id') input-error @enderror" required><option value=""></option>
                     @foreach ($firms as $f)<option value="{{ $f->id }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($f->type) }}</option>@endforeach</select></div>
