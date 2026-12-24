@@ -134,7 +134,8 @@ function filterMenu(input) {   // Ayarlar menüsünde arama: yazılan bütün s�
     drop.querySelectorAll('.menu-group').forEach((g) => {
         let shown = false;
         g.querySelectorAll('a').forEach((a) => {
-            a.hidden = !searchMatch(a.dataset.search ?? a.textContent, input.value);
+            // data-search-only: sekmeli ekranın sekmeleri yalnız aramada görünür
+            a.hidden = (a.hasAttribute('data-search-only') && input.value.trim() === '') || !searchMatch(a.dataset.search ?? a.textContent, input.value);
             shown ||= !a.hidden;
         });
         g.hidden = !shown;
@@ -825,3 +826,35 @@ document.querySelectorAll('[data-driver-select]').forEach((select) => {
     select.addEventListener('change', sync);
     sync();
 });
+
+// Suite8 Block code format: yeni blokta kod, firma / ad / başlangıç tarihinden biçimle dolar; elle yazılınca bırakılır (sunucu da aynı kuralla
+// üretir ve kullanılan koda sıra numarası ekler — ReservationOptions::blockCode)
+(() => {
+    const code = document.querySelector('[data-block-code-format]');
+    if (!code) return;
+    const form = code.form;
+    const auto = form.querySelector('[data-block-code-auto]');
+    const ascii = (v) => (v || '').toLocaleUpperCase('tr').replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ğ', 'G').replaceAll('Ü', 'U').replaceAll('Ö', 'O').replaceAll('Ç', 'C')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+    const build = () => {
+        const opt = form.querySelector('#profile_id')?.selectedOptions[0];
+        const m = (form.querySelector('#start_date')?.value || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+        const part = { C: ascii(opt?.dataset.name), N: ascii(form.querySelector('#name')?.value), B: '' };
+        let out = '';
+        for (const run of code.dataset.blockCodeFormat.toUpperCase().match(/(.)\1*/g) || []) {
+            const n = run.length;
+            const c = run[0];
+            if (part[c] !== undefined) out += part[c].slice(0, n);
+            else if (c === 'D') out += m ? m[1].padStart(2, '0').slice(-n) : '';
+            else if (c === 'M') out += m ? m[2].padStart(2, '0').slice(-n) : '';
+            else if (c === 'Y') out += m ? (n >= 4 ? m[3] : m[3].slice(-n)) : '';
+            else out += run.replace(/[^A-Z0-9._-]/g, '');
+        }
+        return out.slice(0, 20);
+    };
+    const fill = () => { if (auto.value === '1') code.value = build(); };
+    code.addEventListener('input', () => { auto.value = code.value.trim() === '' ? '1' : '0'; });
+    ['#profile_id', '#start_date', '#name'].forEach((s) => form.querySelector(s)?.addEventListener('change', fill));
+    form.querySelector('#name')?.addEventListener('input', fill);
+    fill();
+})();

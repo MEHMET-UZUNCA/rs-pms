@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationGuestService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
@@ -29,6 +30,7 @@ class AccompanyingGuestTest extends DomainTestCase
     public function test_add_new_and_existing_companion_shows_on_card_registration_card_and_in_house_report(): void
     {
         $r = Reservation::where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->firstOrFail();
+        ReservationOptions::save($this->property, ['show_guest_age' => true], null);   // yaş sütunu (otelde kapalı) bu testte açık
 
         // Yeni profil: ad, uyruk, doğum tarihi, kimlik
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'Yıldız', 'first_name' => 'Ece',

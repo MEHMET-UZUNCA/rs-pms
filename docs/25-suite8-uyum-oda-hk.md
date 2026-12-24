@@ -43,7 +43,8 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 - **Gece kapanışı adım sırası.** Kontroller → no-show → hesaplar → oda / paket ücretleri → istatistik → iş gününü ilerletme. Bu sıra Suite8 ile aynıdır.
   Zorunlu kontroller şunlardır: çıkışı yapılmamışlar, gelmeyenler, bakiyeli no-show'lar, açık kasa vardiyaları, süresi dolan ve beklenen hesaplar, uyruk.
   Her kontrolün cevabı (Stop / Continue) ayarlanabilir.
-- **Dolu odanın gece kapanışında kirli yapılması.** Suite8'deki "Room Status after N/A if occupied" parametresiyle aynıdır. Varsayılan: No Action.
+- **Dolu odanın gece kapanışında kirli yapılması.** Suite8'deki "Room Status after N/A if occupied" parametresiyle aynıdır. Otelin değeri: Dirty
+  (girişten ve çıkıştan sonra da Dirty, no-show'da değişmez; Ayarlar → Rezervasyon seçenekleri → Oda durumu, 24.12.2026).
 - **Bağlantılı odalar (B6) ve kat raporları.** Room Status, Out of Order, Discrepant Rooms ve Free Rooms raporları var.
 
 ## Otel kararıyla dışarıda bırakılanlar

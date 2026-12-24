@@ -13,7 +13,8 @@
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="flex-1 min-h-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-[3fr_2fr]">
         <section class="win !min-h-fit p-3 grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-2 content-start">
-            <div><label class="field-label" for="code">{{ __('pms.common.code') }} *</label><input id="code" name="code" value="{{ $v('code') }}" maxlength="20" class="input uppercase @error('code') input-error @enderror" required autofocus></div>
+            <div><label class="field-label" for="code">{{ __('pms.common.code') }} *</label><input id="code" name="code" value="{{ $v('code') }}" maxlength="20" class="input uppercase @error('code') input-error @enderror" @if ($block->exists) required @else data-block-code-format="{{ \App\Domain\Reservations\Support\ReservationOptions::get((int) app(\App\Domain\Core\Models\Property::class)->id)['block_code_format'] }}" placeholder="{{ __('pms.block.code_auto') }}" @endif autofocus>
+                @unless ($block->exists)<input type="hidden" name="code_auto" value="{{ old('code_auto', '1') }}" data-block-code-auto>@endunless</div>
             <div class="col-span-1 md:col-span-3"><label class="field-label" for="name">{{ __('pms.common.name') }} *</label><input id="name" name="name" value="{{ $v('name') }}" maxlength="150" class="input @error('name') input-error @enderror" required></div>
             <div><label class="field-label" for="type">{{ __('pms.common.type') }}</label>
                 <select id="type" name="type" class="input">@foreach (\App\Domain\Reservations\Services\BlockService::TYPES as $t)<option value="{{ $t }}" @selected($v('type') === $t)>{{ __('pms.block.types.'.$t) }}</option>@endforeach</select></div>
@@ -25,7 +26,7 @@
             <p class="col-span-full order-last text-[12px] text-muted" data-block-status-hint>@if ($noStart->isNotEmpty()){{ __('pms.block.start_hint', ['codes' => $noStart->implode(', ')]) }} @endif{{ __('pms.block.status_hint') }}</p>
             <div class="col-span-2"><label class="field-label" for="profile_id">{{ __('pms.block.agent') }} *</label>
                 <select id="profile_id" name="profile_id" class="input @error('profile_id') input-error @enderror" required><option value=""></option>
-                    @foreach ($firms as $f)<option value="{{ $f->id }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($f->type) }}</option>@endforeach</select></div>
+                    @foreach ($firms as $f)<option value="{{ $f->id }}" data-name="{{ $f->display_name }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($f->type) }}</option>@endforeach</select></div>
             <div><label class="field-label" for="start_date">{{ __('pms.block.start') }} *</label><input id="start_date" name="start_date" value="{{ $date('start_date') }}" class="input @error('start_date') input-error @enderror" required autocomplete="off"></div>
             <div><label class="field-label" for="end_date">{{ __('pms.block.end') }} *</label><input id="end_date" name="end_date" value="{{ $date('end_date') }}" class="input @error('end_date') input-error @enderror" required autocomplete="off"></div>
             <div><label class="field-label" for="cutoff_date">{{ __('pms.block.cutoff') }}</label><input id="cutoff_date" name="cutoff_date" value="{{ $date('cutoff_date') }}" class="input" autocomplete="off"></div>

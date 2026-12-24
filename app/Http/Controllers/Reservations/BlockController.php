@@ -9,10 +9,12 @@ use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FidelioGroupMembers;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
 use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +47,23 @@ class BlockController extends Controller
             ->map(fn ($days) => ['allotted' => (int) $days->max('a'), 'picked_up' => (int) $days->max('p')]);
 
         return view('blocks.index', ['rows' => $rows, 'counts' => $counts, 'status' => $status, 'q' => $q, 'selected' => (int) session('selected', 0)]);
+    }
+
+    /** Blok kodu biçimine göre öneri (ReservationOptions::blockCode); tesiste kullanılan kodsa 2, 3 … eklenir. */
+    private function suggestCode(int $propertyId, int $profileId, string $name, ?string $start): string
+    {
+        $company = $profileId ? DB::table('pms_profiles')->where('property_id', $propertyId)->where('id', $profileId)->value('display_name') : null;
+        $date = $start && $start !== 'x' ? CarbonImmutable::parse($start) : null;
+        $base = ReservationOptions::blockCode(ReservationOptions::get($propertyId)['block_code_format'], $company, $name, null, $date);
+        if ($base === '') {
+            return '';
+        }
+        $code = $base;
+        for ($n = 2; DB::table('pms_blocks')->where('property_id', $propertyId)->where('code', $code)->exists() && $n < 1000; $n++) {
+            $code = substr($base, 0, 20 - strlen((string) $n)).$n;
+        }
+
+        return $code;
     }
 
     public function create(Request $request): View
@@ -230,6 +249,11 @@ class BlockController extends Controller
         foreach (['start_date', 'end_date', 'cutoff_date', 'rooming_list_due', 'deposit_due_date'] as $f) {
             $raw = trim((string) $request->input($f));
             $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
+        }
+        // Suite8 Block code format: yeni blokta kod boşsa ya da biçimden kendiliğinden dolduysa (code_auto) biçimle üretilir; kullanılıyorsa
+        // sonuna sıra numarası eklenir (kod tekildir). Elle yazılan kod olduğu gibi denetlenir.
+        if (! $block && (trim((string) $request->input('code')) === '' || $request->boolean('code_auto'))) {
+            $request->merge(['code' => $this->suggestCode($p->id, (int) $request->input('profile_id'), (string) $request->input('name'), $request->input('start_date'))]);
         }
         $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code'))),
             'attrition_pct' => trim((string) $request->input('attrition_pct')) === '' ? null : str_replace(',', '.', trim((string) $request->input('attrition_pct')))]);

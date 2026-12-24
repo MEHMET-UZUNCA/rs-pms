@@ -141,10 +141,10 @@ class SharePriceTogetherTest extends ReservationFixtureTestCase
     public function test_setting_screen(): void
     {
         $this->actingAs($this->user());
-        $this->get('/settings/reservation-options')->assertOk()->assertSee('name="calculate_share_price_together" value="1" checked', false);
+        $this->assertMatchesRegularExpression('/name="calculate_share_price_together" value="1"[^>]* checked/', $this->get('/settings/reservation-options?tab=guests')->assertOk()->getContent());
         $time = ['check_in_time' => '14:00', 'check_out_time' => '12:00', 'day_use_check_in_time' => '14:00', 'day_use_check_out_time' => '18:00'];
         $status = array_fill_keys(['status_after_check_in', 'status_after_check_out', 'status_after_audit_occupied', 'status_after_no_show'], 'none');
-        $this->put('/settings/reservation-options', $time + $status + ['dirty_room_check_in' => 'warn', 'calculate_share_price_together' => '0'])->assertSessionHasNoErrors();
+        $this->put('/settings/reservation-options', ['tab' => 'guests', 'multiple_guest_profile' => '1', 'calculate_share_price_together' => '0'])->assertSessionHasNoErrors();
         $this->assertFalse(ReservationOptions::get($this->property)['calculate_share_price_together']);
     }
 

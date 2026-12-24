@@ -59,7 +59,7 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
             ->where('rp.permission_id', $perm)->whereIn('r.code', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA', 'HKS'])->pluck('r.code')
             ->sortBy(fn ($c) => array_search($c, ['SUP', 'IT1', 'FOM', 'FOS']))->values()->all());
 
-        $this->actingAs($this->user)->get('/settings/reservation-options')->assertSee('Check in to a dirty room')->assertSee('Do not allow');
+        $this->actingAs($this->user)->get('/settings/reservation-options?tab=room_status')->assertSee('Check in to a dirty room')->assertSee('Do not allow');
     }
 
     public function test_room_move_reason_and_list(): void

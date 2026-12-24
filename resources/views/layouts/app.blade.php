@@ -62,6 +62,9 @@
                                 <div class="menu-group-title">{{ __($group) }}</div>
                                 @foreach ($screens as [$route, $label, $current])
                                     <a href="{{ route($route) }}" data-search="{{ \App\Support\SetupMenu::searchText($group, $label) }}" @if (request()->routeIs($current)) aria-current="page" @endif>{{ __($label) }}</a>
+                                    @foreach (\App\Support\SetupMenu::subItems($route) as [$subLabel, $subUrl, $subSearch])
+                                        <a href="{{ $subUrl }}" data-search="{{ $subSearch }}" data-search-only hidden class="pl-4 text-[12.5px]">{{ $subLabel }}</a>
+                                    @endforeach
                                 @endforeach
                             </div>
                         @endforeach

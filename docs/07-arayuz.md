@@ -419,8 +419,9 @@ ekranındaki "Turndown (kalan/toplam)" sekmesi bu akşamın listesini verir: bu 
 gelecek ve odası atanmış; günübirlik hariç), işareti açık rezervasyonların odaları; kata göre süzülür, DND rozeti görünür. Kat görevlisi her oda
 için "Yapıldı" ya da "İstemedi" (misafir reddetti) işaretler, "Geri al" işareti kaldırır (yetki `housekeeping.status`); kim / saat listede görünür.
 Kayıt iş gününe bağlıdır (`pms_turndowns`), ertesi akşam liste yeniden başlar. Ayar kapalıyken sayfa ve işaretleme 404 döner.
-Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
-Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
+Gece kapanışı dolu odaları Dirty yapar (Suite8 "Room Status after N/A if occupied", Ayarlar → Rezervasyon seçenekleri → Oda durumu; otelin
+değeri Dirty, 24.12.2026; SORU-7'deki "değiştirmez" kararı kullanıcı talimatıyla kalktı). Girişten ve çıkıştan sonra da oda Dirty olur, no-show'da
+değişmez; oda değişiminde eski oda Dirty. İçeride misafiri olan odaya yeni giriş (paylaşım) kirli oda uyarısı vermez.
 
 ### Ayarlar menüsü
 
@@ -431,6 +432,65 @@ sözcüklerinde arar (`pms.setup_kw`, ekran etiketinin dil anahtarı nokta yerin
 Kullanıcılar …). Türkçe ek farkı tolere edilir: sözcük ya da eki (-ı/-i/-u/-sı/-lar/-ları …) atılmış kökü geçmeli ("fiyat kodu" →
 "Fiyat kodları"). Yeni ekrana eş sözcük `setup_kw`'ye iki dilde eklenir. Enter ilk sonucu açar, aşağı ok sonuçlara iner, Esc kapatır.
 Rapor ekranının ağaç araması da aynı kuralla iki dilde ad ve numarada arar.
+
+### Rezervasyon seçenekleri (Suite8 Global Settings → Reservation)
+
+**Ayarlar → Rezervasyon seçenekleri** sekmelidir; her sekme ayrı kaydedilir, öteki sekmelerin değerleri değişmez (kısmi kayıt). Her alanın
+altında kısa açıklama var; İngilizce ekranda alan adı Fidelio'daki adıyla durur. Ayar araması sekmeleri ve alan adlarını / açıklamalarını
+iki dilde bulur (sonuç "Rezervasyon seçenekleri › Blok" gibi o sekmeyi açar). Mobilde sekme şeridi yana kayar. Alanlar
+`ReservationOptions::TABS` listesinden çizilir; başka ekipten gelen genel ayar grubu (`global:<grup>`) sekmeye kendiliğinden girer.
+
+| Sekme | Alanlar (otelin değeri) |
+|---|---|
+| Genel | Check In / Check Out ve günübirlik saatleri, günübirlik odaya aynı gün geceleyen, Queue Rooms |
+| Oda durumu | Room Status after Check In **Dirty**, after Check Out **Dirty**, after N/A if occupied **Dirty**, after No Show **No Action**; kirli odaya giriş (Uyararak izin ver); Inspected kontrol listesi |
+| Öğün planı | Meal plan, Display guests on mealplan forecast screen **açık**, Meal Plan defaults (giriş / çıkış / günübirlik günü öğünleri) |
+| Kur | Kur yenileme (Dev1, `global.exchange`) |
+| Misafir ve paylaşım | Multiple guest profile functionality **açık**, Number of adults must match linked guests **kapalı**, Show age column for accompanying guests **kapalı**, Do not copy multi guests to add on reservation **kapalı** (yani kopyalanır), Calculate Share Price Together |
+| Fiyat ve paket | Calculate Rate Promotions **açık** (posting: No posting), Calculate day type rates **kapalı** |
+| Blok | Block code format **CCCMMYY** |
+| Politikalar | Depozito / iptal / no-show uygulaması (Dev1, `global.policies`), ceza departman kodu, depozito kesinti kodu |
+| Web | Web rezervasyonunun tipi, pazar ve kaynak kodu, durumu |
+
+Davranışlar:
+
+- **Oda durumu.** Giriş, gece kapanışı (dolu oda) ve çıkış odayı Dirty yapar; no-show dokunmaz. Kirli odaya giriş sorusu içeride misafiri
+  olan odada (paylaşımın ikinci girişi) sorulmaz, "İzin verme" kipinde de engellemez: kirlilik içerideki misafirdendir. Canlıda kayıtlı ayar
+  migration'la (`2027_01_01_100000`) bir kez bu değerlere getirilir, denetim kaydıyla.
+- **Öğün sayıları.** Seçilen günün (tarih satırına tıklanır) öğün alan misafirleri: oda, ana misafir, kişi, pansiyon, öğünler. Ayar
+  açıkken ek misafirlerin adları da yazılır. Sayılar ile liste aynı kuralı (Meal Plan defaults) kullanır.
+- **Ek misafir profilleri.** Kapalıyken kartta ek misafir eklenmez (sunucu da reddeder); eklenmiş olanlar kalır. Yaş sütunu kapalıyken
+  yaş alanı yok, gönderilen yaş yazılmaz. *Yetişkin = bağlı misafir* açıkken tek odalı rezervasyonda yetişkin sayısı, ana misafir + çocuk
+  türü olmayan ek misafir sayısını tutmazsa giriş yapılmaz.
+- **Kopyalama.** Kartta *Kopyala* ile açılan rezervasyon kaydedilince kaynağın ek misafirleri (tür ve yaşıyla) yeni rezervasyona bağlanır,
+  denetim kaydına `companions_copied` yazılır.
+- **Blok kodu.** Yeni blokta kod biçimden kendiliğinden dolar (C firma / acenta adı, N blok adı, B rezervasyonu yapan; D gün, M ay, Y yıl;
+  harf sayısı kadar; YYYY dört hane): CCCMMYY → BBC0727. Kod değiştirilebilir; elle yazılan kod olduğu gibi denetlenir. Kılavuz çakışmada
+  ne olacağını söylemiyor (kodun tekil olduğunu söylüyor); biçimden gelen kod kullanılıyorsa sunucu sonuna 2, 3 … ekler (tur serisindeki
+  sıra numarası gibi). Kaydedilmiş kodu değiştirmek ayrı yetkidir.
+- **Promosyon.** İndirim gece fiyatından düşülür, kalan yazılır; ayrı indirim kaydı yok (Suite8 "No posting"). Kapalıyken kartta promosyon
+  alanı yok, promosyon bağlanamaz ve bağlı promosyon hesaplanmaz.
+- **Gün tipi fiyatları.** Kapalıyken gün tipi takvimi düzenlenir ama hiçbir fiyat yolunda (fiyat sorgusu, kart, web API, yeniden hesaplama,
+  tutarsızlık raporu; hepsi `RateCalculator`) uygulanmaz; Gün tipleri ekranında uyarı ve ayara bağlantı çıkar. Migration, fiyatı gerçekten
+  etkileyen tanım varsa (silinmemiş fiyat kodunda gün tipli satır **ve** takvimde o tip) ayarı açık yazar; yalnız takvim ya da yalnız
+  fiyat satırı varsa fiyat zaten değişmediğinden kapalı kalır.
+
+**Otelde kapalı, alınmadı.** Aşağıdakiler otelin Fidelio ayarlarında kapalı ve bizde karşılığı yok; ekranda işlevsiz kutu konmadı.
+Kapalı davranışları bizim davranışımızla aynıdır.
+
+| Fidelio ayarı (sekme) | Bizdeki davranış |
+|---|---|
+| Hourly rates (Rates) | Saatlik fiyat yok; günübirlik ayrı |
+| BAR / rate availability levels, Rate levels (Rates) | Yok; fiyat kodu ve kısıtlamalar |
+| Formula packages, Free nights (Rates) | Yok; paket elemanları sabit / kişi başı |
+| Rate amount per guest, Packages per guest (Reservation 2) | Fiyat ve paketler rezervasyon başına |
+| Frequency link for manual packages (Reservation 2) | Yok |
+| Ask if new rate code has different currency (Reservation 2) | Soru yok; fiyat kodunun para birimi gelir |
+| Print Regcard per Multiguest (Reservation 4) | Rezervasyon başına tek sicil kartı, ek misafirler listede |
+| Autogroup, pickup agents, promotion codes in blocks (Reservation 4) | Yok |
+| Recalculate promotions for whole stay, Warning for history days (Rates) | Yok; promosyon gece gece |
+| Global rounding (Rates) | Yok; yuvarlama fiyat kodunda |
+| Virtual suite, Upsell, Web check-in, Returnable items | Yok |
 
 ### Ayar listeleri (Fidelio "Setup → Configuration" düzeni)
 
