@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio kodu RS PMS kodundan uzunsa kırpılmaz, açılmaz, eşleme satırı gösterilir:** Fidelio kod genişliği belgede yok; RS PMS kanal /
+  VIP / pazar / kaynak kodu 3 karakter. Uzun kod (ör. kanal `BOOKINGCOM`) kırpılmadan eksik kod satırında ve ham kayıtta kalır,
+  rezervasyon isteğe bağlı alanda yine gelir. Geçiş Merkezi eksik kodlar listesi bu satırda *Tanımı aç* göstermez, *Hepsini aç* atlar
+  (kırpılmış kod başka koda bağlanabilirdi); sınırı ve `eslesme.json` satırını (`"channel_codes": { "BOOKINGCOM": "…" }`) yazar.
+  docs/06. Test: `FidelioReservationCodesTest`. (M.U)
 - **Fidelio aktarımı: en düşük no bilinmiyorsa kalan "en çok" der:** Fidelio numaraları yüksekten başlayınca (ör. 100001) kimlikten
   tahmin 0'a kadar sayıyordu: 20 bin profilde "kalan 100.360 · %0,2 · 27,9 saatte biter". En düşük no Fidelio'dan okunmaz (view'da `MIN`
   tam tarama olur); alt sınır yoksa kart "en çok … (tahmini)", yüzde "≥", bitiş "en geç" der ve *Toplamı say*'ı önerir. Alt sınır

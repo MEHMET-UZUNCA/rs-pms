@@ -76,6 +76,13 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+**Kod genişliği:** Fidelio'nun kod kolonlarının genişliği elimizdeki belgede yok (docs/fidelio yalnız kolon adlarını verir). RS PMS'te
+kanal, VIP, pazar, ana pazar ve kaynak kodu 3, rezervasyon tipi 30 karakterdir. Daha uzun Fidelio kodu **kırpılmaz**: alan boş kalır
+(kanal / VIP / rezervasyon tipi isteğe bağlıdır, rezervasyon yine gelir; pazar / kaynak zorunludur, rezervasyon hatalı satıra düşer),
+eksik kod satırı ve ham kayıt kodu tam tutar. Geçiş Merkezi'nin eksik kodlar listesi bu satırda *Tanımı aç* göstermez (*Hepsini aç* da
+atlar: kırpılmış kod başka bir koda bağlanabilirdi); sınırı ve `eslesme.json`'a yazılacak satırı gösterir, ör.
+`"channel_codes": { "BOOKINGCOM": "BKG" }`. Kısa kod elle tanımlanır; sonra *Önceki kayıtları yeniden tara* boş alanları doldurur.
+
 Kimlik belgesi türü (`PERSONAL_DOC_TYPE`: PAS, IDC, EHL, KKTC, TC …) tanınmazsa (ör. `XX`) belge yine kimlik kartı (`id_card`) olarak
 yazılır, ama sessizce değil: veri farkına "Tanınmayan kod" olarak Fidelio'nun ham koduyla düşer. `eslesme.json`'a
 `"document_types": { "XX": "PAS" }` (ya da doğrudan `"passport"`) konunca yeniden okumada belge doğru türe geçer, fark kalkar.
