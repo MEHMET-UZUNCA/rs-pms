@@ -153,6 +153,7 @@ class GlobalSettingsEffectTest extends DomainTestCase
         DB::table('pms_folios')->where('id', $folio->id)->update(['balance' => 75, 'status' => 'closed']);
         $audit = app(NightAuditService::class);
         $this->assertArrayNotHasKey('imbalance_accounts', $audit->preview($this->property));   // eski kayıtlı "açık" değer kapanışı durdurmaz
+        $this->get('/night-audit')->assertOk()->assertDontSee('Checked-out accounts with an open balance');
         $this->set('night_audit', ['check_imbalance_accounts' => true]);
         $check = $audit->preview($this->property)['imbalance_accounts'];
         $this->assertSame(['block', [$folio->folio_number]], [$check['severity'], $check['items']->pluck('folio_number')->all()]);

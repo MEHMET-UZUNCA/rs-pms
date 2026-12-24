@@ -38,6 +38,9 @@ class NightAuditAnswers
         $stored = is_string($stored) ? (array) json_decode($stored, true) : [];
 
         $answers = array_fill_keys(self::FIXED, 'stop');
+        if (! GlobalSettings::value($propertyId, 'night_audit', 'check_imbalance_accounts')) {
+            unset($answers['imbalance_accounts']);   // denetim kapalı (varsayılan): listede "Dur" görünmesin
+        }
         $answers['unposted_nights'] = 'continue';   // FD-3: yalnız bildirir (kapanmış günün gecesi kendiliğinden yazılmaz)
         if (GlobalSettings::value($propertyId, 'night_audit', 'auto_extend_due_outs')) {
             $answers['departures_pending'] = 'continue';
