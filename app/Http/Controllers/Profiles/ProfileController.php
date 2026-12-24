@@ -141,8 +141,9 @@ class ProfileController extends Controller
 
             return $raw === '' ? null : (BusinessDateInput::parse($raw, $today)?->toDateString() ?? 'x');
         };
-        $request->merge(['birth_date' => $date('birth_date'), 'wedding_date' => $date('wedding_date'),
-            'commission_pct' => str_replace(',', '.', (string) $request->input('commission_pct')) ?: null]);
+        $request->merge(['birth_date' => $date('birth_date'),
+            'commission_pct' => str_replace(',', '.', (string) $request->input('commission_pct')) ?: null]
+            + ($request->has('wedding_date') ? ['wedding_date' => $date('wedding_date')] : []));   // ek alanlar kapalıysa formda yok: silinmez
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $individual = in_array($type, ProfileService::PERSON_TYPES, true);
         $data = $request->validate([
@@ -298,8 +299,8 @@ class ProfileController extends Controller
 
         $candidates = $merge->candidates($profile);
         $found = $q === '' ? collect() : Profile::query()->where('property_id', $profile->property_id)->where('type', $profile->type)->where('id', '!=', $profile->id)
-            ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
-            ->get(['id', 'display_name', 'birth_date', 'nationality_code']);
+                ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
+                ->get(['id', 'display_name', 'birth_date', 'nationality_code']);
         $ids = $candidates->pluck('id')->merge($found->pluck('id'))->push($profile->id)->map(fn ($id) => (int) $id)->unique()->values()->all();
 
         // SORU-48: onay penceresi taşınacakları söyler; cari hesaplı profil A/R hakkı olmadan birleştirilemez
