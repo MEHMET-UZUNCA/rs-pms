@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)
 - Oluşturma tarihine göre rezervasyonlar: iptal / no-show kaydın tutarı gelire ve gece toplamına girmez; ayrı "İptal / no-show tutarı (gelire girmez)" sütununda (M.U)
 - Yeni numarasız raporlar: oluşturma tarihine göre rezervasyonlar (günün aldığı rezervasyonlar), bekleme listesi (Waitlist ekranıyla aynı sıra, öncelik, neden, boş oda) ve vadesi gelen depozitolar (istenen / ödenen / kalan, para birimine göre ara toplam) (M.U)
 - P4556 Faturası basılmamış departman kodu toplamları (günlük), vergi grubuyla: günün gelir kayıtları kodun vergi grubuna göre gruplu, ara toplamlı; seçim "faturası basılmamış" (varsayılan) / "tüm kayıtlar" (M.U)
