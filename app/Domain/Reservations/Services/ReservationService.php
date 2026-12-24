@@ -782,15 +782,16 @@ class ReservationService
     /**
      * HATA-94: rezervasyonun odası "uyar" kipinde kirli mi (dirty / pickup)? Kirliyse oda numarası. "Engelle" kipinde girişi zaten
      * checkIn reddeder; "izin ver" kipinde ve eşitlemede (eski PMS) null.
+     * İçeride misafiri olan (dolu) odada sorulmaz: kirli olması içerideki misafirdendir.
      */
     public function dirtyRoomToConfirm(Reservation $reservation): ?string
     {
         if (SyncContext::syncing() || ! $reservation->room_id || ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] !== 'warn') {
             return null;
         }
-        $room = Room::query()->whereKey($reservation->room_id)->first(['number', 'hk_status']);
+        $room = Room::query()->whereKey($reservation->room_id)->first(['number', 'hk_status', 'fo_status']);
 
-        return $room && in_array($room->hk_status, ['dirty', 'pickup'], true) ? (string) $room->number : null;
+        return $room && $room->fo_status !== 'occupied' && in_array($room->hk_status, ['dirty', 'pickup'], true) ? (string) $room->number : null;
     }
 
     private function checkInLocked(Reservation $reservation, ?int $userId, bool $dirtyApproved = false): Reservation
@@ -825,7 +826,18 @@ class ReservationService
             }
             $keepCurrent = $partnerInRoom || ($dayUseInRoom && $reservation->is_day_use && $room->fo_status === 'occupied');
             $dirtyMode = ReservationOptions::get($reservation->property_id)['dirty_room_check_in'];
-            $dirty = ! $sync && in_array($room->hk_status, ['dirty', 'pickup'], true);
+            // İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda sorulmaz: oda, girişte / gece kapanışında dolu oda Dirty
+            // ayarıyla kirlidir (Room Status after Check In / N/A if occupied); temizliği içerideki misafirin odası olarak yapılır
+            $dirty = ! $sync && $room->fo_status !== 'occupied' && in_array($room->hk_status, ['dirty', 'pickup'], true);
+            // Suite8 Reservation 2 → Number of adults must match linked guests (otelde kapalı): açıkken yetişkin sayısı ana misafir ve bağlı
+            // yetişkin ek misafirlerin (çocuk türü sayılmaz) toplamını tutmayan rezervasyon girilmez
+            if (! $sync && ReservationOptions::get($reservation->property_id)['adults_match_linked_guests']) {
+                $linked = 1 + DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->where('profile_id', '!=', (int) $reservation->profile_id)
+                    ->where('role', '!=', 'child')->count();
+                if ($linked !== (int) $reservation->adults) {
+                    throw new ReservationException(__('pms.companion.err_adults_match', ['adults' => (int) $reservation->adults, 'linked' => $linked]));
+                }
+            }
             if ($dirty && $dirtyMode === 'block') {
                 throw new ReservationException(__('pms.res.dirty_blocked', ['room' => $room->number]));
             }

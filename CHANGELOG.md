@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Oda durumu otelin Fidelio değerleriyle:** girişten sonra Dirty, gece kapanışında dolu oda Dirty, çıkıştan sonra Dirty, no-show'da
+  değişmez (önceki "yalnız çıkışta" teyidi kullanıcı talimatıyla kalktı). Kayıtlı ayar migration'la bir kez bu değerlere getirilir, denetim
+  kaydıyla. İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda uyarısı / engeli çıkmaz. docs/eksikler, docs/07, docs/25 (M.U)
 - **Rezervasyon seçenekleri sekmeli (Fidelio Global Settings → Reservation):** Genel, Oda durumu, Öğün planı, Kur, Misafir ve paylaşım,
   Fiyat ve paket, Blok, Politikalar, Web. Her alanın altında kısa açıklama, EN'de Fidelio adı. Her sekme ayrı kaydedilir, öteki sekmelerin
   değeri değişmez. Ayar araması sekmeleri ve alanları iki dilde bulur; mobilde sekme şeridi kayar. Kur ve politika sekmeleri genel ayar
