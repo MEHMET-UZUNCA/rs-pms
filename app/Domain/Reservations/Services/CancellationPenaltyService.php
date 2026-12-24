@@ -179,7 +179,7 @@ class CancellationPenaltyService
         return Posting::query()->whereIn('id', $live)->orderBy('id')->get();
     }
 
-    /** Ceza departman kodu: Genel ayarlar → Kasa → ceza kodu; yoksa ilk etkin no-show kodu. */
+    /** Ceza departman kodu: Rezervasyon seçenekleri → Politikalar (Genel ayarlar → Billing'de de) → ceza kodu; yoksa ilk etkin no-show kodu. */
     public function code(int $propertyId): ?TransactionCode
     {
         $setting = GlobalSettings::value($propertyId, 'billing', 'penalty_transaction_code');

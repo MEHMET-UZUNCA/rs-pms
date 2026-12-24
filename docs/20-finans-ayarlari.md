@@ -530,7 +530,7 @@ changed"). Bütün dövizler (gecenin dövizi, paket elemanının dövizi) aynı
 
 | Düzey | Girişte yenile | Yöntem / değer / gün |
 |---|---|---|
-| Genel ayarlar → Kur (`exchange`) | `refresh_at_check_in` — yeni fiyat kodunun varsayılanı | `refresh_method`, `refresh_value`, `refresh_day` |
+| Rezervasyon seçenekleri → Kur (`GlobalSettings` grubu `exchange`) | `refresh_at_check_in` — yeni fiyat kodunun varsayılanı | `refresh_method`, `refresh_value`, `refresh_day` |
 | Fiyat kodu (Ayarlar → Fiyat kodları → Döviz kuru) | `refresh_exchange_at_checkin` | `fx_refresh_method` (boş = genel ayar), `fx_refresh_value`, `fx_refresh_day` |
 | Rezervasyon kartı → Gece fiyatları → Döviz kuru (yetki `reservations.rate_override`, denetim `fx_refresh_changed`) | `fx_refresh_at_check_in` (boş = fiyat kodu) | `fx_refresh_method` (boş = fiyat kodu / genel ayar) … |
 

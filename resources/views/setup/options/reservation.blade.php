@@ -78,7 +78,7 @@
                     </div>
                 @endforeach
 
-                {{-- Genel ayarlar grupları (kur, politikalar): aynı değer Ayarlar → Genel ayarlar'da da görünür --}}
+                {{-- Genel ayarlar grupları (kur, politikalar) yalnız burada düzenlenir; ceza departman kodu (billing) Genel ayarlar → Billing'de de görünür --}}
                 @foreach ($globals as $group => $list)
                     @foreach ($list as $f)
                         @php [$type] = \App\Support\GlobalSettings::GROUPS[$group][$f]; [$kind, $arg] = array_pad(explode(':', $type, 2), 2, null); $val = old($f, $globalValues[$group][$f] ?? null); @endphp

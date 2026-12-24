@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Taşınan ayarlar yeni menüyle anılıyor (QA bq):** ceza penceresindeki "politika etkin değil" metni artık "Rezervasyon seçenekleri
+  → Politikalar" diyor (EN "Reservation Options → Policies"). Fiyat kodu kur ipucu "Rezervasyon seçenekleri → Kur" diyor. Ceza kodu
+  yok iletisi de Politikalar sekmesini gösteriyor. docs/20 ve docs/22 güncel. Tarama testi lang, docs, app ve görünümlerde eski
+  menüyle anılan kur / politika ayarı bırakmıyor. Test: `MovedSettingsMenuTextTest`. (M.U)
 - **Ayar ekranlarında kod listesi ve doğrulama tek kural (QA bp):** Politikalar → ceza departman kodu listesi ödeme / depozito
   kodlarını (900–996) da gösteriyordu, seçilince ceza sessizce 105'e düşüyordu. Genel ayarlar → Billing listesi ise tersine yalnız
   ödeme kodu gösterip kayıtlı 105'i düşürüyordu (sekme kaydedilince boşalırdı); A/R iç ödeme departmanı 993 (internal) için de aynı.

@@ -145,7 +145,7 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 
 ## Politikaların uygulanışı (Suite8 Policies 6, `PolicyActions`)
 
-Genel ayarlar → Politikalar (`GlobalSettings` grubu `policies`; Setup.txt 18349–18400). Otelin Fidelio ayarı (ekran görüntüsü
+Rezervasyon seçenekleri → Politikalar (`GlobalSettings` grubu `policies`; Setup.txt 18349–18400). Otelin Fidelio ayarı (ekran görüntüsü
 24.12.2026) varsayılandır; göç `2026_12_31_150000_hotel_policy_settings` canlıda önceden kaydedilmiş değeri de buna getirir (değişen
 her ayar denetim kaydında, kaynak `migration`; yeniden çalışırsa bir şey yazmaz).
 
