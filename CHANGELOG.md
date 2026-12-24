@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **e2e Room Rack kirli süzgeci:** süzgeç doğru: YMF + Dirty tam olarak kirli YMF odalarını (1102, 1103, 1107, 1111) veriyor.
+  Tohumdaki dolu 1102, otelin Fidelio ayarı (Room Status after Check In = Dirty) gereği girişten sonra kirli. 04-rooms akışı
+  artık 1102'yi kirli listede bekliyor, temiz 1108'in listede olmadığını denetliyor. Test: `E2E_ONLY=04-rooms`. (M.U)
 - **e2e refakatçi yaşı:** otelin Fidelio ayarıyla "Show age column for accompanying guests" kapalı olduğundan refakatçi yaş alanı
   varsayılan gizli. 02-reservation akışı önce alanın gizli olduğunu doğrular, ayarı Rezervasyon seçenekleri → Guests ekranından
   açıp yaşı (8) ve yaştan çocuk kategorisi önerisini sınar; sonunda ayarı otelin değerine döndürüp alanın ve listedeki yaşın yine
