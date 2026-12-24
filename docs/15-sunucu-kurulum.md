@@ -427,7 +427,9 @@ rmdir ~/public_html && ln -s ~/rs-pms/public ~/public_html
 Panelden alan adı / SSL (AutoSSL ya da otelin sertifikası) ayarlanır; `public/.htaccess` Apache yönlendirmesini yapar.
 
 **Ekran derlemesi:** CWP hesaplarında iş parçacığı sınırı olduğu için `npm run build` "The global thread pool has not been initialized … Resource temporarily
-unavailable" hatasıyla düşebilir; `RAYON_NUM_THREADS=2 npm run build` (olmazsa `=1`) ile derlenir. `scripts/guncelle.sh` bunu kendisi yapar.
+unavailable" hatasıyla ya da çıkış kodu 134 ile düşebilir. Elle: `RAYON_NUM_THREADS=1 TOKIO_WORKER_THREADS=1 ROLLDOWN_WORKER_THREADS=1
+ROLLDOWN_MAX_BLOCKING_THREADS=1 UV_THREADPOOL_SIZE=1 NODE_OPTIONS=--v8-pool-size=1 npm run build`. `scripts/guncelle.sh` bunu kendisi yapar:
+önce sürekli işçileri durdurur, tek iş parçacığıyla derler, olmazsa 20 sn arayla üç kez dener.
 
 **Zamanlanmış ve sürekli işler (`crontab -e`, pms kullanıcısı):** satırların güncel hali ve her servisin çalışıp çalışmadığı uygulamada
 Ayarlar → **Cron / Arka plan servisleri** sayfasındadır (kopyala düğmeli).

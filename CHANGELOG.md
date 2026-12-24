@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- `guncelle.sh`: ekran derlemesi iş parçacığı sınırında düşmez (canlıda çıkış 134): önce işçiler durur, bütün derleyici havuzları tek iş
+  parçacığı, üç deneme; yine olmazsa sınır ve kullanım yazılır. docs/15. Test: `UpdateScriptTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)
 - Oluşturma tarihine göre rezervasyonlar: iptal / no-show kaydın tutarı gelire ve gece toplamına girmez; ayrı "İptal / no-show tutarı (gelire girmez)" sütununda (M.U)
 - **Fidelio grubu blok kartında ve rezervasyon kartında; grupla süzüp seçerek bağlama:** Fidelio aktarımı blok açmaz, üyeyi bağlamaz;
