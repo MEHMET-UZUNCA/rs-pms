@@ -53,12 +53,24 @@ class ReportGapsTest extends DomainTestCase
         $this->assertSame(3, (clone $sql)->count());
         $this->assertCount(3, $result['rows']);
         $this->assertSame((clone $sql)->count(), $result['totals']['confirmation']);
-        $this->assertSame((int) (clone $sql)->sum('nights'), $result['totals']['nights']);
+        $this->assertSame((int) (clone $sql)->whereNotIn('status', ['cancelled', 'no_show'])->sum('nights'), $result['totals']['nights']);
         $this->assertSame(['20.11.2026 00:00', '20.11.2026 10:00', '21.11.2026 23:59'], array_column($result['rows'], 'created'), 'oluşturma sırası');
         $base = (clone $sql)->where(fn ($q) => $q->whereNull('currency_code')->orWhere('currency_code', $this->p->base_currency))->sum('total_room_amount');
         if ((clone $sql)->whereNotNull('currency_code')->where('currency_code', '<>', $this->p->base_currency)->doesntExist()) {
             $this->assertSame(round((float) $base, 2), $result['totals']['revenue']);
         }
+        // Test bulgusu bk: iptal / no-show kaydın tutarı gelire ve gece toplamına girmez; ayrı sütunda açıkça yazar
+        DB::table('pms_reservations')->where('id', $res[0]->id)->update(['status' => 'cancelled', 'total_room_amount' => 7000, 'currency_code' => $this->p->base_currency]);
+        DB::table('pms_reservations')->where('id', $res[1]->id)->update(['status' => 'no_show', 'total_room_amount' => 1500, 'currency_code' => $this->p->base_currency]);
+        DB::table('pms_reservations')->where('id', $res[2]->id)->update(['status' => 'checked_out', 'total_room_amount' => 800, 'currency_code' => $this->p->base_currency]);
+        $lost = $this->report('reservations_created', '2026-11-20', '2026-11-21');
+        $this->assertSame([null, null, 800.0], array_column($lost['rows'], 'revenue'));
+        $this->assertSame([7000.0, 1500.0, null], array_column($lost['rows'], 'cancelled_value'));
+        $this->assertSame(round((float) (clone $sql)->whereNotIn('status', ['cancelled', 'no_show'])->sum('total_room_amount'), 2), $lost['totals']['revenue']);
+        $this->assertSame(8500.0, $lost['totals']['cancelled_value']);
+        $this->assertSame((int) DB::table('pms_reservations')->where('id', $res[2]->id)->value('nights'), $lost['totals']['nights']);
+        $this->actingAs($this->user)->get('/reports?r=reservations_created&show=1&from=20.11.2026&to=21.11.2026')->assertOk()->assertSee(__('pms.reports.col.cancelled_value'));
+
         // Varsayılan: tek gün (iş günü)
         $this->actingAs($this->user)->get('/reports?r=reservations_created')->assertOk()->assertSee('name="to" value="01.12.2026"', false);
     }
@@ -77,7 +89,7 @@ class ReportGapsTest extends DomainTestCase
         $result = $this->report('waitlist', '2026-12-01', '2026-12-14');
         $sql = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'waitlist')->whereBetween('arrival_date', ['2026-12-01', '2026-12-14']);
         $this->assertCount((clone $sql)->count(), $result['rows']);
-        $this->assertSame((int) (clone $sql)->sum('nights'), $result['totals']['nights']);
+        $this->assertSame((int) (clone $sql)->whereNotIn('status', ['cancelled', 'no_show'])->sum('nights'), $result['totals']['nights']);
         $this->assertSame([1, 2, null], array_slice(array_column($result['rows'], 'priority'), 0, 3), 'öncelik 1 önce, boş en sonda');
         $this->assertSame('WLF Dolu', $result['rows'][1]['reason']);
         $free = DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $future[1]->room_type_id)->whereBetween('date', ['2026-12-05', '2026-12-06'])->min('available');
