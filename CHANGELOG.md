@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Arka plan isteği ekran iletisini tüketmez:** rezervasyon listesinde satır seçilir seçilmez işlem yapılınca satır özetinin isteği soruyu
+  (kirli oda, erken geliş ücreti) ya da sonucu ekrandan silebiliyordu. Test: `BackgroundRequestFlashTest`. (M.U)
+- **Erken geliş / geç ayrılış ücreti (Suite8 Early Arrival / Late Departure):** politika ekranında üçüncü tür (saatlik, varsayılan saatlik ve düz
+  ücret; bireysel ve grup varsayılanı), fiyat koduna ve rezervasyona bağlanır. Rezervasyon seçenekleri → Politikalar: eylem Do nothing / Ask /
+  Automatic, tampon, departman kodu, metin. Varsayılan otelin değeri: Do nothing, tampon 0; hiçbir ücret kendiliğinden yazılmaz ve kod seçilmeden
+  Ask / Automatic açılmaz. Ask girişte / çıkışta sorar; folyoda C/O Options elle yazar ve ücret geçmişini gösterir. İki yeni yetki (değiştirme,
+  atlama; SUP, IT1, FOM); ikisi de yoksa ücret yazılmak zorunda. Girişi geri alma ücreti de çevirir. Yeni tablolar `pms_early_late_policies`,
+  `_policy_rules`, `pms_early_late_fees`. docs/03, 22, 27. Test: `EarlyLateFeeTest`, e2e `13-early-late-fee`. (M.U)
 - **Dövizli sabit ücret (Suite8 Fixed Charges → Currency):** kartta para birimi seçilir (boş = otel parası, eskisi gibi). Gece kapanışı,
   proforma, ek ücret toplamı, depozito ve paylaşım kopyası rezervasyonun sözleşme kurunu kullanır; folyo ve faturada döviz tutarı görünür. Kur
   yoksa gece kapanışı ücret yazmadan durur. Yeni sütun: `pms_fixed_charges.currency_code`. docs/20. Test: `FixedChargeCurrencyTest`. (M.U)

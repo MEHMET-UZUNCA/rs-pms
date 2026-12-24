@@ -285,6 +285,29 @@ document.addEventListener('submit', (e) => {
     if (msg && !confirm(msg)) e.preventDefault();
 });
 
+// Early Arrival / Late Departure penceresi (sunucu açık gönderir): odak ve seçilen saat / saatlik ücret / düz ücretten New Amount.
+// Hesabı sunucu da aynı kuralla yapar; saat ve saatlik adet birbirini dışlar.
+const feeDialog = document.getElementById('early-late-fee-dialog');
+if (feeDialog) {
+    feeDialog.querySelector('[data-autofocus]')?.focus();
+    const here = new URL(location.href);   // ?fee= adreste kalmaz: yenileme ya da sonraki işlemin geri dönüşü pencereyi yeniden açmasın
+    if (here.searchParams.has('fee')) {
+        here.searchParams.delete('fee');
+        history.replaceState(history.state, '', here);
+    }
+    const box = feeDialog.querySelector('[data-fee-override]');
+    box?.addEventListener('change', (e) => {
+        const [hours, hourly, flat, amount] = ['hours', 'hourly', 'flat', 'amount'].map((id) => box.querySelector(`#elf-${id}`));
+        if (e.target === amount) return;
+        if (e.target === hours && hourly) hourly.value = '';
+        if (e.target === hourly && hours) hours.value = '';
+        const picked = (el) => Number(el?.selectedOptions[0]?.dataset.amount ?? 0);
+        const count = parseInt(hourly?.value, 10) || 0;
+        const base = hours?.value ? picked(hours) : count ? count * Number(hourly.dataset.amount) : Number(box.dataset.base);
+        amount.value = hours?.value || count || flat?.value ? (base + picked(flat)).toFixed(2).replace('.', ',') : '';
+    });
+}
+
 // Saat (durum çubuğu)
 const clock = document.querySelector('[data-clock]');
 if (clock) {

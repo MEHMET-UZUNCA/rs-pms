@@ -81,6 +81,9 @@
                 <div><label class="field-label" for="deposit_policy_id">{{ __('pms.pol.deposit_policy') }}</label>
                     <select id="deposit_policy_id" name="deposit_policy_id" class="input"><option value=""></option>
                         @foreach ($depositPolicies as $dp)<option value="{{ $dp->id }}" @selected($sel('deposit_policy_id', $dp->id))>{{ $dp->code }} - {{ $dp->name }}</option>@endforeach</select></div>
+                <div><label class="field-label" for="early_late_policy_id">{{ __('pms.elf.policy') }}</label>
+                    <select id="early_late_policy_id" name="early_late_policy_id" class="input"><option value=""></option>
+                        @foreach ($earlyLatePolicies as $ep)<option value="{{ $ep->id }}" @selected($sel('early_late_policy_id', $ep->id))>{{ $ep->code }} - {{ $ep->name }}</option>@endforeach</select></div>
             </div>
         </div>
 

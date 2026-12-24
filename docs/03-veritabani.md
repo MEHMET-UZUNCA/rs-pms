@@ -443,6 +443,7 @@ rounding             VARCHAR(10)   null      — none / 1 / 5 / 10
 room_transaction_code_id FK                  — Oda geliri işlem kodu
 default_market_segment_id, default_source_code_id FK null
 cancellation_policy_id, deposit_policy_id      FK null
+early_late_policy_id BIGINT        null      — erken geliş / geç ayrılış politikası (dizinsiz)
 min_los, max_los     SMALLINT      null
 valid_from, valid_to DATE          null
 is_active, sort, timestamps, deleted_at
@@ -580,6 +581,15 @@ pms_deposit_policy_rules:       id, policy_id FK, due_type (on_booking/days_befo
                                 amount_type (percent/nights/amount), amount_value
 ```
 
+### pms_early_late_policies / pms_early_late_fees (docs/22)
+```
+pms_early_late_policies:        id, property_id, code, name, description, is_default, is_group_default, deleted_at   UQ(property_id, code)
+pms_early_late_policy_rules:    id, policy_id FK, rule_type (early_arrival/late_departure), fee_basis (hours/default_hourly/flat), hours null,
+                                amount_type (amount/percent/nights), amount_value, max_nights null
+pms_early_late_fees:            id, property_id, reservation_id FK, type, posting_id FK, hours, amount, computed_hours, computed_amount,
+                                policy_id, reason, posted_by, created_at      — ücret geçmişi (Fee history)
+```
+
 ---
 
 ### pms_promotions / pms_reservation_night_promotions — Promosyonlar ‹F: PRO_ISV_PROMOTIONS›
@@ -696,6 +706,7 @@ payment_instructions VARCHAR(500)  null      ‹F: BILLINGINFO›
 pos_discount_code    VARCHAR(30)   null      — Simphony'de misafire otomatik indirim ‹F: POSDISCOUNT›
 -- İptal / no-show
 cancellation_policy_id FK          null
+early_late_policy_id BIGINT        null      — boş = fiyat kodununki, yoksa varsayılan (dizinsiz)
 cancelled_at         TIMESTAMP     null
 cancelled_by         FK            null
 cancel_reason_code_id FK           null

@@ -127,6 +127,7 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/folios/reservations/{reservation}` | billing.reservation | cashiering.billing |
 | POST | `/folios/reservations/{reservation}/advance-bill` | billing.advance-bill | cashiering.billing + cashiering.post |
 | POST | `/folios/reservations/{reservation}/check-out` | billing.check-out | cashiering.billing + reservations.checkout |
+| POST | `/folios/reservations/{reservation}/early-late-fee/{type}` | billing.early-late-fee.post | cashiering.billing + cashiering.post |
 | POST | `/folios/{folio}/invoice` | billing.invoice | cashiering.billing + cashiering.post |
 | GET | `/folios/{folio}/print` | billing.print | cashiering.billing |
 | POST | `/folios/{folio}/tax-exemption` | billing.tax-exemption | cashiering.billing + cashiering.tax_exemption_apply |

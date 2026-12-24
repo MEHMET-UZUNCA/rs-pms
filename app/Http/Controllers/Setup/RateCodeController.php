@@ -190,6 +190,7 @@ class RateCodeController extends Controller
             'min_advance_days' => ['nullable', 'integer', 'min:0', 'max:999'], 'max_advance_days' => ['nullable', 'integer', 'min:0', 'max:999'],
             'cancellation_policy_id' => ['nullable', 'integer', $own('pms_cancellation_policies')->whereNull('deleted_at')],   // SORU-19
             'deposit_policy_id' => ['nullable', 'integer', $own('pms_deposit_policies')->whereNull('deleted_at')],
+            'early_late_policy_id' => ['nullable', 'integer', $own('pms_early_late_policies')->whereNull('deleted_at')],
             'weekend' => ['array'], 'weekend.*' => ['integer', 'between:0,6'],
             // Suite8 Derived Rates: kendi fiyat detayı olmayan tarih / oda tipinde fiyat ana koddan yüzde ya da tutarla türetilir
             'parent_rate_code_id' => ['nullable', 'integer', $own('pms_rate_codes')->whereNull('deleted_at')],
@@ -200,7 +201,7 @@ class RateCodeController extends Controller
         ], [], [
             'code' => __('pms.rates.code'), 'name' => __('pms.common.description'), 'valid_from' => __('pms.rates.startsell'), 'valid_to' => __('pms.rates.endsell'),
             'room_transaction_code_id' => __('pms.rates.department_code'), 'currency_code' => __('pms.rates.currency'),
-            'fx_refresh_method' => __('pms.rates.fx_refresh_method'), 'fx_refresh_value' => __('pms.rates.fx_refresh_value'), 'fx_refresh_day' => __('pms.rates.fx_refresh_day'),
+            'early_late_policy_id' => __('pms.elf.policy'), 'fx_refresh_method' => __('pms.rates.fx_refresh_method'), 'fx_refresh_value' => __('pms.rates.fx_refresh_value'), 'fx_refresh_day' => __('pms.rates.fx_refresh_day'),
         ]);
         $this->checkParent($data, $rate);
         $data['weekend_days'] = array_sum(array_map(fn ($d) => 1 << (int) $d, array_unique($data['weekend'] ?? [])));
@@ -291,6 +292,7 @@ class RateCodeController extends Controller
                 ->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'parents' => RateCode::query()->where('property_id', $p)->when($rate->exists, fn ($q) => $q->whereKeyNot($rate->id))->orderBy('code')->get(['id', 'code', 'name', 'currency_code']),
+            'earlyLatePolicies' => DB::table('pms_early_late_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'cancellationPolicies' => DB::table('pms_cancellation_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'depositPolicies' => DB::table('pms_deposit_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
         ]);

@@ -152,6 +152,12 @@
                     <select id="promotion_id" name="promotion_id" class="input" title="{{ __('pms.promo.field_hint') }}"><option value=""></option>
                         @foreach ($promotions as $pr)<option value="{{ $pr->id }}" @selected((int) $v('promotion_id') === (int) $pr->id)>{{ $pr->code }} — {{ $pr->name }}</option>@endforeach</select></div>
                 @endif
+                @if ($earlyLatePolicies->isNotEmpty())
+                {{-- Suite8: Early Arrival / Late Departure politikası doğrudan rezervasyona da bağlanır; boş = fiyat kodununki, yoksa varsayılan --}}
+                <div class="col-span-2"><label class="field-label" for="early_late_policy_id">{{ __('pms.elf.policy') }}</label>
+                    <select id="early_late_policy_id" name="early_late_policy_id" class="input"><option value="">{{ __('pms.elf.policy_inherit') }}</option>
+                        @foreach ($earlyLatePolicies as $ep)<option value="{{ $ep->id }}" @selected((int) $v('early_late_policy_id') === (int) $ep->id)>{{ $ep->code }} — {{ $ep->name }}</option>@endforeach</select></div>
+                @endif
                 @if (Gate::allows('permission', 'reservations.rate_override'))
                 {{-- HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle ve zorunlu nedenle; her geceye bu neden yazılır --}}
                 <div class="col-span-2 grid grid-cols-2 gap-2" data-manual-amount>

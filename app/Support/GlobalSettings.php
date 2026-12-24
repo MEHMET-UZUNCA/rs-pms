@@ -88,6 +88,18 @@ class GlobalSettings
             'no_show_action' => ['select:none|automatic', 'none'],
             'no_show_text' => ['text:60', 'No Show amount'],
         ],
+        // Suite8 Policies 6 → Early Arrival / Late Departure (EarlyLateFeeService). Otelin Fidelio ayarı: ikisi de Do nothing, tampon 0.
+        // Departman kodunun varsayılanı yok (otelin kodu bilinmiyor); kodsuz Ask / Automatic kaydedilmez. Metin boşsa RS PMS'in metni.
+        'early_late' => [
+            'early_arrival_action' => ['select:none|ask|automatic', 'none'],
+            'early_arrival_buffer' => ['int', 0],
+            'early_arrival_code' => ['code:pms_transaction_codes', null],
+            'early_arrival_text' => ['text:60', null],
+            'late_departure_action' => ['select:none|ask|automatic', 'none'],
+            'late_departure_buffer' => ['int', 0],
+            'late_departure_code' => ['code:pms_transaction_codes', null],
+            'late_departure_text' => ['text:60', null],
+        ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [
             'night_audit_reset_dnd_mur' => ['bool', false],
@@ -128,6 +140,8 @@ class GlobalSettings
      */
     public const TRANSACTION_CODE_TYPES = [
         'penalty_transaction_code' => ['not', ['payment', 'deposit']],
+        'early_arrival_code' => ['not', ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal']],   // gelir kodu (EarlyLateFeeService::code)
+        'late_departure_code' => ['not', ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal']],
         'internal_payment_department' => ['in', ['payment', 'internal']],   // otelin kodu 993 "internal" türünde (eski liste yalnız ödeme gösterip onu düşürüyordu)
         'deposit_applied_code' => ['in', ['payment', 'deposit']],   // Rezervasyon seçeneği (ReservationOptionsService::depositAppliedCode)
     ];

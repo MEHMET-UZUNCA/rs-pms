@@ -13,15 +13,18 @@ use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\LegacyRawRecordView;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
+use App\Domain\Reservations\Exceptions\EarlyLateFeeException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\AcceptableWaitlist;
 use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Reservations\Services\EarlyLateFeeService;
 use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\EarlyLateDecision;
 use App\Domain\Reservations\Support\PolicyActions;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
@@ -177,7 +180,7 @@ class NavigatorController extends Controller
                     $service->assignRoom($reservation, $room, $request->user()->id);
                     $reservation->refresh();
                 }
-                $service->checkIn($reservation, $request->user()->id, $canDirty && $request->boolean('dirty_ok'));
+                $service->checkIn($reservation, $request->user()->id, $canDirty && $request->boolean('dirty_ok'), EarlyLateDecision::fromRequest($request));
             });
         } catch (DirtyRoomException $e) {
             // HATA-94: kirli oda — yetkiliye "yine de giriş" onayı, yetkisize engel
@@ -187,6 +190,9 @@ class NavigatorController extends Controller
 
             return back()->with('alerts', [$e->getMessage()])->with('alerts_confirm', route('reservations.check-in', $reservation))
                 ->with('alerts_fields', array_filter(['dirty_ok' => '1', 'room_id' => $room?->id]))->with('alerts_button', __('pms.res.dirty_check_in_anyway'))->with('selected', $reservation->id);
+        } catch (EarlyLateFeeException $e) {   // Suite8 Early Arrival Ask: giriş yapılmadı (oda ataması da geri alındı), ücret sorulur
+            return back()->with('early_late_fee', app(EarlyLateFeeService::class)->dialog($reservation->fresh(), 'check_in', route('reservations.check-in', $reservation), $e->quote,
+                $request->only(['dirty_ok', 'room_id']), $e->error))->with('selected', $reservation->id);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
         }
@@ -196,6 +202,9 @@ class NavigatorController extends Controller
         // Suite8 Show billing after check-in: tekli girişten sonra folyo açılır; girişi sorulacak paylaşan varsa önce o sorulur
         $billing = ! $sharers && ReservationOptions::get((int) $reservation->property_id)['show_billing_after_check_in'] && Gate::allows('permission', 'cashiering.billing');
         $back = ($billing ? redirect()->route('billing.reservation', $reservation) : back())->with('status', __('pms.res.checked_in', ['name' => $reservation->profile?->display_name, 'room' => $reservation->room?->number]))->with('selected', $reservation->id);
+        if ($warnings = $service->takeWarnings()) {
+            $back->with('warning', $warnings);
+        }
         // Suite8: girişte gösterilecek uyarılar ve notlar
         if ($messages = app(ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
             $back->with('alerts', $messages);
@@ -309,7 +318,8 @@ class NavigatorController extends Controller
         $this->authorizeProperty($reservation->property_id);
         $blocker = $service->undoCheckInBlocker($reservation);
 
-        return view('reservations._undo-check-in-form', ['r' => $reservation, 'blocker' => $blocker, 'choices' => $blocker ? null : UndoRoomStatus::choices($reservation)]);
+        return view('reservations._undo-check-in-form', ['r' => $reservation, 'blocker' => $blocker, 'choices' => $blocker ? null : UndoRoomStatus::choices($reservation),
+            'earlyFee' => $blocker ? 0.0 : (float) app(EarlyLateFeeService::class)->undoable($reservation)->whereNull('reversed_by_id')->sum('amount')]);
     }
 
     /** Reinstate Departed Guest: aynı iş günü, izin front_office.undo_checkout (EKSIK-38). */

@@ -25,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (Request $request) => \App\Support\Http\SessionNotice::loginUrl($request));   // QA bh: "oturum sona erdi" iletisi
         $middleware->append(SecurityHeaders::class);
         $middleware->api(prepend: [\App\Http\Middleware\RejectInvalidJson::class]);   // bozuk JSON gövde → 400 invalid_json
-        $middleware->web(append: [\App\Http\Middleware\TranslateLegacyQuery::class, EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class, \App\Http\Middleware\KeepTypedDateInput::class]);
+        $middleware->web(append: [\App\Http\Middleware\TranslateLegacyQuery::class, EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class, \App\Http\Middleware\KeepTypedDateInput::class, \App\Http\Middleware\KeepFlashOnBackgroundRequest::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

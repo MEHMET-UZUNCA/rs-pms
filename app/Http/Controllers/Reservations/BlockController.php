@@ -10,6 +10,7 @@ use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FidelioGroupMembers;
+use App\Domain\Reservations\Support\EarlyLateDecision;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
@@ -201,13 +202,24 @@ class BlockController extends Controller
                 $in = $data['action'] === 'check_in';
                 abort_unless(Gate::allows('permission', $in ? 'reservations.checkin' : 'reservations.checkout'), 403);
                 $confirmed = $request->boolean('alerts_seen');
-                $r = $in ? $this->blocks->checkInMany($block, $ids, $user, $confirmed, Gate::allows('permission', 'reservations.dirty_check_in'))
-                    : $this->blocks->checkOutMany($block, $ids, $user, $confirmed);
+                // Early Arrival / Late Departure Ask: listede gösterilen tutarlar geri gelir; yazmamak ayrı yetki ister (yetkisizin seçimi yok sayılır)
+                $fees = [];
+                $post = $request->boolean('fee_post') || ! EarlyLateDecision::canCancel();
+                foreach ($confirmed ? array_filter((array) $request->input('fee_shown'), 'is_string') : [] as $shown) {
+                    [$id, $amount] = array_pad(explode(':', $shown, 2), 2, '');
+                    if (is_numeric($amount)) {
+                        $fees[(int) $id] = new EarlyLateDecision($post, round((float) $amount, 2), canCancel: ! $post);
+                    }
+                }
+                $r = $in ? $this->blocks->checkInMany($block, $ids, $user, $confirmed, Gate::allows('permission', 'reservations.dirty_check_in'), $fees)
+                    : $this->blocks->checkOutMany($block, $ids, $user, $confirmed, $fees);
 
                 $back = back()->with('status', __($in ? 'pms.block.checked_in' : 'pms.block.checked_out', ['count' => $in ? $r['checked_in'] : $r['checked_out']]));
                 if ($r['held']) {   // HATA-57: uyarılı / depozitolu üyeler — tekli işlemdeki gibi "yine de" onayı ister
                     $back->with('alerts', array_values($r['held']))->with('alerts_confirm', route('blocks.bulk', $block))
-                        ->with('alerts_fields', ['action' => $data['action'], 'ids' => array_keys($r['held'])])
+                        ->with('alerts_fields', ['action' => $data['action'], 'ids' => array_keys($r['held'])]
+                            + ($r['fees'] ? ['fee_shown' => array_map(fn ($id, $amount) => $id.':'.$amount, array_keys($r['fees']), $r['fees'])] : []))
+                        ->with('alerts_fee', $r['fees'] ? ['type' => $in ? 'early_arrival' : 'late_departure', 'can_cancel' => EarlyLateDecision::canCancel()] : null)
                         ->with('alerts_button', __($in ? 'pms.block.check_in_anyway' : 'pms.opt.check_out_anyway'));
                 }
 

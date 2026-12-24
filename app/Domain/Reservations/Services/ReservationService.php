@@ -29,12 +29,14 @@ use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\CurrencyChangeException;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
+use App\Domain\Reservations\Exceptions\EarlyLateFeeException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Exceptions\RoomMoveReasonRequired;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ChildCategories;
+use App\Domain\Reservations\Support\EarlyLateDecision;
 use App\Domain\Reservations\Support\LinkedGuestRules;
 use App\Domain\Reservations\Support\NightRows;
 use App\Domain\Reservations\Support\ReservationLock;
@@ -690,8 +692,11 @@ class ReservationService
         // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
         $folioIds = $reservation->folios()->pluck('id');
         $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
+        // Erken geliş ücreti girişin kaydıdır: kendisi ve tersi engellemez, geri almada çevrilir (EarlyLateFeeService::undoable)
+        $fees = app(EarlyLateFeeService::class)->undoable($reservation)->pluck('id');
+        $transfers = $transfers->merge($fees);
 
-        return DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', '!=', 'deposit')->where('kind', '!=', 'deposit_transfer')
+        return DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', '!=', 'deposit')->where('kind', '!=', 'deposit_transfer')->whereNotIn('id', $fees)
             ->where(fn ($q) => $q->whereNull('reversal_of_id')->orWhereNotIn('reversal_of_id', $transfers))->exists() ? __('pms.res.err_undo_postings') : null;
     }
 
@@ -712,6 +717,7 @@ class ReservationService
             if ($roomChoice && $roomStatus !== null && ! isset($roomChoice['options'][$roomStatus])) {
                 throw new ReservationException(__('pms.res.err_undo_room_status'));
             }
+            app(EarlyLateFeeService::class)->reverseOnUndoCheckIn($reservation, $userId);
             app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
             // Girişten önceki durum geçmişten okunur (eski giriş kayıtlarında from_status hep "confirmed" yazılmıştı; to_status doğru)
             $previous = DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->whereIn('to_status', ['confirmed', 'tentative'])
@@ -927,11 +933,12 @@ class ReservationService
 
     /**
      * @param  bool  $dirtyApproved  HATA-94: "uyar" kipinde kirli odaya giriş onaylandı (çağıran reservations.dirty_check_in yetkisini denetler)
+     * @param  ?EarlyLateDecision  $fee  Suite8 Early Arrival Ask: penceredeki karar; gerekip de verilmediyse EarlyLateFeeException, giriş yapılmaz
      */
-    public function checkIn(Reservation $reservation, ?int $userId = null, bool $dirtyApproved = false): Reservation
+    public function checkIn(Reservation $reservation, ?int $userId = null, bool $dirtyApproved = false, ?EarlyLateDecision $fee = null): Reservation
     {
         try {
-            return $this->checkInLocked($reservation, $userId, $dirtyApproved);
+            return $this->checkInLocked($reservation, $userId, $dirtyApproved, $fee);
         } catch (UniqueConstraintViolationException) {
             // HATA-67: aynı rezervasyona / odaya eşzamanlı ikinci giriş isteği 500 yerine anlaşılır ileti alır
             throw new ReservationException(__('pms.err.checkin_concurrent'));
@@ -953,9 +960,9 @@ class ReservationService
         return $room && $room->fo_status !== 'occupied' && in_array($room->hk_status, ['dirty', 'pickup'], true) ? (string) $room->number : null;
     }
 
-    private function checkInLocked(Reservation $reservation, ?int $userId, bool $dirtyApproved = false): Reservation
+    private function checkInLocked(Reservation $reservation, ?int $userId, bool $dirtyApproved = false, ?EarlyLateDecision $fee = null): Reservation
     {
-        return DB::transaction(function () use ($reservation, $userId, $dirtyApproved) {
+        return DB::transaction(function () use ($reservation, $userId, $dirtyApproved, $fee) {
             // Satır kilitlenir ve durum kilit altında yeniden okunur: ikinci eşzamanlı giriş "zaten içeride" iletisini alır
             $this->lockForWrite($reservation);   // oda ve tip de, kapanış denetiminden (otel satırı) önce
             $reservation->setRawAttributes(Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
@@ -1003,6 +1010,8 @@ class ReservationService
                 Audit::record('reservation', $reservation->id, 'dirty_room_check_in', null, ['room' => $room->number, 'hk_status' => $room->hk_status],
                     null, $reservation->property_id);
             }
+            // Suite8 Early Arrival: karar ve tutar girişten önce belli olur, kayıt aynı işlemde girişten sonra yazılır (yazılamazsa giriş de olmaz)
+            $early = app(EarlyLateFeeService::class)->decide($reservation, 'early_arrival', $fee, $this->warnings);
 
             $now = now();
             $reservation->update(['status' => 'in_house', 'checked_in_at' => $now, 'checked_in_by' => $userId, 'queued_at' => null,
@@ -1027,6 +1036,13 @@ class ReservationService
             }
             // SORU-6: depozito defteri bakiyesi misafir folyosuna (misafir defterine) aktarılır
             app(DepositService::class)->transferToGuestLedger($reservation, $userId);
+            if ($early) {
+                try {
+                    app(EarlyLateFeeService::class)->apply($reservation, $early, $userId);
+                } catch (PostingException $e) {
+                    throw new ReservationException($e->getMessage());
+                }
+            }
             $this->log($reservation, $before, 'in_house', $userId, at: $now);
             if ($before !== 'confirmed') {   // opsiyon girişle kesin satış olur
                 $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
@@ -1036,15 +1052,23 @@ class ReservationService
         });
     }
 
-    public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
+    /** @param  ?EarlyLateDecision  $fee  Suite8 Late Departure Ask: penceredeki karar; gerekip de verilmediyse EarlyLateFeeException */
+    public function checkOut(Reservation $reservation, ?int $userId = null, ?EarlyLateDecision $fee = null): Reservation
     {
         $this->postDayUse($reservation, $userId);   // HATA-116
         $this->settleAllowances($reservation, $userId);
+        $this->postLateDeparture($reservation, $userId, $fee);
 
-        return DB::transaction(function () use ($reservation, $userId) {
+        return DB::transaction(function () use ($reservation, $userId, $fee) {
             $this->lockForWrite($reservation);
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
+            }
+            if ($fee && ! $fee->post) {   // atlanan ücretin denetim kaydı çıkışla birlikte kalır (reddedilen çıkışta yazılmaz)
+                $fees = app(EarlyLateFeeService::class);
+                if ($plan = $fees->decide($reservation, 'late_departure', $fee)) {
+                    $fees->apply($reservation, $plan, $userId);
+                }
             }
             // FD-3: bu gece yazılmamış (ya da ön faturalı) ise çıkış geceyi iptal eder; yazılmış gecede çıkış serbest
             if ($reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString())->exists()
@@ -1144,6 +1168,36 @@ class ReservationService
         return round($balance() - $before, 2);
     }
 
+    /**
+     * Suite8 Late Departure: çıkıştan önce, ayrı işlemde yazılır (günübirlik ücreti gibi); çıkış bakiye yüzünden reddedilse de ücret folyoda
+     * kalır, misafir ödeyip yeniden çıkış yapar ve ikinci kez yazılmaz. Çıkışı kendi işlemine saran çağıran bunu işlemden ÖNCE çağırır.
+     *
+     * @return float bu çağrıda yazılan ücret
+     *
+     * @throws EarlyLateFeeException Ask'ta karar yok ya da kabul edilmedi
+     */
+    public function postLateDeparture(Reservation $reservation, ?int $userId, ?EarlyLateDecision $fee = null): float
+    {
+        if ($reservation->status !== 'in_house' || SyncContext::syncing()) {
+            return 0.0;
+        }
+        try {
+            return DB::transaction(function () use ($reservation, $userId, $fee) {
+                ReservationLock::rows([$reservation->id]);
+                $current = Reservation::query()->findOrFail($reservation->id);
+                if ($current->status !== 'in_house') {   // eşzamanlı ikinci istek: ilki çıkışı yaptı
+                    return 0.0;
+                }
+                $fees = app(EarlyLateFeeService::class);
+                $plan = $fees->decide($current, 'late_departure', $fee, $this->warnings);
+
+                return $plan && ! $plan['skip'] ? (float) $fees->apply($current, $plan, $userId)?->amount : 0.0;
+            });
+        } catch (PostingException $e) {
+            throw new ReservationException($e->getMessage());
+        }
+    }
+
     public function postDayUse(Reservation $reservation, ?int $userId): float
     {
         if (! $reservation->is_day_use || $reservation->status !== 'in_house' || SyncContext::syncing()) {
@@ -1223,6 +1277,10 @@ class ReservationService
                 $room?->update(['fo_status' => 'occupied'] + ($room->current_reservation_id ? [] : ['current_reservation_id' => $reservation->id]));
             }
             $this->log($reservation, 'checked_out', 'in_house', $userId);
+            $late = app(EarlyLateFeeService::class)->live($reservation, 'late_departure');
+            if ($late->isNotEmpty()) {   // çıkışın geç ayrılış ücreti folyoda kalır; yeniden çıkışta ikinci kez yazılmaz
+                $this->warnings[] = __('pms.elf.undo_check_out_warning', ['amount' => number_format((float) $late->sum('amount'), 2, ',', '.')]);
+            }
             $this->warnShareCapacity($reservation->fresh());   // odaya dönen misafirle paylaşılan odanın kapasitesi aşılıyorsa uyarır, kaydeder
             Audit::record('reservation', $reservation->id, 'check_out_undone', ['status' => 'checked_out'], ['status' => 'in_house'], null, $reservation->property_id);
 

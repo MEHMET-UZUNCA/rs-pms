@@ -5,6 +5,7 @@
         <p class="flash flash-error" role="alert" data-blocks-submit>{{ $blocker }}</p>
     @else
         <p>{{ __('pms.res.undo_question') }}</p>
+        @if (($earlyFee ?? 0) > 0)<p class="flash flash-warn" role="alert" data-early-fee>{{ __('pms.elf.undo_check_in_warning', ['amount' => number_format($earlyFee, 2, ',', '.')]) }}</p>@endif
         @if ($choices)
             <fieldset class="border border-line rounded p-2 grid gap-1.5">
                 <legend class="px-1 font-semibold">{{ __('pms.res.undo_room_status') }}</legend>

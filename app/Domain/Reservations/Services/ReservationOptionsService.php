@@ -106,6 +106,10 @@ class ReservationOptionsService
         if ($departure->gt($bd) || $bd->lt(CarbonImmutable::today()->subDay())) {
             return [];
         }
+        $fees = app(EarlyLateFeeService::class);
+        if ($fees->live($r, 'late_departure')->isNotEmpty() || $fees->question($r, 'late_departure')) {
+            return [];   // Late Departure ücreti yazılmış ya da şimdi sorulacak: gecikme biliniyor, kasiyere ikinci kez sorulmaz
+        }
         $time = ReservationOptions::officialTimes((int) $r->property_id, (bool) $r->is_day_use)[1];
 
         return now()->gt($departure->setTimeFromTimeString($time)) ? [__('pms.opt.late_check_out', ['time' => $time, 'date' => $departure->format('d.m.Y')])] : [];
