@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Domain\Reservations\Support\ReservationOptions;
+use App\Http\Controllers\Setup\ReservationOptionsController;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -75,6 +77,22 @@ class SetupMenu
     public static function items(): array
     {
         return array_map(fn (array $i) => [$i[1], route($i[0])], array_merge(...array_values(self::groups())));
+    }
+
+    /**
+     * Yalnız aramada görünen alt satırlar: sekmeli ayar ekranının sekmeleri, alan adları ve açıklamalarıyla ("blok kodu" yazınca
+     * Rezervasyon seçenekleri › Blok açılır). Arama boşken gizlidir (data-search-only).
+     *
+     * @return list<array{0: string, 1: string, 2: string}> [etiket, adres, arama metni]
+     */
+    public static function subItems(string $route): array
+    {
+        if ($route !== 'setup.options.reservation') {
+            return [];
+        }
+
+        return array_map(fn (string $tab) => [__('pms.options.title').' › '.__('pms.options.tabs.'.$tab), route($route, ['tab' => $tab]),
+            ReservationOptionsController::searchLabels($tab)], array_keys(ReservationOptions::TABS));
     }
 
     /**

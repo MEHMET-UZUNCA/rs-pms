@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Rezervasyon seçenekleri sekmeli (Fidelio Global Settings → Reservation):** Genel, Oda durumu, Öğün planı, Kur, Misafir ve paylaşım,
+  Fiyat ve paket, Blok, Politikalar, Web. Her alanın altında kısa açıklama, EN'de Fidelio adı. Her sekme ayrı kaydedilir, öteki sekmelerin
+  değeri değişmez. Ayar araması sekmeleri ve alanları iki dilde bulur; mobilde sekme şeridi kayar. Kur ve politika sekmeleri genel ayar
+  gruplarını (`global.exchange` / `global.policies`) kendiliğinden gösterir. docs/07 "Rezervasyon seçenekleri" (M.U)
 - `guncelle.sh`: ekran derlemesi iş parçacığı sınırında düşmez (canlıda çıkış 134): önce işçiler durur, bütün derleyici havuzları tek iş
   parçacığı, üç deneme; yine olmazsa sınır ve kullanım yazılır. docs/15. Test: `UpdateScriptTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)
