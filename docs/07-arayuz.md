@@ -231,7 +231,9 @@ tipinde en çok 3 yetişkin kalabilir, 4 girildi." görünür (engel, gerekçe y
 oda tipi değişikliğinde; kişi sayısı ya da oda tipi değişmeyen kayıtta tekrar çıkmaz. Kural Web API'nin reddettiği kuralla aynıdır
 (`RoomType::exceeded`); Fidelio aktarımı ve canlı eşitleme uyarmaz.
 Paylaşımlı odada (otelin kararı) toplam kişi de denetlenir: paylaşım kurulurken, paylaşanın kişi sayısı, odası ya da oda tipi değişince uyarır,
-kayıt sürer. Yalnız aynı odadaki açık kayıtların ortak, geçmemiş geceleri sayılır; iletide aşılan geceler yazar.
+kayıt sürer. Tarih değişince yalnız yeni kesişen geceler için, paylaşan bekleme listesinden kesinleşince ya da iptali / no-show'u geri alınınca
+da uyarır (odası henüz atanmamışsa paylaşanın odasında sayılır). Yalnız aynı odadaki açık kayıtların ortak, geçmemiş geceleri sayılır; iletide
+aşılan geceler yazar.
 Seçilen tarihlerde başka rezervasyona atanmış oda listede "atanmış (onay no)" yazar ve seçilemez (kayıttaki çakışma denetimiyle aynı kural;
 çıkış günü boştur); geliş / çıkış değişince liste ekranda yenilenir. Form sunucu hatasıyla geri dönünce tarih alanları yazılan biçimde
 (21.12.2026) gelir: `KeepTypedDateInput` ara katmanı, denetleyicinin ISO'ya çevirdiği eski girdiyi kullanıcının yazdığıyla değiştirir (bütün formlar).

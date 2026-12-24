@@ -277,7 +277,7 @@ class NavigatorController extends Controller
         }
 
         return back()->with('status', __('pms.res.waitlist_confirmed', ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))
-            ->with('selected', $reservation->id);
+            ->with('warning', $service->takeWarnings())->with('selected', $reservation->id);
     }
 
     public function undoCheckIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse

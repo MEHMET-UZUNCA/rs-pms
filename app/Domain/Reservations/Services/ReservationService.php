@@ -68,20 +68,23 @@ class ReservationService
      * QA bo — otelin kararı: paylaşılan odada toplam kişi oda tipi kapasitesini aşarsa uyarır, kayıt sürer. Yalnız aynı odayı paylaşan açık
      * (beklenen / içeride) kayıtların, iş gününden önce olmayan ortak geceleri sayılır. Paylaşım kurulurken grubun bütün geceleri, sonra yalnız
      * değişen kaydın geceleri denetlenir. Paylaşım başına tek uyarı kalır (ara adımın uyarısı son durumla değişir).
+     * Tarih değişikliğinde yalnız yeni eklenen geceler sayılır; kesinleşen ve geri alınan kaydın bütün geceleri yenidir.
+     *
+     * @param  list<string>  $oldDates  tarih değişikliğinden önceki geceler (yeniden uyarılmaz)
      */
-    private function warnShareCapacity(Reservation $reservation, bool $wholeGroup = false): void
+    private function warnShareCapacity(Reservation $reservation, bool $wholeGroup = false, array $oldDates = []): void
     {
         if (SyncContext::syncing() || ! $reservation->share_group_id) {
             return;
         }
         $key = 'share-capacity-'.$reservation->share_group_id;
         unset($this->warnings[$key]);
-        $sharers = in_array($reservation->status, ['confirmed', 'tentative', 'in_house'], true) ? $this->roomSharers($reservation) : collect();
+        $sharers = in_array($reservation->status, ['confirmed', 'tentative', 'in_house'], true) ? $this->capacitySharers($reservation) : collect();
         if ($sharers->isEmpty()) {
             return;
         }
         $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
-        $own = array_flip($this->nightDates($reservation));
+        $own = array_flip(array_diff($this->nightDates($reservation), $oldDates));
         $nights = [];
         foreach ([$reservation, ...$sharers] as $m) {
             foreach ($this->nightDates($m) as $date) {
@@ -91,7 +94,9 @@ class ReservationService
             }
         }
         ksort($nights);
-        $type = DB::table('pms_room_types')->where('id', $reservation->room_type_id)->first(['code', 'max_adults', 'max_children', 'max_occupancy']);
+        // Henüz odası olmayan kayıtta kapasite paylaşanın odasınınkidir (iptaldeyken grubun oda tipi değişmiş olabilir)
+        $typeId = ($reservation->room_id ? $reservation : $sharers->first(fn (Reservation $m) => $m->room_id !== null) ?? $reservation)->room_type_id;
+        $type = DB::table('pms_room_types')->where('id', $typeId)->first(['code', 'max_adults', 'max_children', 'max_occupancy']);
         $worst = null;
         $dates = [];
         foreach ($nights as $date => $members) {
@@ -106,6 +111,21 @@ class ReservationService
             $this->warnings[$key] = __('pms.share.capacity_'.$worst[0], ['type' => $type->code, 'allowed' => $worst[1], 'given' => $worst[2],
                 'dates' => implode(', ', array_slice($dates, 0, 3)).(count($dates) > 3 ? ' … '.end($dates) : '')]);
         }
+    }
+
+    /**
+     * Kapasitede birlikte sayılan açık paylaşımcılar: geri alınan ya da bekleme listesinden kesinleşen kaydın odası henüz yoktur, paylaşanın
+     * odasında sayılır. Grup birden çok odaya dağılmışsa hangi odaya gideceği bilinmez; yalnız aynı odadakiler sayılır (atanınca denetlenir).
+     *
+     * @return Collection<int, Reservation>
+     */
+    private function capacitySharers(Reservation $reservation): Collection
+    {
+        $open = Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('id', '<>', $reservation->id)
+            ->whereIn('status', ['confirmed', 'tentative', 'in_house'])->orderBy('id')->get();
+        $rooms = $open->pluck('room_id')->push($reservation->room_id)->filter()->unique();
+
+        return $rooms->count() > 1 ? $this->roomSharers($reservation) : $open;
     }
 
     /** @return list<string> */
@@ -315,6 +335,7 @@ class ReservationService
             $this->assertRoomFreeOn($reservation->fresh(), $oldDates);   // HATA-114
             $this->recountStay($reservation->fresh(), $oldDates);
             $this->followShareRate($reservation->fresh(), $oldDates);
+            $this->warnShareCapacity($reservation->fresh(), oldDates: $oldDates);   // QA bo: yeni kesişen geceler
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
             // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
             $rules = app(BookingRules::class);
@@ -447,6 +468,7 @@ class ReservationService
                 }
                 $this->recountStay($reservation, $manualOldDates);
                 $this->followShareRate($reservation, $manualOldDates);
+                $this->warnShareCapacity($reservation, oldDates: $manualOldDates);
                 $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                 $rules = app(BookingRules::class);
                 $rules->assertCapacity($reservation, $from, CarbonImmutable::parse($oldFrom));
@@ -555,6 +577,7 @@ class ReservationService
             app(BookingRules::class)->assertCapacity($reservation->fresh());
             $this->log($reservation, 'waitlist', 'confirmed', $userId);
             $this->followShareRate($reservation, []);
+            $this->warnShareCapacity($reservation->fresh());
 
             return $reservation->fresh();
         });
@@ -594,6 +617,7 @@ class ReservationService
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta, replaced: $replaced);
             $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
             $this->followShareRate($reservation->fresh(), []);
+            $this->warnShareCapacity($reservation->fresh());
             $this->recountStay($reservation->fresh(), []);   // 2.1: dönen bütün geceler eklenen sayılır; kota yetmezse uyarır, kaydeder
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());

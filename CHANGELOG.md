@@ -3,7 +3,8 @@
 ## Geliştirme
 
 - **Paylaşımlı odada toplam kişi uyarısı (QA bo, otelin kararı: uyarır, kaydeder):** paylaşım kurulurken ve paylaşanın kişi sayısı, odası ya da oda
-  tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
+  tipi değişince ortak gecelerdeki toplam kişi oda tipi kapasitesiyle karşılaştırılır. Tarih değişince (yalnız yeni kesişen geceler),
+  bekleme listesinden kesinleşince ve iptal / no-show geri alınınca da uyarır. docs/07. Test: `ShareCapacityWarningTest`. (M.U)
 - Fidelio aktarım kartı son parti ayrıntısı: eksik kod türlerinin hepsi (oda, ülke, dil dahil) EN / TR adıyla; iç anahtar (languages, countries) görünmez (M.U)
 - Oluşturma tarihine göre rezervasyonlar: iptal / no-show kaydın tutarı gelire ve gece toplamına girmez; ayrı "İptal / no-show tutarı (gelire girmez)" sütununda (M.U)
 - **Fidelio grubu blok kartında ve rezervasyon kartında; grupla süzüp seçerek bağlama:** Fidelio aktarımı blok açmaz, üyeyi bağlamaz;

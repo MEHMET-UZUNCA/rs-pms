@@ -27,6 +27,11 @@ class ShareCapacityWarningTest extends ReservationFixtureTestCase
         return __('pms.share.capacity_'.$kind, compact('type', 'allowed', 'given', 'dates'));
     }
 
+    private function reason(): int
+    {
+        return (int) DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'cancellation', 'code' => 'CXX', 'name' => 'İptal', 'is_active' => true]);
+    }
+
     private function pair(int $a, int $b, array $datesB = ['2026-12-10', '2026-12-12']): array
     {
         [$x, $y] = [$this->book('2026-12-10', '2026-12-12', ['adults' => $a]), $this->book(...[...$datesB, ['adults' => $b]])];
@@ -58,7 +63,7 @@ class ShareCapacityWarningTest extends ReservationFixtureTestCase
         [$a, $b] = $this->pair(1, 1, ['2026-12-11', '2026-12-13']);
         $this->svc->update($b, ['adults' => 2]);
         $this->assertSame([$this->text('adults', 2, 3, '11.12.2026')], $this->warnings());
-        $this->svc->cancel($a, (int) DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'cancellation', 'code' => 'CXX', 'name' => 'İptal', 'is_active' => true]));
+        $this->svc->cancel($a, $this->reason());
         $this->svc->update($b->fresh(), ['adults' => 1]);
         $this->svc->update($b->fresh(), ['adults' => 2]);
         $this->assertSame([], $this->warnings());
@@ -100,6 +105,73 @@ class ShareCapacityWarningTest extends ReservationFixtureTestCase
         $this->svc->share($c, $a->fresh());
         $this->assertSame([$this->text('adults', 2, 3, '10.12.2026')], $this->warnings());
         SyncContext::run('fidelio', fn () => $this->svc->update(Reservation::query()->findOrFail($c->id), ['adults' => 2]));
+        $this->assertSame([], $this->warnings());
+    }
+
+    public function test_date_change_warns_only_for_new_common_nights(): void
+    {
+        [, $b] = $this->pair(2, 2, ['2026-12-11', '2026-12-13']);
+        $this->assertSame([$this->text('adults', 2, 4, '11.12.2026')], $this->warnings());
+        $b = $this->svc->changeDates($b, '2026-12-11', '2026-12-14');   // yeni gece ortak değil
+        $this->assertSame([], $this->warnings());
+        $b = $this->svc->changeDates($b, '2026-12-10', '2026-12-14');
+        $this->assertSame([$this->text('adults', 2, 4, '10.12.2026')], $this->warnings());
+        $this->assertSame('2026-12-10', $b->arrival_date->toDateString());
+        $b = $this->svc->changeDates($b, '2026-12-11', '2026-12-12');   // kısalma
+        $this->assertSame([], $this->warnings());
+        $b = $this->svc->update($b, ['arrival_date' => '2026-12-10', 'departure_date' => '2026-12-12', 'manual_amount' => 900]);   // elle fiyatlı yol
+        $this->assertSame([$this->text('adults', 2, 4, '10.12.2026')], $this->warnings());
+        $this->assertSame('2026-12-10', $b->arrival_date->toDateString());
+    }
+
+    public function test_date_change_together_with_people_checks_all_nights_once(): void
+    {
+        [, $b] = $this->pair(1, 1, ['2026-12-11', '2026-12-13']);
+        $this->svc->update($b, ['adults' => 2, 'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-13']);
+        $this->assertSame([$this->text('adults', 2, 3, '10.12.2026, 11.12.2026')], $this->warnings());
+    }
+
+    public function test_confirming_a_waitlisted_sharer_warns_on_screen(): void
+    {
+        $a = $this->book('2026-12-10', '2026-12-12', ['adults' => 2]);
+        $b = $this->book('2026-12-10', '2026-12-12', ['adults' => 1, 'status' => 'waitlist']);
+        $this->svc->share($a, $b);
+        $this->assertSame([], $this->warnings());   // bekleyen sayılmaz
+        $this->svc->assignRoom($a->fresh(), $this->room('DBL1'));
+        $this->assertSame([], $this->warnings());
+        $this->assertNull($b->fresh()->room_id);
+        $this->actingAs($this->user())->from("/reservations/{$b->id}")->followingRedirects()->post(route('reservations.confirm-waitlist', $b))
+            ->assertOk()->assertSee($this->text('adults', 2, 3, '10.12.2026, 11.12.2026'));
+        $this->assertSame('confirmed', $b->fresh()->status);
+    }
+
+    public function test_reinstating_a_cancelled_sharer_warns_with_the_sharers_room(): void
+    {
+        [$a, $b] = $this->pair(2, 1);
+        $this->svc->assignRoom($a, $this->room('DBL1'));
+        $this->svc->cancel($b->fresh(), $this->reason());
+        $this->svc->takeWarnings();
+        $small = $this->roomType('SGL', 1);   // iptaldeyken paylaşan başka tipteki odaya geçer
+        DB::table('pms_room_types')->where('id', $small)->update(['max_adults' => 2, 'max_children' => 0, 'max_occupancy' => 2]);
+        $this->svc->assignRoom($a->fresh(), $this->room('SGL1'), changeType: true);
+        $this->assertSame([], $this->warnings());
+        $this->actingAs($this->user())->from("/reservations/{$b->id}")->followingRedirects()->post(route('reservations.reinstate', $b))
+            ->assertOk()->assertSee($this->text('adults', 2, 3, '10.12.2026, 11.12.2026', 'SGL'));
+        $this->assertSame('confirmed', $b->fresh()->status);
+        $this->assertNull($b->fresh()->room_id);
+    }
+
+    public function test_reinstating_a_fitting_sharer_and_sync_are_silent(): void
+    {
+        [, $b] = $this->pair(1, 1);
+        $reason = $this->reason();
+        $this->svc->cancel($b, $reason);
+        $this->svc->reinstate($b->fresh());
+        $this->assertSame([], $this->warnings());
+        $this->svc->update($b->fresh(), ['adults' => 2]);
+        $this->svc->cancel($b->fresh(), $reason);
+        $this->svc->takeWarnings();
+        SyncContext::run('fidelio', fn () => $this->svc->reinstate($b->fresh()));
         $this->assertSame([], $this->warnings());
     }
 
