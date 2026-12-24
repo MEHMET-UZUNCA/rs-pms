@@ -94,6 +94,70 @@ class ShareWithNewReservationTest extends ReservationFixtureTestCase
         $this->assertRefused(fn () => $this->svc->shareWithNew($a->fresh(), $this->guest(), 0), 'no nights left');
     }
 
+    /** @param array<string, array<string, float>> $rates iş günü => döviz => kur */
+    private function rates(array $rates): void
+    {
+        foreach ($rates as $date => $row) {
+            foreach ($row as $currency => $rate) {
+                DB::table('pms_currencies')->insertOrIgnore(['code' => $currency, 'name' => $currency, 'is_active' => true]);
+                DB::table('pms_exchange_rates')->insert(['property_id' => $this->property, 'currency_code' => $currency, 'business_date' => $date, 'rate_type' => 'day', 'ratecode_rate' => $rate, 'posting_rate' => $rate]);
+            }
+        }
+    }
+
+    private function foreignCode(string $code, string $currency): int
+    {
+        $id = $this->rateCode($code, ['currency_code' => $currency]);
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $id, 'room_type_id' => $this->type, 'date_from' => '2026-11-01', 'date_to' => '2026-12-31', 'price_1' => 80, 'price_2' => 100]);
+
+        return $id;
+    }
+
+    private function closeDay(string $bd): void
+    {
+        $this->travelTo(\Carbon\CarbonImmutable::parse($bd, 'Europe/Nicosia')->addDay()->setTime(3, 0));
+        app(NightAuditService::class)->run($this->property);
+    }
+
+    private function posted(Reservation $r, string $bd): float
+    {
+        return round((float) DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r->id)->whereDate('p.business_date', $bd)->sum('p.amount'), 2);
+    }
+
+    public function test_new_sharer_of_an_in_house_guest_gets_its_own_contract_rate(): void
+    {
+        $this->rates(['2026-12-01' => ['EUR' => 40], '2026-12-02' => ['EUR' => 50]]);
+        $a = $this->checkIn($this->book('2026-12-01', '2026-12-04', ['rate_code_id' => $this->foreignCode('QEUR', 'EUR')]), 'DBL1');
+        $this->closeDay('2026-12-01');
+        $b = $this->svc->shareWithNew($a->fresh(), $this->guest(), 0);
+        $contract = fn (Reservation $r) => substr((string) DB::table('pms_reservations')->where('id', $r->id)->value('fx_contract_date'), 0, 10);
+        $this->assertSame(['2026-12-01', '2026-12-02'], [$contract($a), $contract($b)]);
+        $this->svc->changeShareRate($a->fresh(), 'split');
+        $this->svc->checkIn($b->fresh());
+        $this->assertSame(['2026-12-01', '2026-12-02'], [$contract($a), $contract($b)]);
+        $this->assertSame([[50.0, 50.0], [50.0, 50.0]], [$this->amounts($a), $this->amounts($b)]);   // 100 EUR bölünür, kur payı değiştirmez
+        $this->closeDay('2026-12-02');
+        $this->assertSame([2000.0, 2500.0], [$this->posted($a, '2026-12-02'), $this->posted($b, '2026-12-02')]);   // 50 × 40, 50 × 50
+    }
+
+    public function test_two_currencies_are_split_with_each_reservations_contract_rate(): void
+    {
+        $this->rates(['2026-12-01' => ['EUR' => 40, 'USD' => 32], '2026-12-02' => ['EUR' => 70, 'USD' => 33]]);   // giriş kuru ≠ gecenin günü
+        $a = $this->book('2026-12-01', '2026-12-03', ['rate_code_id' => $this->foreignCode('QEUR', 'EUR')]);
+        $b = $this->book('2026-12-01', '2026-12-03', ['adults' => 1, 'rate_code_id' => $this->foreignCode('QUSD', 'USD')]);
+        $this->svc->share($a, $b);
+        $this->svc->update($b->fresh(), ['adults' => 0]);
+        $this->svc->changeShareRate($a->fresh(), 'split');
+        $this->checkIn($a, 'DBL1');
+        $this->svc->checkIn($b->fresh());
+        $this->closeDay('2026-12-01');
+        $this->svc->changeShareRate($a->fresh(), 'own');   // 02.12: günün kuru 70 / 33, sözleşme kuru 40 / 32
+        $this->svc->changeShareRate($a->fresh(), 'split');
+        $this->assertSame([[50.0], [62.5]], [$this->amounts($a), $this->amounts($b)]);   // 100 EUR × 40 ÷ 32 ÷ 2
+        $this->closeDay('2026-12-02');
+        $this->assertSame([[2000.0, 2000.0], [2000.0, 2000.0]], array_map(fn ($d) => [$this->posted($a, $d), $this->posted($b, $d)], ['2026-12-01', '2026-12-02']));   // toplam 4.000 iki gecede de
+    }
+
     public function test_waitlisted_day_use_and_closed_originals(): void
     {
         $w = $this->svc->shareWithNew($this->book('2026-12-10', '2026-12-11', ['status' => 'waitlist']), $this->guest(), 1);

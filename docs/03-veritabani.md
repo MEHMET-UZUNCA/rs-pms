@@ -821,6 +821,9 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
     Fiyat kodunun depozito politikası varsa her yeni kayıttaki gibi kendi tutarından talep açar.
   - Kopya paylaşım grubunda doğar: overbooking, blok kotası ve müsaitlik ikinci oda saymaz; dolu ya da fazla satılmış gecede de açılır. Fiyat kodunun
     satış kuralları yeniden denetlenmez (oda o kodla zaten satılmıştır). Bekleme listesindeki kayıt da kopyalanır; günübirlik kayıt kopyalanmaz.
+  - Dövizli kayıtta kopyanın sözleşme kuru her yeni kayıttaki gibi kayıt gününün kurudur ve kendi girişinde yenilenir; içerideki asıl kaydın kuru değişmez.
+    Bölüşülen fiyat dövizde bölünür (100 EUR → 50 + 50), her pay kendi kaydının kuruyla yazılır. Paylaşanların dövizi farklıysa fiyat iki kaydın kendi
+    sözleşme kurlarıyla çevrilir (`ContractExchangeRate`), günün kuruyla değil.
   - Çift tıklama: ekran, açıldığı andaki paylaşım grubunu gönderir; asıl kayıt kilitliyken grup değişmişse aynı kullanıcının aynı misafirle açtığı
     kayda dönülür, başka değişiklikte ekran yeniden açtırılır.
   - **Dahil paketle birlikte (HATA-159):** her kayıt kendi kahvaltısını payından öder; pay kahvaltının altındaysa kahvaltı paya oranlanır (HATA-93),

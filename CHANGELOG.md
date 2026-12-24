@@ -6,6 +6,8 @@
   profil açılır, yetişkin sayısı (0 dahil) ve ilk kaydın master olup olmayacağı sorulur; aynı oda, tarih, oda tipi ve fiyat koduyla kopya tek işlemde
   açılıp paylaştırılır. İkinci oda satılmaz (overbooking, blok kotası, müsaitlik); çift tıklama tek kayıt açar. docs/03, docs/07.
   Test: `ShareWithNewReservationTest`, `ConcurrencyTest`. (M.U)
+- **Farklı dövizli paylaşım:** 0 yetişkinli kaydın payı her kaydın kendi sözleşme kuruyla çevrilir, günün kuruyla değil. docs/03.
+  Test: `ShareWithNewReservationTest`. (M.U)
 - **Çıkış geri alınınca paylaşımlı oda kapasitesi:** geri gelen gecelerde toplam kişi oda tipi kapasitesini aşarsa uyarır, kaydeder. docs/07.
   Test: `ShareCapacityWarningTest`. (M.U)
 - **Paylaşımda çift fiyat eşit bölünür: 2 + 0 yetişkin (Suite8, Reservation Manual s. 233, 240–241):** paylaşımlı kayıtta yetişkin 0 girilebilir;

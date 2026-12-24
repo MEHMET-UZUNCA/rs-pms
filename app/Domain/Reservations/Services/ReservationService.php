@@ -1503,7 +1503,10 @@ class ReservationService
         }
     }
 
-    /** Başka paylaşanın o geceki hesaplanan fiyatı (blok gece fiyatı ya da fiyat kodu), bu rezervasyonun dövizinde. */
+    /**
+     * Başka paylaşanın o geceki hesaplanan fiyatı (blok gece fiyatı ya da fiyat kodu), bu rezervasyonun dövizinde. Dövizler farklıysa her kaydın
+     * kendi sözleşme kuruyla çevrilir (ContractExchangeRate): folyoya yazılırken de o kur kullanılır, günün kuru değil.
+     */
     private function sharerPrice(Reservation $reservation, array $other, CarbonImmutable $day): float
     {
         $rate = RateCode::query()->findOrFail($other['rate_code_id']);
@@ -1514,8 +1517,15 @@ class ReservationService
         if ($amount === null) {
             throw new ReservationException(__('pms.err.no_rate', ['rate' => $rate->code, 'date' => $day->format('d.m.Y')]));
         }
+        if ($other['currency_code'] === $reservation->currency_code) {
+            return (float) $amount;
+        }
+        $date = $day->toDateString();
+        $own = fn (Reservation $r) => ContractExchangeRate::rate($r, $r->currency_code, $date, $r->activeNights()->whereDate('stay_date', $date)->first()
+            ?? (object) ['stay_date' => $date, 'currency_code' => $r->currency_code]);
         try {
-            return PackagePosting::convert((float) $amount, $other['currency_code'], $reservation->currency_code, (int) $reservation->property_id, $day->toDateString())[0];
+            return PackagePosting::convert((float) $amount, $other['currency_code'], $reservation->currency_code, (int) $reservation->property_id, $date,
+                $own($reservation), $own(Reservation::query()->findOrFail($other['id'])))[0];
         } catch (PostingException $e) {
             throw new ReservationException($e->getMessage());
         }

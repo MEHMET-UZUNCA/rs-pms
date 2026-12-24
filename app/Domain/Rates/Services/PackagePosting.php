@@ -66,14 +66,14 @@ class PackagePosting
      *
      * @return array{0: float, 1: ?float}
      */
-    public static function convert(float $amount, ?string $from, ?string $to, int $propertyId, string $date, ?float $toRate = null): array
+    public static function convert(float $amount, ?string $from, ?string $to, int $propertyId, string $date, ?float $toRate = null, ?float $fromRate = null): array
     {
         if (! $from || $from === $to) {
             return [$amount, null];
         }
         $rates = app(ExchangeRateService::class);
-        // $toRate: gecenin kendi kuru (ContractExchangeRate; aktarılmış / yazılmış gece) — oda satırıyla aynı kur
-        [$source, $target] = [$rates->rateCodeRate($propertyId, $from, $date), $toRate ?? $rates->rateCodeRate($propertyId, $to, $date)];
+        // $toRate: gecenin kendi kuru (ContractExchangeRate; aktarılmış / yazılmış gece) — oda satırıyla aynı kur; $fromRate: kaynağın kendi kuru
+        [$source, $target] = [$fromRate ?? $rates->rateCodeRate($propertyId, $from, $date), $toRate ?? $rates->rateCodeRate($propertyId, $to, $date)];
         if (! $source || ! $target) {
             throw new PostingException(__('pms.catalog.err_no_rate', ['currency' => $source ? $to : $from]));
         }

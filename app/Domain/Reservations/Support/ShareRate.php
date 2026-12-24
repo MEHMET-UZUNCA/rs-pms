@@ -50,7 +50,7 @@ final class ShareRate
             ->where('r.property_id', $reservation->property_id)->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)
             ->whereNotNull('r.share_rate_mode')->whereIn('r.status', ['confirmed', 'tentative', 'in_house', 'checked_out'])
             ->where('n.status', '<>', 'cancelled')->get(['n.stay_date', 'r.id', 'r.share_rate_mode', 'r.extra_beds', 'n.adults', ...array_map(fn ($c) => 'r.'.$c, self::PRICING), ...array_map(fn ($c) => 'n.'.$c, array_values(ChildCategories::FIELDS))]) as $row) {
-            $out[substr((string) $row->stay_date, 0, 10)][(int) $row->id] = ['mode' => $row->share_rate_mode, 'adults' => (int) $row->adults,
+            $out[substr((string) $row->stay_date, 0, 10)][(int) $row->id] = ['id' => (int) $row->id, 'mode' => $row->share_rate_mode, 'adults' => (int) $row->adults,
                 'bands' => array_map(fn ($c) => (int) $row->{$c}, ChildCategories::FIELDS), 'extra_beds' => (int) $row->extra_beds]
                 + array_intersect_key((array) $row, array_flip(self::PRICING));
         }
