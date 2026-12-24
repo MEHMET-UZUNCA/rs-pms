@@ -5,6 +5,11 @@
     $wd = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     $checked = array_map('intval', old('days', range(0, 6)));
 @endphp
+@unless (\App\Domain\Reservations\Support\ReservationOptions::get(app(\App\Domain\Core\Models\Property::class)->id)['day_type_rates'])
+    {{-- Suite8 Rates → Calculate day type rates kapalı: takvim düzenlenir ama fiyata uygulanmaz --}}
+    <div class="flash flash-warn max-w-4xl mb-2" role="status" data-day-types-off>{{ __('pms.daytype.not_applied') }}
+        @if (\App\Support\RouteAccess::allows('setup.options.reservation'))<a class="underline" href="{{ route('setup.options.reservation', ['tab' => 'rates']) }}#day_type_rates">{{ __('pms.daytype.not_applied_link') }}</a>@endif</div>
+@endunless
 <table class="grid-table max-w-4xl" data-catalog="day-types">
     <thead><tr><th class="w-28">{{ __('pms.common.code') }}</th><th class="w-64">{{ __('pms.common.name') }}</th><th class="w-20">{{ __('pms.catalog.color') }}</th>
         <th class="w-24 text-right">{{ __('pms.daytype.calendar_days') }}</th><th class="w-24 text-right">{{ __('pms.catalog.rate_rows') }}</th><th class="w-36"></th></tr></thead>

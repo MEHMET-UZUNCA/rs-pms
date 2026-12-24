@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Gün tipi fiyatları ayara bağlı (Calculate day type rates, varsayılan kapalı):** kapalıyken gün tipi takvimi bütün fiyat yollarında
+  (fiyat sorgusu, kart, web API, yeniden hesaplama, tutarsızlık raporu) uygulanmaz; Gün tipleri ekranında uyarı ve ayara bağlantı. Migration
+  yalnız fiyatı gerçekten etkileyen tanım varsa (gün tipli fiyat satırı ve takvimde o tip) ayarı açar, denetim kaydıyla (M.U)
 - **Oda durumu otelin Fidelio değerleriyle:** girişten sonra Dirty, gece kapanışında dolu oda Dirty, çıkıştan sonra Dirty, no-show'da
   değişmez (önceki "yalnız çıkışta" teyidi kullanıcı talimatıyla kalktı). Kayıtlı ayar migration'la bir kez bu değerlere getirilir, denetim
   kaydıyla. İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda uyarısı / engeli çıkmaz. docs/eksikler, docs/07, docs/25 (M.U)
