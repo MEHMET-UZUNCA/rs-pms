@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Aktarılmış içerideki misafirin RS PMS'te eklenen gecesi aynı kurla:** Fidelio'dan gelen (sözleşme günü boş) içerideki rezervasyon
+  uzatılınca ya da gecesi yeniden kurulunca yeni gecenin aktarılmış kuru olmadığından günün kuruna düşüyordu (aynı konaklamada iki kur).
+  Artık aynı dövizde önceki son kurlu gecenin kuru kullanılır (yöntem No contracted rate değilken); PHP ve SQL kuralı aynı, paket elemanı
+  gecenin dövizine oda satırıyla aynı kurla çevrilir. docs/20 §14. Test: `ContractExchangeRateTest`. (M.U)
 - **Sözleşme kuru ve kur yenileme (Suite8 Reservation 2 → Exchange rates), tek kural:** dövizli fiyat kodu gecesi ve paket elemanı artık
   rezervasyonun sözleşme gününün fiyat kodu kuruyla çevrilir (önceden gece kapanışı her gece günün kurunu kullanıyordu). Gece kapanışı,
   proforma, paket çevrimi, iptal / no-show cezası, depozito, provizyon önerisi, gelir raporları, tahmin, günlük doluluk, House Status, oda

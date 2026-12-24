@@ -6,6 +6,8 @@ use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\HouseStatusService;
 use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Rates\Services\PackagePosting;
+use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
@@ -14,6 +16,7 @@ use App\Domain\Reservations\Services\DepositPolicyService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use App\Support\GlobalSettings;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -238,5 +241,55 @@ class ContractExchangeRateTest extends DomainTestCase
         $clerk = User::create(['username' => 'KATIP', 'name' => 'KATIP', 'email' => 'katip@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($clerk)->post("/reservations/{$this->res->id}/fx-refresh", ['fx_refresh_method' => 'monthly'])->assertForbidden();
+    }
+
+    /**
+     * Fidelio'dan aktarılmış içerideki misafir (sözleşme günü yok, geceler 38,5): RS PMS'te 1 gece uzatılınca yeni gecenin aktarılmış kuru
+     * yoktur; günün kuru (44) değil önceki gecenin kuru 38,5 kullanılır (Fidelio Not automatic: giriş kuru çıkışa dek). Kapanış, proforma ve
+     * tahmin raporu aynı tutar; aynı dövizdeki ek paket de oda ile aynı kurla.
+     */
+    public function test_extended_night_of_an_imported_in_house_guest_keeps_the_imported_rate(): void
+    {
+        DB::table('pms_reservations')->where('id', $this->res->id)->update(['fx_contract_date' => null, 'arrival_date' => '2026-11-29', 'departure_date' => '2026-12-02']);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '>=', '2026-12-02')->delete();
+        ReservationNight::query()->where('reservation_id', $this->res->id)->whereIn('stay_date', ['2026-11-29', '2026-11-30'])->update(['status' => 'posted', 'currency_code' => 'EUR', 'amount' => 100, 'exchange_rate' => 38.5]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '2026-12-01')->update(['exchange_rate' => 38.5]);
+        $this->assertSame(3, ReservationNight::query()->where('reservation_id', $this->res->id)->where('exchange_rate', 38.5)->count());
+
+        // 1 gece uzatma (çıkış 02.12 → 03.12): yeni gece RS PMS'te kurulur, kendi kuru yok
+        app(ReservationService::class)->changeDates($this->res->fresh(), '2026-11-29', '2026-12-03', $this->user->id, allowPast: true);
+        $night = fn () => ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '2026-12-02')->firstOrFail();
+        $night()->update(['currency_code' => 'EUR', 'amount' => 100, 'exchange_rate' => null]);
+        $this->assertNull($night()->exchange_rate);
+
+        // 100 EUR × 38,5 = 3.850,00 (günün kuruyla 4.400,00 olurdu); PHP ve SQL aynı
+        $this->assertSame(38.5, ContractExchangeRate::rate($this->res->fresh(), 'EUR', '2026-12-02', $night()));
+        $this->assertSame(38.5, $this->sqlRate('2026-12-02'));
+        // Aynı dövizde ek paket 5 EUR: (100 + 5) × 38,5 = 4.042,50
+        $addon = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'FXA', 'name' => 'FX', 'type' => 'extra', 'posting_rhythm' => 'every_night', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $addon, 'transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '400')->value('id'),
+            'calc' => 'per_room', 'amount_adult' => 5, 'amount_child' => 0, 'currency_code' => 'EUR']);
+        PackagePosting::attach($this->res->fresh(), ['package_id' => $addon, 'date_from' => '2026-12-02', 'date_to' => '2026-12-02']);
+        $this->assertSame(4042.5, app(ProformaService::class)->nightTotals($this->res->fresh())['2026-12-02']['amount']);
+
+        // Tahmin raporu: gecenin geliri 3.850,00 (gecenin tutarı 0 yapılınca fark)
+        $revenue = fn () => collect(app(ReportBuilder::class)->run('forecast', Property::query()->findOrFail($this->property),
+            ['from' => CarbonImmutable::parse('2026-12-02'), 'to' => CarbonImmutable::parse('2026-12-02')])['rows'])->firstWhere('date', '2026-12-02')['revenue'];
+        $with = $revenue();
+        DB::table('pms_reservation_nights')->where('id', $night()->id)->update(['amount' => 0]);
+        $this->assertEqualsWithDelta(3850.0, $with - $revenue(), 0.001);
+        DB::table('pms_reservation_nights')->where('id', $night()->id)->update(['amount' => 100]);
+
+        // Gece kapanışı da 4.042,50 yazar ve gece kuru 38,5 saklanır
+        $before = $this->balance();
+        $this->postNight('2026-12-02');
+        $this->assertSame(4042.5, round($this->balance() - $before, 2));
+        $this->assertSame(38.5, (float) $night()->exchange_rate);
+
+        // No contracted rate: önceki gecenin kuru alınmaz, gecenin gününün kuru
+        DB::table('pms_reservation_nights')->where('id', $night()->id)->update(['status' => 'expected', 'exchange_rate' => null]);
+        DB::table('pms_reservations')->where('id', $this->res->id)->update(['fx_refresh_method' => 'no_contracted_rate']);
+        $this->assertSame(44.0, ContractExchangeRate::rate($this->res->fresh(), 'EUR', '2026-12-02', $night()));
+        $this->assertSame(44.0, $this->sqlRate('2026-12-02'));
     }
 }

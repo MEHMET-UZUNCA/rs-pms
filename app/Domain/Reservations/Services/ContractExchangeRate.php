@@ -18,7 +18,8 @@ use Illuminate\Validation\Rule;
  *
  * Bir gecenin kuru:
  *  1. Yazılmış gece: kaydedilmiş kuru (geçmiş asla değişmez).
- *  2. Sözleşme tarihi boş ve gecenin aktarılmış kuru var (Fidelio EXCHANGERATE): o kur, uydurulmaz.
+ *  2. Sözleşme tarihi boş ve gecenin aktarılmış kuru var (Fidelio EXCHANGERATE): o kur, uydurulmaz. Kendi kuru yoksa (içerideki
+ *     misafirin RS PMS'te uzatılan / yeniden kurulan gecesi) aynı dövizde önceki son kurlu gecenin kuru (inherited).
  *  3. Değilse fiyat kodu kuru (ExchangeRateService::rateCodeRate), tarih = sözleşme tarihi, boşsa gecenin tarihi (günün kuru).
  *     Varsayılan: sözleşme gününde ya da öncesinde hiç kur yoksa gecenin tarihinin kuru.
  *
@@ -112,9 +113,31 @@ class ContractExchangeRate
 
         $rates = app(ExchangeRateService::class);
         $contract = self::date($reservation, null);
+        if ($contract === null && $night !== null && $reservation instanceof Reservation && ($inherited = self::inherited($reservation, $currency, $night)) !== null) {
+            return $inherited;
+        }
 
         // Varsayılan: sözleşme gününde ya da öncesinde kur hiç girilmemişse gecenin / verilen günün kuru
         return ($contract !== null ? $rates->rateCodeRate($pid, $currency, $contract) : null) ?? $rates->rateCodeRate($pid, $currency, $fallbackDate);
+    }
+
+    /**
+     * Fidelio'dan aktarılmış içerideki misafir (sözleşme günü yok): kendi kuru olmayan gece (RS PMS'te uzatılan, yeniden kurulan, fiyatı
+     * değişen) aynı dövizde rezervasyonun kendisinden önceki son kurlu gecesinin kurunu alır — Fidelio "Not automatic"te giriş kurunu
+     * çıkışa dek tutar, aynı konaklamada iki kur olmaz. Yöntem No contracted rate ise uygulanmaz; gelmemiş rezervasyonda girişte zaten
+     * sözleşme yazılır.
+     */
+    private static function inherited(Reservation $reservation, string $currency, object $night): ?float
+    {
+        $date = $night->stay_date ?? null;
+        if ($reservation->status !== 'in_house' || $date === null || self::settings($reservation)['refresh_method'] === 'no_contracted_rate') {
+            return null;
+        }
+        $date = $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : substr((string) $date, 0, 10);
+        $rate = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('currency_code', $currency)
+            ->where('stay_date', '<', $date)->where('status', '<>', 'cancelled')->where('exchange_rate', '>', 0)->orderByDesc('stay_date')->value('exchange_rate');
+
+        return $rate === null ? null : (float) $rate;
     }
 
     /**
@@ -126,8 +149,15 @@ class ContractExchangeRate
         $contract = "(SELECT rx.fx_contract_date FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id)";
         $kept = "CASE WHEN {$n}.status = 'posted' OR {$contract} IS NULL THEN NULLIF({$n}.exchange_rate, 0) END";
         $contracted = ExchangeRateService::rateCodeRateSql($propertyId, "{$n}.currency_code", $contract);
+        // inherited(): yöntem rezervasyon > fiyat kodu > genel ayar
+        $global = DB::getPdo()->quote((string) GlobalSettings::value($propertyId, 'exchange', 'refresh_method'));
+        $method = "COALESCE((SELECT NULLIF(rx.fx_refresh_method, '') FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id),
+            (SELECT NULLIF(rc.fx_refresh_method, '') FROM pms_reservations rx JOIN pms_rate_codes rc ON rc.id = rx.rate_code_id WHERE rx.id = {$n}.reservation_id), {$global})";
+        $inherited = "CASE WHEN {$contract} IS NULL AND (SELECT rx.status FROM pms_reservations rx WHERE rx.id = {$n}.reservation_id) = 'in_house'
+            AND {$method} <> 'no_contracted_rate' THEN (SELECT NULLIF(p.exchange_rate, 0) FROM pms_reservation_nights p WHERE p.reservation_id = {$n}.reservation_id
+            AND p.currency_code = {$n}.currency_code AND p.stay_date < {$n}.stay_date AND p.status <> 'cancelled' AND p.exchange_rate > 0 ORDER BY p.stay_date DESC LIMIT 1) END";
 
-        return ExchangeRateService::rateCodeRateSql($propertyId, "{$n}.currency_code", "{$n}.stay_date", "COALESCE({$kept}, {$contracted})");
+        return ExchangeRateService::rateCodeRateSql($propertyId, "{$n}.currency_code", "{$n}.stay_date", "COALESCE({$kept}, {$inherited}, {$contracted})");
     }
 
     /** Rezervasyon toplamı için SQL ($r: rezervasyon takma adı): sözleşme tarihi, yoksa $date sütunu. */

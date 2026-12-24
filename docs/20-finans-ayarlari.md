@@ -514,7 +514,11 @@ gelir raporları (ReportBuilder), tahmin ve günlük doluluk, House Status, oda 
 
 1. Yazılmış gece: saklanan kuru. Geçmiş asla değişmez.
 2. Rezervasyonda sözleşme günü yok ve gecenin aktarılmış kuru var (Fidelio `EXCHANGERATE`): o kur; uydurulmaz. Geceler arasında Fidelio'da
-   kur değişmişse her gece kendi kuruyla (veri bunu zaten gösterir).
+   kur değişmişse her gece kendi kuruyla (veri bunu zaten gösterir). Sözleşme günü yok, gecenin kendi kuru da yoksa (aktarılmış içerideki
+   misafirin RS PMS'te uzatılan, yeniden kurulan ya da fiyatı değişen gecesi) aynı dövizde rezervasyonun bu geceden önceki son kurlu
+   gecesinin kuru — Fidelio "Not automatic"te giriş kurunu çıkışa dek tutar, aynı konaklamada iki kur olmaz. Yalnız içerideki
+   rezervasyonda ve yöntem No contracted rate değilken; yöntemin günü gelirse gece kapanışı zaten sözleşme günü yazar. Paket elemanı
+   gecenin dövizine aynı kurla çevrilir (oda satırıyla aynı).
 3. Değilse sözleşme gününün fiyat kodu kuru (o gün yoksa öncesindeki son kur). Sözleşme günü yoksa gecenin gününün kuru.
    **Varsayılan:** sözleşme gününde ya da öncesinde hiç kur girilmemişse gecenin gününün kuru.
 
