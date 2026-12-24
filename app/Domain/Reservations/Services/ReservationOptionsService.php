@@ -4,6 +4,7 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CashMovementService;
 use App\Domain\Cashiering\Services\FolioService;
@@ -14,8 +15,10 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\ReservationLock;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use App\Support\Audit\DeletedRows;
+use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -77,13 +80,35 @@ class ReservationOptionsService
             ->where('area', $area)->orderBy('id')->pluck('message')->all();
         if ($area === 'check_out') {
             array_push($out, ...$this->incomingRoutings($r));   // HATA-113
+            array_push($out, ...self::lateCheckOut($r));
         }
         if ($area === 'check_in') {
             array_push($out, ...DB::table('pms_notes')->where('notable_type', Reservation::class)->where('notable_id', $r->id)->where('show_on_check_in', true)
                 ->orderBy('id')->pluck('note')->all());
+            if (! $r->payment_token_id && ReservationOptions::get((int) $r->property_id)['ask_credit_card_at_check_in']) {   // Suite8 Ask for Credit Card at Check-In
+                $out[] = __('pms.opt.no_credit_card');
+            }
         }
 
         return array_values(array_map('strval', $out));
+    }
+
+    /**
+     * Suite8 Default Check Out Time (Setup.txt 16956): resmî çıkış saati geçtiyse kasiyer çıkışta uyarılır; günübirlikte Day use saati. İş günü
+     * takvimden bir günden çok gerideyse (paralel dönem, geride kalan gece kapanışı) saat karşılaştırması anlamsızdır, uyarılmaz.
+     *
+     * @return list<string>
+     */
+    private static function lateCheckOut(Reservation $r): array
+    {
+        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $r->property_id)->value('current_business_date'));
+        $departure = CarbonImmutable::parse($r->departure_date->toDateString());
+        if ($departure->gt($bd) || $bd->lt(CarbonImmutable::today()->subDay())) {
+            return [];
+        }
+        $time = ReservationOptions::officialTimes((int) $r->property_id, (bool) $r->is_day_use)[1];
+
+        return now()->gt($departure->setTimeFromTimeString($time)) ? [__('pms.opt.late_check_out', ['time' => $time, 'date' => $departure->format('d.m.Y')])] : [];
     }
 
     /**
@@ -533,9 +558,9 @@ class ReservationOptionsService
     /** Depozitodan mahsup kodu: ayardaki kod (etkin ödeme / depozito kodu, ayar ekranıyla aynı kural GlobalSettings::codeRule), yoksa varsayılan 905. */
     public function depositAppliedCode(int $propertyId): TransactionCode
     {
-        $code = (string) (\App\Domain\Reservations\Support\ReservationOptions::get($propertyId)['deposit_applied_code'] ?: self::DEPOSIT_APPLIED_CODE);
+        $code = (string) (ReservationOptions::get($propertyId)['deposit_applied_code'] ?: self::DEPOSIT_APPLIED_CODE);
 
-        return \App\Support\GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId)->where('code', $code), 'deposit_applied_code')->first()
+        return GlobalSettings::codeRule(TransactionCode::query()->where('property_id', $propertyId)->where('code', $code), 'deposit_applied_code')->first()
             ?? throw new ReservationException(__('pms.opt.err_applied_code', ['code' => $code]));
     }
 
@@ -572,7 +597,7 @@ class ReservationOptionsService
         $values['status'] = self::depositStatus(array_merge((array) $d, $values));
         DB::table('pms_security_deposits')->where('id', $d->id)->update($values + ['updated_at' => now()]);
         $partner = (int) ((int) $m->posting_id === $postingId ? $m->applied_posting_id : $m->posting_id);
-        $p = $partner ? \App\Domain\Cashiering\Models\Posting::query()->find($partner) : null;
+        $p = $partner ? Posting::query()->find($partner) : null;
         if ($p && ! $p->reversed_by_id) {
             app(PostingService::class)->reverse($p, null, __('pms.opt.withhold_reversed'), $userId);
         }

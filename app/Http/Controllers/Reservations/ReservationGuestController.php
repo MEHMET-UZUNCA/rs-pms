@@ -8,6 +8,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationGuestService;
+use App\Domain\Reservations\Support\LinkedGuestRules;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
@@ -63,7 +64,7 @@ class ReservationGuestController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', __('pms.companion.added'));
+        return back()->with('status', __('pms.companion.added'))->with('warning', LinkedGuestRules::warnings($reservation));
     }
 
     public function destroy(Request $request, Reservation $reservation, int $guest, ReservationGuestService $guests): RedirectResponse

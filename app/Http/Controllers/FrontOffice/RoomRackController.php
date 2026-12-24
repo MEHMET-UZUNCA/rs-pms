@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Exceptions\RoomMoveReasonRequired;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BookingRules;
@@ -17,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -147,10 +149,13 @@ class RoomRackController extends Controller
     /** Room Rack onay penceresi (HATA-140 oda tipi, HATA-141 fiyat kuralı): aynı taşımayı onay alanıyla yeniden gönderir. */
     private function confirm(Request $request, Reservation $reservation, Room $room, CarbonImmutable $arrival, CarbonImmutable $departure, string $kind, string $message, array $flag): array
     {
-        $fields = array_filter(['change_room_type' => $request->boolean('change_room_type') ? 1 : null, 'rate_override' => $request->boolean('rate_override') ? 1 : null]);
+        $fields = array_filter(['change_room_type' => $request->boolean('change_room_type') ? 1 : null, 'rate_override' => $request->boolean('rate_override') ? 1 : null,
+            'room_move_reason_id' => $request->integer('room_move_reason_id') ?: null]);
 
         return ['kind' => $kind, 'url' => route('front-office.room-rack.move', $reservation->id), 'message' => preg_replace('/^'.preg_quote(BookingRules::RATE_MARK, '/').'\s*/u', '', $message),
-            'fields' => ['room_id' => $room->id, 'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString()] + $fields + $flag];
+            'fields' => ['room_id' => $room->id, 'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString()] + $fields + $flag,
+            'reasons' => $kind !== 'reason' ? null : DB::table('pms_reason_codes')->where('property_id', $reservation->property_id)->where('category', 'room_move')->where('is_active', true)
+                ->orderBy('code')->get(['id', 'code', 'name'])->map(fn ($x) => (array) $x)->all()];
     }
 
     public function move(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -159,14 +164,16 @@ class RoomRackController extends Controller
         abort_unless((int) $reservation->property_id === (int) $property->id, 404);
         $data = $request->validate([
             'room_id' => ['required', 'integer'], 'arrival_date' => ['required', 'date'], 'departure_date' => ['required', 'date', 'after:arrival_date'],
-        ]);
+            'room_move_reason_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'room_move')],
+        ], [], ['room_move_reason_id' => __('pms.moves.reason')]);
+        $reasonId = isset($data['room_move_reason_id']) ? (int) $data['room_move_reason_id'] : null;
         $room = Room::query()->where('property_id', $property->id)->findOrFail($data['room_id']);
         $arrival = CarbonImmutable::parse($data['arrival_date']);
         $departure = CarbonImmutable::parse($data['departure_date']);
         $user = $request->user()->id;
         $changeType = $request->boolean('change_room_type');   // HATA-140: kullanıcı oda tipinin değişmesini onayladı
         try {
-            DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user, $changeType) {
+            DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user, $changeType, $reasonId) {
                 $service->lockForWrite($reservation, [$room->id]);   // hedef oda, müsaitlik yenilenmeden önce (tek kilit sırası)
                 if (! $arrival->isSameDay($reservation->arrival_date) || ! $departure->isSameDay($reservation->departure_date)) {
                     if ($reservation->status === 'in_house' && ! $arrival->isSameDay($reservation->arrival_date)) {
@@ -174,16 +181,19 @@ class RoomRackController extends Controller
                     }
                     $service->changeDates($reservation, $arrival->toDateString(), $departure->toDateString(), $user);
                 }
-                $service->assignRoom($reservation->fresh(), $room, $user, changeType: $changeType);   // oda aynıysa da yeni tarihlerde çakışma kontrolü
+                $service->assignRoom($reservation->fresh(), $room, $user, $reasonId, changeType: $changeType);   // oda aynıysa da yeni tarihlerde çakışma kontrolü
             });
         } catch (RoomTypeChangeRequired $e) {
             // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşıma oda tipini değiştirmeyi sorar (fiyat ve fiyat kodu aynı kalır)
             return back()->with('rack_confirm', $this->confirm($request, $reservation, $room, $arrival, $departure, 'type', $e->getMessage(), ['change_room_type' => 1]));
+        } catch (RoomMoveReasonRequired $e) {   // Suite8: içerideki misafirin oda değişim nedeni sorulur
+            return back()->with('rack_confirm', $this->confirm($request, $reservation, $room, $arrival, $departure, 'reason', $e->getMessage(), []));
         } catch (ReservationException $e) {
             // HATA-141: fiyat kodu kuralı / kısıtlama ihlali — yalnız reservations.rate_override yetkilisine "yine de taşı" sorulur
             if (str_starts_with($e->getMessage(), BookingRules::RATE_MARK) && Gate::allows('permission', 'reservations.rate_override') && ! $request->boolean('rate_override')) {
                 return back()->with('rack_confirm', $this->confirm($request, $reservation, $room, $arrival, $departure, 'rate', $e->getMessage(), ['rate_override' => 1]));
             }
+
             return back()->with('error', $e->getMessage());
         }
         $reservation->refresh();

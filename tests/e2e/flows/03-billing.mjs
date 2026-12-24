@@ -21,8 +21,13 @@ async function pay(t, amount = null) {
     t.assert(await balance(t) === 0, 'ödemeden sonra bakiye sıfır değil');
 }
 
-async function checkOut(t, { expectRefusal = null } = {}) {
-    await t.clickNav('form[data-checkout] button', { allowError: !!expectRefusal });
+// late: çıkış günü iş günü olan misafir. Tohumda iş günü dün, resmî çıkış saati geçmiş olur: önce uyarı, sonra "yine de çık"
+async function checkOut(t, { expectRefusal = null, late = false } = {}) {
+    await t.clickNav('form[data-checkout] button', { allowError: late || !!expectRefusal });
+    if (late) {
+        await t.see('has been exceeded');
+        await t.clickNav('form:has(input[name=alerts_seen]) button', { allowError: !!expectRefusal });
+    }
     if (expectRefusal) {
         await t.see(expectRefusal, '.flash-error');
         return;
@@ -54,19 +59,19 @@ export default {
     async 'günübirlik çıkış (oda ücreti çıkışta)'(t) {
         await t.goto(`/folios/reservations/${await inHouseId(t, 'Gunubirlik')}`);
         t.assert(await balance(t) === 0, 'günübirlik folyo başta boş olmalı');
-        await checkOut(t, { expectRefusal: 'Day-use room charge' });
+        await checkOut(t, { expectRefusal: 'Day-use room charge', late: true });
         t.assert(await balance(t) > 0, 'günübirlik oda ücreti yazılmadı');
         await pay(t);
-        await checkOut(t);
+        await checkOut(t, { late: true });
     },
     async 'harcama hakkı alacaklı çıkış'(t) {
         // Bakiye ödenir; çıkışta kullanılmayan 300 hak misafire alacak yazılır, çıkış alacakla durur, alacak iade edilip çıkış yapılır
         await t.goto(`/folios/reservations/${await inHouseId(t, 'Smith')}`);
         await pay(t);
-        await checkOut(t, { expectRefusal: 'allowance' });
+        await checkOut(t, { expectRefusal: 'allowance', late: true });
         await t.see('-300,00', 'table');
         t.assert(await balance(t) === -300, 'alacak yazılmadı: bakiye ' + (await balance(t)));
         await pay(t, -300);   // alacak nakit iade edilir (ödeme alanı eksi bakiyeyi doldurmaz)
-        await checkOut(t);
+        await checkOut(t, { late: true });
     },
 };

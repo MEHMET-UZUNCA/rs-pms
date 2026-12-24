@@ -123,7 +123,7 @@
                                         @case('room')<td class="font-semibold">{{ $r->room?->number }}</td>@break
                                         @case('guest')<td>{{ $r->profile?->display_name }}</td>@break
                                         @case('arrival')<td>{{ $r->arrival_date?->format('d.m.Y') }}</td>@break
-                                        @case('departure')<td>{{ $r->departure_date?->format('d.m.Y') }}@if ($r->etd && substr((string) $r->etd, 0, 5) > ($coTime ??= \App\Domain\Reservations\Support\ReservationOptions::get($r->property_id)['check_out_time'])) <span class="text-danger font-semibold text-[11px]" title="ETD {{ substr((string) $r->etd, 0, 5) }}">{{ __('pms.card.late_co') }} {{ substr((string) $r->etd, 0, 5) }}</span>@endif</td>@break
+                                        @case('departure')<td>{{ $r->departure_date?->format('d.m.Y') }}@if ($r->etd && substr((string) $r->etd, 0, 5) > ($coTime[(int) $r->is_day_use] ??= \App\Domain\Reservations\Support\ReservationOptions::officialTimes((int) $r->property_id, (bool) $r->is_day_use)[1])) <span class="text-danger font-semibold text-[11px]" title="ETD {{ substr((string) $r->etd, 0, 5) }}">{{ __('pms.card.late_co') }} {{ substr((string) $r->etd, 0, 5) }}</span>@endif</td>@break
                                         @case('nights')<td class="text-right">{{ $r->nights }}</td>@break
                                         @case('room_type')<td>{{ $r->roomType?->code }}</td>@break
                                         @case('rate_code')<td>{{ $r->rateCode?->code }}</td>@break

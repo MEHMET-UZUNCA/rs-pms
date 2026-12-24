@@ -7,6 +7,7 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -50,6 +51,7 @@ class AllowanceCheckoutTest extends DomainTestCase
 
     public function test_unused_allowance_credit_survives_refused_checkout_and_guest_can_check_out(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         $due = $this->balance();
         $this->assertGreaterThan(300, $due);
 

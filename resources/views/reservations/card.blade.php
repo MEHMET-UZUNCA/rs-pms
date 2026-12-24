@@ -129,7 +129,7 @@
                     @endif
                 </div>
                 @if ($r->status === 'in_house')
-                    <div class="col-span-2"><label class="field-label" for="room_move_reason_id">{{ __('pms.moves.reason') }}</label>
+                    <div class="col-span-2"><label class="field-label" for="room_move_reason_id">{{ __('pms.moves.reason') }} @if ($moveReasonMandatory)<span class="text-muted font-normal" data-move-reason-mandatory>{{ __('pms.moves.reason_mandatory') }}</span>@endif</label>
                         <select id="room_move_reason_id" name="room_move_reason_id" class="input" title="{{ __('pms.moves.reason_hint') }}"><option value=""></option>
                             @foreach ($moveReasons as $mr)<option value="{{ $mr->id }}" @selected((int) old('room_move_reason_id') === (int) $mr->id)>{{ $mr->code }} {{ $mr->name }}</option>@endforeach</select></div>
                 @endif
@@ -224,7 +224,7 @@
                     </div>
                 @endif
                 <label class="flex items-center gap-2" title="{{ __('pms.card.day_use_hint') }}"><input type="hidden" name="is_day_use" value="0"><input type="checkbox" name="is_day_use" value="1" data-day-use
-                    @checked($v('is_day_use', false)) onchange="if (this.checked) { this.form.departure_date.value = this.form.arrival_date.value; }"> {{ __('pms.card.day_use') }}</label>
+                    @checked($v('is_day_use', false)) data-official-times="{{ json_encode($officialTimes) }}" onchange="if (this.checked) { this.form.departure_date.value = this.form.arrival_date.value; }"> {{ __('pms.card.day_use') }}</label>
                 @unless ($new)
                     <div class="col-span-2 text-[13px]"><span class="text-muted">{{ __('pms.card.nights_total') }}:</span> <b>{{ $money($r->total_room_amount) }} {{ $r->currency_code }}</b>
                         · <span class="text-muted">{{ __('pms.common.balance') }}:</span> <b>{{ $money($r->folios->sum('balance')) }}</b>

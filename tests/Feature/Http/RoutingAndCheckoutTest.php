@@ -10,6 +10,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use App\Support\GlobalSettings;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -79,6 +80,7 @@ class RoutingAndCheckoutTest extends DomainTestCase
 
     public function test_check_out_with_balance_moves_it_to_a_new_account(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Nicosia'));   // resmî çıkış saatinden önce
         $r = $this->guest();
         $w1 = Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
         app(PostingService::class)->charge($w1, $this->tc('400'), 75);
@@ -98,6 +100,19 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $w = Folio::where('reservation_id', $other->id)->where('window', 1)->firstOrFail();
         app(PostingService::class)->charge($w, $this->tc('400'), 10);
         $this->actingAs($this->user)->post("/folios/reservations/{$other->id}/check-out", ['to_account' => 1])->assertSessionHas('error');
+    }
+
+    /** docs/29: çıkış saati uyarısından sonra "yine de" formu bakiyeyi hesaba aktarma seçimini taşır */
+    public function test_late_check_out_confirmation_keeps_the_move_to_account_choice(): void
+    {
+        $r = $this->guest();
+        DB::table('pms_reservations')->where('id', $r->id)->update(['departure_date' => '2026-12-01']);
+        app(PostingService::class)->charge(Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail(), $this->tc('400'), 75);
+        $url = "/folios/reservations/{$r->id}/check-out";
+        $this->actingAs($this->user)->post($url, ['to_account' => 1])->assertSessionHas('alerts')->assertSessionHas('alerts_fields', ['to_account' => 1]);
+        $this->assertSame('in_house', $r->fresh()->status);
+        $this->actingAs($this->user)->post($url, ['to_account' => 1, 'alerts_seen' => 1])->assertSessionHas('status');
+        $this->assertSame('checked_out', $r->fresh()->status);
     }
 
     public function test_zero_postings_hidden_unless_setting_on(): void

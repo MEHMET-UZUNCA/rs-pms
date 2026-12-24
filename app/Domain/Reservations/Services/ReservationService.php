@@ -29,10 +29,12 @@ use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Exceptions\RoomMoveReasonRequired;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ChildCategories;
+use App\Domain\Reservations\Support\LinkedGuestRules;
 use App\Domain\Reservations\Support\NightRows;
 use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Reservations\Support\ReservationOptions;
@@ -742,6 +744,11 @@ class ReservationService
             foreach ($sharers as $m) {
                 $this->assertSharerNotLocked($m);
             }
+            // Suite8 Mandatory room move reason for checked in guests: neden bütün paylaşımcılara yazılır (TT 18531, 21096)
+            if (! $moveReasonId && ! SyncContext::syncing() && ReservationOptions::get((int) $reservation->property_id)['room_move_reason_mandatory']
+                && collect([$reservation])->concat($sharers)->contains(fn (Reservation $m) => $m->status === 'in_house' && $m->room_id && (int) $m->room_id !== (int) $room->id)) {
+                throw new RoomMoveReasonRequired(__('pms.moves.reason_required'));
+            }
             $result = $this->assignSingle($reservation, $room, $userId, $moveReasonId, $vacating);
             foreach ($sharers as $m) {
                 $this->assignSingle($m->fresh(), $room, $userId, $moveReasonId, $vacating);
@@ -762,6 +769,17 @@ class ReservationService
 
             return $result->fresh();
         });
+    }
+
+    /** Suite8 Assign room if room type has only one room: tipin tek etkin odası (ayar kapalıysa ya da tipte başka oda varsa null). */
+    public function onlyRoom(int $propertyId, int $roomTypeId): ?Room
+    {
+        if (! ReservationOptions::get($propertyId)['assign_only_room']) {
+            return null;
+        }
+        $rooms = Room::query()->where('property_id', $propertyId)->where('room_type_id', $roomTypeId)->where('is_active', true)->limit(2)->get();
+
+        return $rooms->count() === 1 ? $rooms->first() : null;
     }
 
     /** HATA-140: oda tipi değişir, fiyat oda tipi (charge), fiyat ve fiyat kodu kalır; gelmemiş gecelerin oda tipi de değişir. */
@@ -945,13 +963,9 @@ class ReservationService
             // İçeride misafiri olan odaya (paylaşımın ikinci girişi) kirli oda sorulmaz: oda, girişte / gece kapanışında dolu oda Dirty
             // ayarıyla kirlidir (Room Status after Check In / N/A if occupied); temizliği içerideki misafirin odası olarak yapılır
             $dirty = ! $sync && $room->fo_status !== 'occupied' && in_array($room->hk_status, ['dirty', 'pickup'], true);
-            // Suite8 Reservation 2 → Number of adults must match linked guests (otelde kapalı): açıkken yetişkin sayısı ana misafir ve bağlı
-            // yetişkin ek misafirlerin (çocuk türü sayılmaz) toplamını tutmayan rezervasyon girilmez
-            if (! $sync && ReservationOptions::get($reservation->property_id)['adults_match_linked_guests']) {
-                [$linked, $matches] = $this->linkedGuests($reservation);
-                if (! $matches) {
-                    throw new ReservationException(__('pms.companion.err_adults_match', ['adults' => (int) $reservation->adults, 'linked' => $linked]));
-                }
+            // Suite8 Reservation 2 → Multi guest link: kişi sayısı, eksik belge ve yaş (otelde kapalı)
+            if (! $sync && ($errors = LinkedGuestRules::checkInErrors($reservation))) {
+                throw new ReservationException(implode(' ', $errors));
             }
             if ($dirty && $dirtyMode === 'block') {
                 throw new ReservationException(__('pms.res.dirty_blocked', ['room' => $room->number]));
@@ -1563,28 +1577,6 @@ class ReservationService
         } catch (PostingException $e) {
             throw new ReservationException($e->getMessage());
         }
-    }
-
-    /**
-     * Suite8 "Number of adults must match linked guests" (Setup.txt 17377–17382, Reservations.txt 3568–3570): yetişkin sayısı, bağlı misafir
-     * profillerinin sayısını tutar mı. Kılavuzun kendi paylaşım yolu (s. 233: 2 yetişkin + 0 yetişkin) kişiyi bir kayda, profilini öbürüne yazar;
-     * Varsayılan: 0 yetişkinli paylaşanın ana misafiri kendi kaydında yetişkin aranmadan geçer, odayı ödeyen kaydın eksik profili yerine sayılır.
-     *
-     * @return array{0: int, 1: bool} [kayda bağlı yetişkin misafir, uyuyor mu]
-     */
-    private function linkedGuests(Reservation $reservation): array
-    {
-        $adults = (int) $reservation->adults;
-        $own = DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->where('role', '!=', 'child')->pluck('profile_id')
-            ->push($reservation->profile_id)->map(fn ($id) => (int) $id)->unique();
-        if ($adults === 0 && $reservation->share_group_id) {
-            return [$own->count(), $own->count() === 1];
-        }
-        $sharers = $reservation->share_group_id ? Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('id', '<>', $reservation->id)
-            ->where('adults', 0)->whereIn('status', ['confirmed', 'tentative', 'in_house'])->where('arrival_date', '<', $reservation->departure_date)
-            ->where('departure_date', '>', $reservation->arrival_date)->pluck('profile_id')->map(fn ($id) => (int) $id)->diff($own)->unique()->count() : 0;
-
-        return [$own->count(), $adults >= $own->count() && $adults <= $own->count() + $sharers];
     }
 
     /** Fiyatı seçilmiş (kişi başına hesaplanmayan) paylaşımda 0 yetişkinli kayıt var mı: payı öbür kaydın fiyatına bağlıdır. */
