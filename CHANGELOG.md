@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio köprüsü Java uyarısında durmaz:** Java, iş parçacığı / bellek uyarısını cevap kanalına (stdout) yazıyordu; parti "beklenmeyen yanıt
+  (json)" ile düşüyor ve ekran yanlış yere köprüyü derletiyordu. Uyarılar ayrı kanala alındı; hesabın işlem sınırı doluysa ekran bunu söyler,
+  tanınmayan yanıtın metni de görünür. Test: `FidelioBridgeTest`. (M.U)
 - **Arka plan isteği ekran iletisini tüketmez:** rezervasyon listesinde satır seçilir seçilmez işlem yapılınca satır özetinin isteği soruyu
   (kirli oda, erken geliş ücreti) ya da sonucu ekrandan silebiliyordu. Test: `BackgroundRequestFlashTest`. (M.U)
 - **Erken geliş / geç ayrılış ücreti (Suite8 Early Arrival / Late Departure):** politika ekranında üçüncü tür (saatlik, varsayılan saatlik ve düz

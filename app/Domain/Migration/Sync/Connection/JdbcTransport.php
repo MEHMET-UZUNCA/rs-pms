@@ -198,10 +198,12 @@ class JdbcTransport implements FidelioTransport
     /** @return array<string, mixed> */
     private function readJson(float $deadline): array
     {
-        $r = json_decode($this->readLine($deadline), true);
+        $line = $this->readLine($deadline);
+        $r = json_decode($line, true);
         if (! is_array($r)) {
             $this->kill();
-            throw new BridgeException('protocol', null, null, 'json');
+            // Köprünün satırı değil (ör. JVM uyarısı): ne olduğu görünsün; parola hiçbir çıktıda yoktur, yine de gizlenir
+            throw new BridgeException('protocol', null, null, 'json: '.mb_substr($this->safe($line), 0, 200));
         }
 
         return $r;
@@ -249,13 +251,16 @@ class JdbcTransport implements FidelioTransport
             rewind($this->stderr);
             $lines = array_filter(explode("\n", (string) stream_get_contents($this->stderr)), fn ($l) => trim($l) !== '' && ! str_starts_with($l, 'Picked up '));
             $err = (string) (array_values($lines)[0] ?? '');
-            $secret = (string) ($this->connection['password'] ?? '');
-            if ($secret !== '') {
-                $err = str_replace($secret, '…', $err);
-            }
         }
         $this->kill();
-        throw new BridgeException('died', null, null, mb_substr(SafeError::text($err), 0, 200));
+        throw new BridgeException('died', null, null, mb_substr($this->safe($err), 0, 200));
+    }
+
+    private function safe(string $text): string
+    {
+        $secret = (string) ($this->connection['password'] ?? '');
+
+        return SafeError::text(mb_scrub($secret !== '' ? str_replace($secret, '…', $text) : $text));
     }
 
     private function kill(): void

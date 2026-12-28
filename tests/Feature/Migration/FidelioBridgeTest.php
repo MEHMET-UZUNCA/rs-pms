@@ -322,6 +322,48 @@ class FidelioBridgeTest extends TestCase
         }
     }
 
+    /** Canlı 28.12: JVM uyarısı cevap kanalına düşünce parti "beklenmeyen yanıt (json)" ile duruyordu. */
+    public function test_jvm_warnings_do_not_reach_the_answer_channel_and_a_full_process_limit_is_named(): void
+    {
+        $dir = sys_get_temp_dir().'/rs-java-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        $warning = '[0.017s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)';
+        $fake = function (string $name, string $body) use ($dir): JdbcTransport {
+            file_put_contents("$dir/$name", "#!/bin/sh\n".$body);
+            chmod("$dir/$name", 0755);
+
+            return new JdbcTransport(['url' => 'jdbc:h2:mem:warn', 'username' => 'sa', 'password' => self::SECRET],
+                new BridgeRuntime(self::$build, "$dir/$name", [$this->h2()], true));
+        };
+        try {
+            foreach (['stderr' => ["read x; echo '$warning' >&2; exit 1", 'no_threads'], 'stdout' => ["read x; echo '$warning'; sleep 1", 'no_threads'],
+                'other' => ["read x; echo 'not json ".self::SECRET."'; sleep 1", 'protocol']] as $name => [$body, $key]) {
+                try {
+                    $fake($name, $body."\n")->info();
+                    $this->fail('hata bekleniyordu: '.$name);
+                } catch (BridgeException $e) {
+                    $this->assertSame($key, $e->key(), $name.': '.$e->getMessage());
+                    $this->assertStringNotContainsString(self::SECRET, $e->getMessage());
+                }
+            }
+            $this->assertStringContainsString('not json', $e->detail);
+        } finally {
+            array_map('unlink', glob("$dir/*"));
+            rmdir($dir);
+        }
+        // Gerçek JVM: kendi çıktısı olsa da (varsayılanı stdout) cevap kanalının ilk satırı JSON'dur
+        $cmd = (new BridgeRuntime(self::$build))->command();
+        array_splice($cmd, 1, 0, ['-XX:+PrintCommandLineFlags']);
+        $p = proc_open($cmd, [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        fwrite($pipes[0], "{\"op\":\"probe\"}\n");
+        $line = fgets($pipes[1]);
+        fclose($pipes[0]);
+        $err = stream_get_contents($pipes[2]);
+        proc_close($p);
+        $this->assertSame('probe', json_decode((string) $line, true)['ok'] ?? null, (string) $line);
+        $this->assertStringContainsString('-XX:', $err);
+    }
+
     public function test_odbc_stays_an_option_and_the_jdbc_transport_is_the_default(): void
     {
         $this->assertInstanceOf(JdbcTransport::class, (new OdbcFidelioSource(['host' => 'x']))->transport());

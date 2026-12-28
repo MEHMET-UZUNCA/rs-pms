@@ -1587,6 +1587,7 @@ Müller, Anna
             'no_host' => 'Connection details missing: enter the server and service name (Settings → Fidelio import → Connection).',
             'denied' => 'Connection details or query refused (invalid format, or only SELECT is run).',
             'died' => 'The connection bridge stopped unexpectedly: :detail',
+            'no_threads' => 'Java could not start on the server: the process limit of the pms account (or the memory) is used up. The batch is tried again by itself. If it repeats, raise the process limit of the pms account on the server (:detail).',
             'protocol' => 'Unexpected answer from the connection bridge (:detail). Compile the bridge again: bash scripts/fidelio-surucu.sh',
             'other' => 'Oracle error (driver code :code): :detail',
         ],

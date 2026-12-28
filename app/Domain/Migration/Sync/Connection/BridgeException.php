@@ -51,6 +51,11 @@ class BridgeException extends RuntimeException implements NotedError
             return 'network';
         }
 
+        // Java yeni iş parçacığı açamadı: hesabın işlem sınırı (ulimit -u / CloudLinux LVE) ya da bellek dolu
+        if (in_array($kind, ['died', 'protocol'], true) && preg_match('/pthread_create|native thread|os,thread/', $detail)) {
+            return 'no_threads';
+        }
+
         return in_array($kind, ['no_java', 'no_driver', 'no_bridge', 'no_host', 'died', 'denied', 'protocol'], true) ? $kind : 'other';
     }
 

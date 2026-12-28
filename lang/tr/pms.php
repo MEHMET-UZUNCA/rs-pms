@@ -1590,6 +1590,7 @@ Kaya, Ayşe
             'no_host' => 'Bağlantı bilgileri eksik: sunucu ve service name girilmeli (Ayarlar → Fidelio aktarımı → Bağlantı).',
             'denied' => 'Bağlantı bilgisi ya da sorgu reddedildi (biçim geçersiz ya da yalnız SELECT çalıştırılır).',
             'died' => 'Bağlantı köprüsü beklenmedik biçimde kapandı: :detail',
+            'no_threads' => 'Java sunucuda açılamadı: pms hesabının işlem sınırı (ya da bellek) dolu. Parti kendiliğinden yeniden denenir. Yinelenirse sunucuda pms hesabının işlem sınırı yükseltilmeli (:detail).',
             'protocol' => 'Bağlantı köprüsünden beklenmeyen yanıt (:detail). Köprüyü yeniden derleyin: bash scripts/fidelio-surucu.sh',
             'other' => 'Oracle hatası (sürücü kodu :code): :detail',
         ],
